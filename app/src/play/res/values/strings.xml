@@ -3,4 +3,7 @@
     <!-- Play Settings opens the Play privacy page. The FOSS flavor keeps the URL in src/main,
          which describes a build with no Firebase. -->
     <string name="privacy_policy_url" translatable="false">https://cascadiacollections.github.io/shoutkit-android/privacy/play/</string>
+    <!-- Play includes Firebase Analytics and Crashlytics, so it must not show the FOSS
+         "no tracking" line from src/main. -->
+    <string name="welcome_message">No account needed. Find a station and press play.</string>
 </resources>

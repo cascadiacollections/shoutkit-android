@@ -1,10 +1,41 @@
+import java.util.Properties
+
 plugins {
     id("sir.android.wear")
     alias(libs.plugins.kotlin.compose)
 }
 
+// Load keystore.properties for local development (CI uses env vars instead)
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+
 android {
     namespace = "com.cascadiacollections.sir.wear"
+
+    signingConfigs {
+        create("release") {
+            val alias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
+                ?: keystoreProperties["keyAlias"]?.toString()
+            val keyPwd = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+                ?: keystoreProperties["keyPassword"]?.toString()
+            val storePath = System.getenv("KEYSTORE_PATH")?.takeIf {
+                it.isNotBlank()
+            }?.let { rootProject.file(it) }
+                ?: keystoreProperties["storeFile"]?.toString()?.let { rootProject.file(it) }
+            val storePwd = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+                ?: keystoreProperties["storePassword"]?.toString()
+            val hasSigning = listOf(alias, keyPwd, storePath, storePwd).all { it != null }
+            if (hasSigning) {
+                keyAlias = alias
+                keyPassword = keyPwd
+                storeFile = storePath
+                storePassword = storePwd
+            }
+        }
+    }
 
     defaultConfig {
         // The Play phone app's applicationId. The Wearable Data Layer only delivers between
@@ -35,6 +66,9 @@ android {
         release {
             @Suppress("UnstableApiUsage")
             vcsInfo.include = false
+            signingConfigs.findByName("release")?.takeIf { it.storeFile != null }?.let {
+                signingConfig = it
+            }
             proguardFiles("proguard-rules.pro")
         }
     }

@@ -13,12 +13,14 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
 import com.cascadiacollections.sir.FIRST_RUN_GENRES
+import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.core.directory.Tag
 import com.cascadiacollections.sir.ui.theme.SirTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -41,8 +43,9 @@ class FirstRunWelcomeTest {
             }
         }
 
+        val expectedMessage = RuntimeEnvironment.getApplication().getString(R.string.welcome_message)
         composeRule.onNodeWithText("Welcome to Shoutkit").assertIsDisplayed()
-        composeRule.onNodeWithText("No accounts, no tracking. Find a station and press play.").assertIsDisplayed()
+        composeRule.onNodeWithText(expectedMessage).assertIsDisplayed()
         composeRule.onNodeWithText("Get started").performClick()
 
         assertThat(done).isEqualTo(1)

@@ -1,0 +1,4 @@
+• First-run welcome with genre picks
+• Live audio level meter in Now Playing, the mini player, and TV
+• Material 3 Expressive refresh across Listen, Library, and Settings
+• Faster seek-back recovery and smaller app size

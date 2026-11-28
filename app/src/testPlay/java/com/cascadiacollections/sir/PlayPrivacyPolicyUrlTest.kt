@@ -24,4 +24,11 @@ class PlayPrivacyPolicyUrlTest {
             "https://cascadiacollections.github.io/shoutkit-android/privacy/play/"
         )
     }
+
+    @Test
+    fun `play welcome message does not claim no tracking`() {
+        val message = RuntimeEnvironment.getApplication().getString(R.string.welcome_message)
+
+        assertThat(message).isEqualTo("No account needed. Find a station and press play.")
+    }
 }

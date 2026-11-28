@@ -24,4 +24,11 @@ class FossPrivacyPolicyUrlTest {
             "https://cascadiacollections.github.io/shoutkit-android/privacy/"
         )
     }
+
+    @Test
+    fun `foss welcome message keeps no tracking copy`() {
+        val message = RuntimeEnvironment.getApplication().getString(R.string.welcome_message)
+
+        assertThat(message).isEqualTo("No accounts, no tracking. Find a station and press play.")
+    }
 }
