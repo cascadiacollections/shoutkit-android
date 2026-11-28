@@ -19,6 +19,13 @@ import kotlin.math.sqrt
  *
  * Not thread-safe: it reuses its scratch buffers between calls. [AudioLevelMeter] is the
  * thread-safe plug-in that wraps it.
+ *
+ * @property frameSize Number of PCM frames analyzed per DFT window.
+ * @property bandCount Number of logarithmically spaced output frequency bands.
+ * @param minimumFrequency Lowest band edge frequency in Hz.
+ * @param maximumFrequency Highest band edge frequency in Hz.
+ * @param floorDecibels Negative decibel floor mapped to normalized level `0f`.
+ * @param tiltPerOctave Spectral tilt in dB per octave relative to [TILT_PIVOT_FREQUENCY].
  */
 class AudioSpectrumAnalyzer(
     val frameSize: Int = FRAME_SIZE,
@@ -133,10 +140,16 @@ class AudioSpectrumAnalyzer(
     private fun normalized(decibels: Float): Float = ((decibels - floorDecibels) / -floorDecibels).coerceIn(0f, 1f)
 
     companion object {
-        /** Spec constants. Changing any of these changes every golden vector. */
+        /** Number of PCM frames per DFT window defined by the audio levels spec. */
         const val FRAME_SIZE = 1024
+
+        /** Lowest band edge frequency in Hz. */
         const val MINIMUM_FREQUENCY = 40f
+
+        /** Highest band edge frequency in Hz. */
         const val MAXIMUM_FREQUENCY = 16_000f
+
+        /** Decibel noise floor mapped to normalized level `0f`. */
         const val FLOOR_DECIBELS = -60f
 
         /**
@@ -145,6 +158,8 @@ class AudioSpectrumAnalyzer(
          * lifted this many dB per octave above [TILT_PIVOT_FREQUENCY] (and lowered below).
          */
         const val TILT_PER_OCTAVE = 3f
+
+        /** Pivot frequency in Hz where spectral tilt is 0 dB. */
         const val TILT_PIVOT_FREQUENCY = 1_000f
 
         private const val SHORT_FULL_SCALE = 32_768f

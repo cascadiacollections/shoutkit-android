@@ -12,6 +12,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * [pcm] between its position and limit without moving them; it is not yours after the call.
  */
 fun interface AudioTapPlugin {
+    /** Processes rendered [pcm] audio between its current position and limit on the audio thread. */
     fun process(pcm: ByteBuffer, encoding: PcmEncoding, channelCount: Int, sampleRate: Int)
 }
 
@@ -28,12 +29,15 @@ class AudioTapPluginSet {
         plugins.addIfAbsent(plugin)
     }
 
+    /** Removes [plugin] from the set if present. */
     fun remove(plugin: AudioTapPlugin) {
         plugins.remove(plugin)
     }
 
+    /** Whether no plug-ins are currently registered. */
     val isEmpty: Boolean get() = plugins.isEmpty()
 
+    /** Number of currently registered plug-ins. */
     val size: Int get() = plugins.size
 
     /**

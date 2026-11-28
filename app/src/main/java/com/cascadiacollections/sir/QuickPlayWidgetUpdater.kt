@@ -67,6 +67,7 @@ object QuickPlayWidgetUpdater {
         }
     }
 
+    /** Starts observing widget-relevant state changes to refresh placed widgets; idempotent. */
     @OptIn(FlowPreview::class)
     @Synchronized
     fun start(context: Context) {
@@ -95,6 +96,7 @@ object QuickPlayWidgetUpdater {
         }
     }
 
+    /** Cancels widget observation once no Quick Play widgets remain placed. */
     @Synchronized
     fun stop() {
         job?.cancel()

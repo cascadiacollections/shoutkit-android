@@ -30,6 +30,12 @@ object FinishedBroadcastPolicy {
     fun isFinite(isLive: Boolean, isDynamic: Boolean, durationMs: Long?): Boolean =
         !isLive && !isDynamic && durationMs != null && durationMs > 0
 
+    /**
+     * Decides how playback should proceed when the player reaches `STATE_ENDED`.
+     *
+     * Live streams are rejoined, while finite broadcasts either loop or stop depending on
+     * [loopFinishedBroadcasts].
+     */
     fun onEnded(isFinite: Boolean, loopFinishedBroadcasts: Boolean): EndOfStreamAction = when {
         !isFinite -> EndOfStreamAction.REJOIN
         loopFinishedBroadcasts -> EndOfStreamAction.LOOP

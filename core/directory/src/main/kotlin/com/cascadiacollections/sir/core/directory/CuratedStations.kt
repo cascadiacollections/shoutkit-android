@@ -22,6 +22,7 @@ object CuratedStations {
         tags = "community,indie"
     )
 
+    /** Complete ordered list of bundled fallback stations, beginning with [SIR]. */
     val ALL: List<Station> = listOf(
         SIR,
         Station(

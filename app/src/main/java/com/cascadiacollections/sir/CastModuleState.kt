@@ -8,9 +8,16 @@ package com.cascadiacollections.sir
  * renders from it without knowing which flavor it is running in.
  */
 sealed interface CastModuleState {
+    /** Cast dynamic feature module is available on Play Store but not yet installed. */
     data object NotInstalled : CastModuleState
+
+    /** Cast dynamic feature module is downloading or installing with normalized [progress] (`0f..1f`). */
     data class Installing(val progress: Float) : CastModuleState
+
+    /** Cast dynamic feature module is installed and ready for session coordination. */
     data object Installed : CastModuleState
+
+    /** Cast dynamic feature installation failed with Play Core [errorCode] (or `-1` if unknown). */
     data class Failed(val errorCode: Int) : CastModuleState
 
     /**

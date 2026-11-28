@@ -29,6 +29,7 @@ class WatchStationSyncer(
     private val debounceMs: Long = DEFAULT_DEBOUNCE_MS
 ) {
 
+    /** Launches observation of [selected] and [recents] on [scope] to push debounced payloads. */
     @OptIn(FlowPreview::class)
     fun start(scope: CoroutineScope): Job = scope.launch {
         combine(selected, recents) { last, recent -> WatchStationSync.payload(last, recent) }
@@ -46,6 +47,7 @@ class WatchStationSyncer(
     }
 
     companion object {
+        /** Default debounce window in ms to coalesce simultaneous selection and recents updates. */
         const val DEFAULT_DEBOUNCE_MS: Long = 1_000L
     }
 }

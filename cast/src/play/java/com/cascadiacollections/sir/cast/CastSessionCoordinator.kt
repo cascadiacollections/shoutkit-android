@@ -99,6 +99,7 @@ class CastSessionCoordinator(private val context: Context) {
         wasPlayingBeforeCast = false
     }
 
+    /** Releases the underlying [SirCastPlayer] and local [MediaController]. */
     fun release() {
         castPlayer.release()
         controller?.release()

@@ -8,10 +8,15 @@ package com.cascadiacollections.sir.core.playback
  * data they can be documented, validated and varied per stream bitrate.
  */
 data class PlaybackBufferConfig(
+    /** Minimum media duration in ms the player attempts to keep buffered. */
     val minBufferMs: Int,
+    /** Maximum media duration in ms the player buffers ahead. */
     val maxBufferMs: Int,
+    /** Buffered duration in ms required before initial playback begins. */
     val bufferForPlaybackMs: Int,
+    /** Buffered duration in ms required to resume playback after a rebuffer. */
     val bufferForPlaybackAfterRebufferMs: Int,
+    /** Whether time thresholds take precedence over target buffer byte size. */
     val prioritizeTimeOverSizeThresholds: Boolean = true
 ) {
     init {

@@ -13,6 +13,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/**
+ * Application entry point initializing the directory snapshot store, StrictMode debug checks,
+ * play reporting, widget updates, Wear station sync, background refresh scheduling, and
+ * optional stream connection prewarming.
+ */
 class SirApp : Application() {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

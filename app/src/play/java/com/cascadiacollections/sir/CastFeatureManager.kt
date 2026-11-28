@@ -25,6 +25,8 @@ class CastFeatureManager(context: Context) {
     private val _moduleState = MutableStateFlow<CastModuleState>(
         if (isModuleInstalled()) CastModuleState.Installed else CastModuleState.NotInstalled
     )
+
+    /** Current installation state of the Cast dynamic feature module. */
     val moduleState: StateFlow<CastModuleState> = _moduleState.asStateFlow()
 
     private var sessionId = 0
@@ -112,12 +114,15 @@ class CastFeatureManager(context: Context) {
         installCastModule()
     }
 
+    /** Unregisters the Play Core split-install listener held by this manager. */
     fun release() {
         splitInstallManager.unregisterListener(stateListener)
     }
 
     companion object {
         private const val TAG = "CastFeatureManager"
+
+        /** Name of the Cast dynamic feature module in the app bundle. */
         const val CAST_MODULE_NAME = "cast"
     }
 }

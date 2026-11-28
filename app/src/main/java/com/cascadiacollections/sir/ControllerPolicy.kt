@@ -16,6 +16,7 @@ package com.cascadiacollections.sir
  */
 internal object ControllerPolicy {
 
+    /** First-party external controller packages permitted to drive the media session. */
     val KNOWN_CONTROLLERS = setOf(
         "com.google.android.projection.gearhead", // Android Auto
         "com.google.android.carassistant", // Assistant on Automotive OS
@@ -23,6 +24,11 @@ internal object ControllerPolicy {
         "com.google.android.wearable.app" // Wear OS phone app (media controls on the watch)
     )
 
+    /**
+     * Returns `true` when [controllerPackage] is permitted to connect to the media session,
+     * either as [ownPackage], a platform-trusted controller, a system surface, or in
+     * [KNOWN_CONTROLLERS].
+     */
     fun isAllowed(
         controllerPackage: String,
         ownPackage: String,

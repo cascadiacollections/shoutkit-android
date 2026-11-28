@@ -31,6 +31,11 @@ data class StreamEndpoint(val url: String, val isHls: Boolean = false)
  */
 object StreamEndpoints {
 
+    /**
+     * Classifies [url] as [StreamUrlKind.DIRECT], [StreamUrlKind.HLS], or
+     * [StreamUrlKind.PLAYLIST] from its path extension, or [StreamUrlKind.HLS] immediately when
+     * [hlsHint] is `true`.
+     */
     fun classify(url: String, hlsHint: Boolean = false): StreamUrlKind {
         if (hlsHint) return StreamUrlKind.HLS
         val path = pathOf(url).lowercase(Locale.ROOT)

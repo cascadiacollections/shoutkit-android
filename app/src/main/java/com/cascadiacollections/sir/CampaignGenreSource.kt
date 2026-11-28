@@ -9,5 +9,6 @@ package com.cascadiacollections.sir
  * never the raw referrer string.
  */
 interface CampaignGenreSource {
+    /** Returns the allow-listed install campaign genre tag, or `null` if none is available. */
     suspend fun genreOrNull(): String?
 }

@@ -8,6 +8,10 @@ import okhttp3.Request
 /**
  * Opens short-lived requests to likely stream hosts so their DNS and connection-pool entries
  * are ready for playback. Callers opt in explicitly; this class never prewarms by default.
+ *
+ * @param client HTTP client whose connection pool and DNS cache are warmed.
+ * @param isPowerSaveMode Returns `true` when device battery saver should suppress prewarming.
+ * @param execute Background dispatcher used to perform the HEAD requests asynchronously.
  */
 class StationConnectionPrewarmer(
     private val client: OkHttpClient,
@@ -15,6 +19,10 @@ class StationConnectionPrewarmer(
     private val execute: ((() -> Unit) -> Unit) = ::runInBackground
 ) {
 
+    /**
+     * Asynchronously issues HEAD requests to up to two distinct hosts extracted from [streamUrls],
+     * unless power-save mode is active.
+     */
     fun prewarm(streamUrls: Iterable<String>) {
         if (isPowerSaveMode()) return
 

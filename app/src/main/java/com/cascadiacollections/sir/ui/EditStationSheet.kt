@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.core.model.Station
 
+/** Compose UI test tags exposed by [EditStationSheet]. */
 object EditStationSheetTestTags {
     const val NAME_FIELD = "edit_station_name"
     const val URL_FIELD = "edit_station_url"

@@ -17,6 +17,7 @@ object AutomationLinks {
     /** The link that plays [station]. */
     fun linkFor(station: Station): String = StationDeepLink.playLink(station.id).toString()
 
+    /** Copies the automation deep link for [station] to the system clipboard. */
     fun copy(context: Context, station: Station) {
         val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
         val label = context.getString(R.string.automation_link_clip_label)

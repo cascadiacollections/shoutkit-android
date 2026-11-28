@@ -19,13 +19,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** UI state backing station search, saved/recent collections, and heard track history. */
 data class RadioBrowserUiState(
+    /** Current search input text. */
     val searchQuery: String = "",
+    /** Stations returned by the active search or initial browse seed. */
     val searchResults: List<Station> = emptyList(),
+    /** Whether a directory request is currently in flight. */
     val isLoading: Boolean = false,
+    /** Human-readable search error or validation message, or `null` when clear. */
     val error: String? = null,
+    /** User's saved (favourite) stations in display order. */
     val savedStations: List<Station> = emptyList(),
+    /** Recently played stations ordered newest first. */
     val recentStations: List<Station> = emptyList(),
+    /** Directory ID of the currently selected station, or `null` for the built-in stream. */
     val selectedStationId: String? = null,
     /** Persisted Recently Heard tracks, newest first. */
     val heardTracks: List<HeardTrack> = emptyList()
@@ -33,7 +41,10 @@ data class RadioBrowserUiState(
 
 /** Outcome of [RadioBrowserViewModel.importPlaylist], reported back to the UI for a toast. */
 sealed interface PlaylistImportResult {
+    /** Import succeeded, reporting how many stations were [added] vs [skipped] as duplicates/unplayable. */
     data class Imported(val added: Int, val skipped: Int) : PlaylistImportResult
+
+    /** The imported file contained no playable station entries. */
     data object Empty : PlaylistImportResult
 
     /** The file was a favourites backup this build can't read (bad JSON or schema). */
@@ -53,6 +64,8 @@ class RadioBrowserViewModel(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RadioBrowserUiState())
+
+    /** Reactive snapshot of browser search results, library collections, and track history. */
     val uiState: StateFlow<RadioBrowserUiState> = _uiState.asStateFlow()
 
     /** The in-flight browse seed, cancelled as soon as the user runs a real search. */
@@ -118,10 +131,12 @@ class RadioBrowserViewModel(
         }
     }
 
+    /** Updates the in-progress search [query] without executing a directory request. */
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    /** Executes a directory search for the current [RadioBrowserUiState.searchQuery]. */
     fun search() {
         val query = _uiState.value.searchQuery.trim()
         if (query.isEmpty()) {
@@ -182,12 +197,14 @@ class RadioBrowserViewModel(
         }
     }
 
+    /** Adds [station] to saved favourites or refreshes its metadata in place. */
     fun saveStation(station: Station) {
         viewModelScope.launch {
             settingsRepository.saveStation(station)
         }
     }
 
+    /** Removes the saved station with [stationId] from favourites. */
     fun removeStation(stationId: String) {
         viewModelScope.launch {
             settingsRepository.removeStation(stationId)
@@ -212,16 +229,19 @@ class RadioBrowserViewModel(
         }
     }
 
+    /** Returns `true` when [station] is present in [RadioBrowserUiState.savedStations]. */
     fun isStationSaved(station: Station): Boolean = _uiState.value.savedStations.any {
         it.id == station.id
     }
 
+    /** Removes the station with [stationId] from recently played history. */
     fun removeRecentStation(stationId: String) {
         viewModelScope.launch {
             settingsRepository.removeRecentStation(stationId)
         }
     }
 
+    /** Clears all recently played stations from persisted history. */
     fun clearRecentStations() {
         viewModelScope.launch {
             settingsRepository.clearRecentStations()
@@ -336,6 +356,7 @@ class RadioBrowserViewModel(
     /** Renders the current saved stations as M3U text for export/backup. */
     fun exportPlaylist(): String = PlaylistCodec.toM3u(_uiState.value.savedStations)
 
+    /** [ViewModelProvider.Factory] constructing [RadioBrowserViewModel] with explicit dependencies. */
     class Factory(
         private val directory: RadioDirectory,
         private val settingsRepository: SettingsRepository,

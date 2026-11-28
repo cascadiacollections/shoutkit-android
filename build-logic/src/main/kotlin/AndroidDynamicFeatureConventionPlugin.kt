@@ -6,7 +6,12 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
 
+/**
+ * Gradle convention plugin configuring Android dynamic feature modules with shared SDK
+ * versions, Java 21 compatibility, and Lint rules.
+ */
 class AndroidDynamicFeatureConventionPlugin : Plugin<Project> {
+    /** Applies the dynamic feature plugin and shared SDK, toolchain, and Lint configuration to [target]. */
     override fun apply(target: Project) {
         with(target) {
             pluginManager.apply("com.android.dynamic-feature")

@@ -31,15 +31,22 @@ internal object AutoBrowseTree {
     /** ShoutKit CarPlay's "Top Stations" size. */
     const val TOP_STATIONS_LIMIT: Int = 12
 
+    /** Maximum number of stations returned for an Android Auto voice/text search. */
     const val SEARCH_LIMIT: Int = 20
 
     /** The root's browsable children, in tab order. */
     enum class Category(val id: String) {
+        /** Bundled SIR stream followed by saved stations and unhidden recents. */
         YOUR_STATIONS("auto_your_stations"),
+
+        /** Recently played stations ordered newest first. */
         RECENTLY_PLAYED("auto_recently_played"),
+
+        /** Popular stations from the directory. */
         TOP_STATIONS("auto_top_stations");
 
         companion object {
+            /** Resolves a [Category] from its media [id], or `null` if unrecognized. */
             fun fromId(id: String): Category? = entries.firstOrNull { it.id == id }
         }
     }
@@ -75,6 +82,7 @@ internal object AutoBrowseTree {
         limit: Int = RECENTLY_PLAYED_LIMIT
     ): List<Station> = distinctPlayable(recents.filterNot { it.id in hiddenRecentIds }, limit)
 
+    /** Distinct playable stations from [top], capped at [limit]. */
     fun topStations(top: List<Station>, limit: Int = TOP_STATIONS_LIMIT): List<Station> = distinctPlayable(top, limit)
 
     /**

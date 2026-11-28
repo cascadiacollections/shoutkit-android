@@ -11,10 +11,37 @@ import java.util.Locale
  * What the Now Playing status badge says. Mirrors ShoutKit's transport states: a stream
  * is connecting, reconnecting after a failure, live, failed, or simply not playing.
  */
-enum class PlaybackStatus { CONNECTING, RECONNECTING, LIVE, FAILED, IDLE }
+enum class PlaybackStatus {
+    /** Stream is preparing or initial buffering is in progress. */
+    CONNECTING,
+
+    /** Automatic reconnect backoff or recovery buffering is in progress after a drop. */
+    RECONNECTING,
+
+    /** Audio is actively playing. */
+    LIVE,
+
+    /** Playback stopped with an unrecovered error and awaits user retry. */
+    FAILED,
+
+    /** Player is paused or disconnected with no active play request. */
+    IDLE
+}
 
 /** What the big play button does when tapped, which is also what it announces. */
-enum class TransportAction { PLAY, PAUSE, CANCEL, RETRY }
+enum class TransportAction {
+    /** Start or resume playback. */
+    PLAY,
+
+    /** Pause active live playback. */
+    PAUSE,
+
+    /** Cancel an in-progress connection or reconnect attempt. */
+    CANCEL,
+
+    /** Retry playback after a [PlaybackStatus.FAILED] error. */
+    RETRY
+}
 
 /**
  * The failure to show. The typed one comes from the service's session extras; a bare player

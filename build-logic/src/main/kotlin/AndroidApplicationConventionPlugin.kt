@@ -6,7 +6,12 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
 
+/**
+ * Gradle convention plugin configuring standard Android application settings, Java 21
+ * compatibility, and shared Lint rules across application modules.
+ */
 class AndroidApplicationConventionPlugin : Plugin<Project> {
+    /** Applies the Android application plugin and shared SDK, toolchain, and Lint configuration to [target]. */
     override fun apply(target: Project) {
         with(target) {
             pluginManager.apply("com.android.application")

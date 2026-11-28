@@ -58,8 +58,13 @@ import kotlinx.coroutines.flow.emptyFlow
 
 /** The Popular shelf's load state. */
 sealed interface TvPopular {
+    /** Popular stations are currently being fetched. */
     data object Loading : TvPopular
+
+    /** Popular stations failed to load with no cached entries to show. */
     data object Failed : TvPopular
+
+    /** Popular [stations] loaded and ready to render in the TV shelf. */
     data class Loaded(val stations: List<Station>) : TvPopular
 }
 

@@ -22,9 +22,13 @@ import kotlinx.coroutines.flow.asStateFlow
 class CastDeviceDetector(context: Context) : DefaultLifecycleObserver {
 
     private val _castDevicesAvailable = MutableStateFlow(false)
+
+    /** Always `false` in the FOSS flavor because Cast discovery is unavailable. */
     val castDevicesAvailable: StateFlow<Boolean> = _castDevicesAvailable.asStateFlow()
 
+    /** No-op in the FOSS flavor; mirrors the Play flavor API. */
     fun resetDetection() = Unit
 
+    /** No-op in the FOSS flavor; mirrors the Play flavor API. */
     fun release() = Unit
 }

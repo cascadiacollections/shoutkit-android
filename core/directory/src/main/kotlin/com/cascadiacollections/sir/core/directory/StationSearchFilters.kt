@@ -22,11 +22,18 @@ class StationSearchFilters(
     tag: String? = null,
     countryCode: String? = null
 ) {
+    /** Minimum bitrate in kbps (positive), or `null` if unconstrained. */
     val bitrateMinKbps: Int? = bitrateMinKbps?.takeIf { it > 0 }
+
+    /** Maximum bitrate in kbps (positive and at least [bitrateMinKbps]), or `null` if unconstrained. */
     val bitrateMaxKbps: Int? = bitrateMaxKbps?.takeIf { it > 0 }?.let { max ->
         this.bitrateMinKbps?.let { min -> maxOf(min, max) } ?: max
     }
+
+    /** Trimmed genre tag filter, or `null` if unconstrained. */
     val tag: String? = tag?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** Normalized uppercase ISO country code filter, or `null` if unconstrained. */
     val countryCode: String? = countryCode?.trim()?.uppercase(Locale.ROOT)?.takeIf {
         it.isNotEmpty()
     }
@@ -41,9 +48,11 @@ class StationSearchFilters(
             Locale.ROOT
         ) ?: ""}-${countryCode ?: ""}"
 
+    /** Returns `true` when [station] satisfies all active filters (missing metadata passes). */
     fun matches(station: Station): Boolean =
         matchesBitrate(station.bitrate) && matchesTag(station) && matchesCountry(station.countryCode)
 
+    /** Filters [stations] locally according to [matches], returning [stations] unchanged when inactive. */
     fun applyTo(stations: List<Station>): List<Station> = if (isActive) stations.filter(::matches) else stations
 
     /**

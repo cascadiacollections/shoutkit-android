@@ -5,7 +5,12 @@ import java.util.concurrent.TimeUnit
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 
+/**
+ * Process-wide OkHttp client provider for media streaming, extending [StreamingHttpClientFactory]
+ * with cleartext support for legacy Icecast/Shoutcast HTTP streams and debug header logging.
+ */
 object StreamingHttpClientProvider {
+    /** Lazily initialized shared [OkHttpClient] instance reused across playback components. */
     val client: OkHttpClient by lazy {
         StreamingHttpClientFactory.newBuilder()
             .writeTimeout(10, TimeUnit.SECONDS)

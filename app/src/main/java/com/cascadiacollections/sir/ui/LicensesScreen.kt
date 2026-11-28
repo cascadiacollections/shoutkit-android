@@ -19,6 +19,10 @@ import com.cascadiacollections.sir.R
 import com.mikepenz.aboutlibraries.ui.compose.android.produceLibraries
 import com.mikepenz.aboutlibraries.ui.compose.m3.LibrariesContainer
 
+/**
+ * Full-screen open-source license browser backed by AboutLibraries, with a top-bar back
+ * affordance wired to [onBack].
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {

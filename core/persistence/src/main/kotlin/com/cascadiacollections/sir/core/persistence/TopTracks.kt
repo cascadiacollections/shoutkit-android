@@ -5,8 +5,13 @@ import java.util.TimeZone
 
 /** How far back a Top Tracks report looks — ShoutKit's `TopTracksTimeframe`. */
 enum class TopTracksTimeframe {
+    /** Past 7 days (168 hours) from the reference timestamp. */
     WEEK,
+
+    /** Past calendar month from the reference timestamp. */
     MONTH,
+
+    /** Complete retained history without a time lower bound. */
     ALL_TIME;
 
     /**
@@ -27,9 +32,13 @@ enum class TopTracksTimeframe {
 
 /** One ranked row: a (title, artist) pair collapsed across every hearing of it. */
 data class TopTrack(
+    /** Display title taken from the most recent hearing of this track. */
     val title: String,
+    /** Artist name taken from the most recent hearing of this track. */
     val artist: String,
+    /** Total number of matching hearings within the selected timeframe. */
     val playCount: Int,
+    /** Epoch timestamp in milliseconds of the most recent hearing. */
     val lastHeardMillis: Long,
     /** Cover art from the most recent hearing that had some. */
     val artworkUrl: String? = null
@@ -41,6 +50,7 @@ data class TopTrack(
  */
 object TopTracks {
 
+    /** Maximum number of ranked tracks returned by default. */
     const val LIMIT: Int = 20
 
     /** As in ShoutKit, every counted track is ranked, including ones heard once. */

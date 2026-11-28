@@ -98,6 +98,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 
+/**
+ * Foreground [MediaLibraryService] owning ExoPlayer playback, Media3 session and Android Auto
+ * browse tree serving, ICY metadata parsing, reconnect backoff, equalizer, sleep timer,
+ * spatial audio, and live PCM tapping.
+ */
 class RadioPlaybackService : MediaLibraryService() {
 
     private var mediaSession: MediaLibrarySession? = null
@@ -1655,24 +1660,40 @@ class RadioPlaybackService : MediaLibraryService() {
         private const val CHANNEL_ID = "radio_playback_channel"
         private const val NOTIFICATION_ID = 1001
 
-        // Feature flags
+        /** Whether DVR 30-second replay controls are surfaced to media controllers. */
         const val SEEKBACK_ENABLED = false
 
         private val SEEK_BACK_INCREMENT = 30.seconds
 
-        // DVR time-shift buffer: 512KB ≈ 64s at 64kbps
+        /** Capacity in bytes of the DVR time-shift ring buffer (512 KB, ~64s at 64 kbps). */
         internal const val REPLAY_BUFFER_SIZE = 524_288
         private const val STREAM_BYTES_PER_SEC = 8_000 // 64kbps
 
         // Intent actions
         private const val ACTION_STOP = "com.cascadiacollections.sir.action.STOP"
+
+        /** Service action / session command to start or resume playback. */
         const val ACTION_PLAY = "com.cascadiacollections.sir.action.PLAY"
+
+        /** Service action / session command to pause playback. */
         const val ACTION_PAUSE = "com.cascadiacollections.sir.action.PAUSE"
+
+        /** Service action / session command to seek back in the time-shift buffer. */
         const val ACTION_SEEK_BACK = "com.cascadiacollections.sir.action.SEEK_BACK"
+
+        /** Service action / session command to return playback to the live edge. */
         const val ACTION_GO_LIVE = "com.cascadiacollections.sir.action.GO_LIVE"
+
+        /** Service action / session command to configure the sleep timer using [EXTRA_SLEEP_TIMER_MINUTES]. */
         const val ACTION_SET_SLEEP_TIMER = "com.cascadiacollections.sir.action.SET_SLEEP_TIMER"
+
+        /** Service action / session command to apply an [EqualizerPreset] via [EXTRA_EQUALIZER_PRESET]. */
         const val ACTION_SET_EQUALIZER = "com.cascadiacollections.sir.action.SET_EQUALIZER"
+
+        /** Service action to play a station matching [EXTRA_SEARCH_QUERY] from Assistant search. */
         const val ACTION_PLAY_FROM_SEARCH = "com.cascadiacollections.sir.action.PLAY_FROM_SEARCH"
+
+        /** Service action / session command to apply custom equalizer gains via [EXTRA_EQUALIZER_BANDS]. */
         const val ACTION_SET_EQUALIZER_BANDS = "com.cascadiacollections.sir.action.SET_EQUALIZER_BANDS"
 
         /** Play an automation link; carries [EXTRA_STATION_ID], or none to play the selection. */
@@ -1681,11 +1702,19 @@ class RadioPlaybackService : MediaLibraryService() {
         /** Session command behind the notification heart: toggle the selection in My Stations. */
         const val ACTION_TOGGLE_FAVORITE = "com.cascadiacollections.sir.action.TOGGLE_FAVORITE"
 
-        // Intent extras
+        /** Integer extra specifying sleep timer duration in minutes (`0` cancels). */
         const val EXTRA_SLEEP_TIMER_MINUTES = "sleep_timer_minutes"
+
+        /** Integer ordinal extra specifying an [EqualizerPreset]. */
         const val EXTRA_EQUALIZER_PRESET = "equalizer_preset"
+
+        /** String extra carrying the spoken/typed station search query. */
         const val EXTRA_SEARCH_QUERY = "search_query"
+
+        /** Float array extra carrying normalized custom equalizer band gains (`-1f..1f`). */
         const val EXTRA_EQUALIZER_BANDS = "equalizer_bands"
+
+        /** String extra identifying the station UUID to start via [ACTION_PLAY_LINK]. */
         const val EXTRA_STATION_ID = "station_id"
 
         /**

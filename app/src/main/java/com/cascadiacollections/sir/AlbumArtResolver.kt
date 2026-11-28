@@ -35,6 +35,7 @@ internal class AlbumArtResolver(
     private var track: Pair<String, String>? = null
     private var job: Job? = null
 
+    /** Starts observing [enabled] to trigger or clear artwork lookups automatically. */
     fun start() {
         scope.launch {
             enabled.distinctUntilChanged().collect { value ->
@@ -92,6 +93,7 @@ internal class AlbumArtResolver(
 internal object AppAlbumArt {
     private val lookup by lazy { AlbumArtLookup() }
 
+    /** Looks up track cover art for [artist] and [title] using the device's current locale country. */
     suspend fun lookup(artist: String, title: String): AlbumArt? =
         lookup.lookup(artist, title, Locale.getDefault().country)
 }

@@ -24,13 +24,18 @@ import kotlinx.serialization.json.Json
  */
 @Serializable
 data class DiscoverySnapshot(
+    /** Snapshot format version used to discard incompatible persisted files. */
     val schemaVersion: Int = SCHEMA_VERSION,
+    /** Cached popular stations section, or `null` if not yet fetched. */
     val topStations: StationsSection? = null,
+    /** Cached popular genre tags section, or `null` if not yet fetched. */
     val topTags: TagsSection? = null
 ) {
+    /** Persisted popular stations list paired with its request [limit] and [savedAtMillis] timestamp. */
     @Serializable
     data class StationsSection(val limit: Int, val savedAtMillis: Long, val stations: List<Station>)
 
+    /** Persisted popular genre tags list paired with its request [limit] and [savedAtMillis] timestamp. */
     @Serializable
     data class TagsSection(val limit: Int, val savedAtMillis: Long, val tags: List<Tag>)
 
@@ -101,6 +106,7 @@ class FileDiscoverySnapshotStore(
     }
 
     companion object {
+        /** Default filename used inside the app's files directory. */
         const val FILE_NAME: String = "discovery-snapshot.json"
     }
 }

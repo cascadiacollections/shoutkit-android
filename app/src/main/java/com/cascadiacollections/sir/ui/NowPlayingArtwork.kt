@@ -152,6 +152,7 @@ internal fun StreamFailure.displayMessageRes(short: Boolean): Int = when (this) 
         if (short) R.string.failure_stalled_short else R.string.failure_stalled
 }
 
+/** Material icon representing this [TransportAction] in the play/pause/retry control. */
 internal val TransportAction.icon: ImageVector
     get() = when (this) {
         TransportAction.PLAY -> Icons.Default.PlayArrow
@@ -160,6 +161,7 @@ internal val TransportAction.icon: ImageVector
         TransportAction.RETRY -> Icons.Default.Refresh
     }
 
+/** String resource ID describing this [TransportAction] for accessibility labels. */
 @get:StringRes
 internal val TransportAction.labelRes: Int
     get() = when (this) {

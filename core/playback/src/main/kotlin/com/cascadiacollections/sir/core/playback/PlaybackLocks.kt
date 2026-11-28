@@ -34,15 +34,18 @@ class PlaybackLocks(context: Context, tagPrefix: String = DEFAULT_TAG_PREFIX) {
     /** True when the lock is currently held. */
     val isHeld: Boolean get() = wifiLock?.isHeld == true
 
+    /** Acquires the low-latency WiFi lock if supported and not already held. */
     fun acquire() {
         wifiLock?.takeUnless { it.isHeld }?.acquire()
     }
 
+    /** Releases the low-latency WiFi lock if currently held. */
     fun release() {
         wifiLock?.takeIf { it.isHeld }?.release()
     }
 
     companion object {
+        /** Default lock tag prefix identifying SIR in system battery/wakelock dumps. */
         const val DEFAULT_TAG_PREFIX: String = "SIR"
     }
 }

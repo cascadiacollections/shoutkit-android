@@ -76,6 +76,10 @@ object IcyMetadataParser {
 
     private const val ARTIST_TITLE_SEPARATOR = " - "
 
+    /**
+     * Parses [rawMetadata] from an ICY or broadcaster-HLS stream into an [IcyTrack],
+     * returning [IcyTrack.NONE] for ad cues or unparseable wire soup.
+     */
     fun parseTrack(rawMetadata: String): IcyTrack = parse(rawMetadata, depth = 0)
 
     private fun parse(rawMetadata: String, depth: Int): IcyTrack {

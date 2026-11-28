@@ -24,10 +24,12 @@ object AppDirectory {
     @Volatile
     private var appContext: Context? = null
 
+    /** Supplies the application context so [instance] can persist discovery snapshots on disk. */
     fun install(context: Context) {
         appContext = context.applicationContext
     }
 
+    /** Shared process-wide [RadioDirectory] chain (memory cache, snapshot store, mirrors, fallback). */
     val instance: RadioDirectory by lazy {
         RadioDirectories.create(
             snapshotStore = appContext?.let { context ->

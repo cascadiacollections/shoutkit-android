@@ -7,16 +7,29 @@ import androidx.annotation.StringRes
  * existing users. Persisted by [minutes], never by ordinal, so inserting an entry is safe.
  */
 enum class SleepTimerDuration(val minutes: Int, @StringRes val labelRes: Int) {
+    /** Sleep timer disabled. */
     OFF(0, R.string.sleep_timer_duration_off),
+
+    /** 15-minute sleep timer. */
     FIFTEEN(15, R.string.sleep_timer_duration_15m),
+
+    /** 30-minute sleep timer. */
     THIRTY(30, R.string.sleep_timer_duration_30m),
+
+    /** 45-minute sleep timer. */
     FORTY_FIVE(45, R.string.sleep_timer_duration_45m),
+
+    /** 60-minute sleep timer. */
     SIXTY(60, R.string.sleep_timer_duration_1h),
+
+    /** 90-minute sleep timer. */
     NINETY(90, R.string.sleep_timer_duration_1h30m);
 
+    /** Whether a countdown duration is selected (greater than zero minutes). */
     val isActive: Boolean get() = minutes > 0
 
     companion object {
+        /** Returns the matching duration for [minutes], or [OFF] if unrecognized. */
         fun fromMinutes(minutes: Int): SleepTimerDuration = entries.find {
             it.minutes == minutes
         } ?: OFF

@@ -13,9 +13,12 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class Station(
+    /** Unique station UUID assigned by radio-browser, or a stable local identifier. */
     @SerialName("stationuuid")
     val id: String = "",
+    /** Display name of the station. */
     val name: String = "",
+    /** Primary stream or playlist URL configured for the station. */
     val url: String = "",
     /**
      * The directory's resolved stream endpoint. radio-browser follows a station's
@@ -25,11 +28,16 @@ data class Station(
      */
     @SerialName("url_resolved")
     val urlResolved: String = "",
+    /** Optional URL to the station's logo or favicon image. */
     val favicon: String? = null,
+    /** Advertised stream bitrate in kbps, or `0` when unknown. */
     val bitrate: Int = 0,
+    /** Audio codec identifier (for example `MP3` or `AAC`), or empty when unknown. */
     val codec: String = "",
+    /** ISO 3166-1 alpha-2 country code reported by the directory, or empty when unknown. */
     @SerialName("countrycode")
     val countryCode: String = "",
+    /** Comma-separated genre and descriptive tags. */
     val tags: String = "",
     /** radio-browser's HLS flag: 1 when the stream is an HLS (`.m3u8`) playlist. */
     val hls: Int = 0

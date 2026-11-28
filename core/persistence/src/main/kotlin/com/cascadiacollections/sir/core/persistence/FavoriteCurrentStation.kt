@@ -15,6 +15,7 @@ import com.cascadiacollections.sir.core.model.Station
  */
 object FavoriteCurrentStation {
 
+    /** Result of evaluating or applying a favorite-current-station action. */
     sealed interface Outcome {
         /** The selection has no identity to save under. */
         data object NothingSelected : Outcome

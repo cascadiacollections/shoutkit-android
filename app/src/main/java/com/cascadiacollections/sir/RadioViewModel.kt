@@ -39,14 +39,23 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "RadioViewModel"
 
+/** UI state snapshot for the Now Playing screen, MiniPlayer, and TV player banner. */
 data class RadioUiState(
+    /** Whether the [MediaController] is currently bound to [RadioPlaybackService]. */
     val isConnected: Boolean = false,
+    /** Whether audio is actively playing. */
     val isPlaying: Boolean = false,
+    /** Whether the player is buffering while playback is requested. */
     val isBuffering: Boolean = false,
+    /** Whether an untyped player error occurred during an active play request. */
     val isError: Boolean = false,
+    /** Resolved ICY track title, or `null` when only station metadata is present. */
     val trackTitle: String? = null,
+    /** Resolved ICY track artist, or `null` when absent. */
     val artist: String? = null,
+    /** Formatted sleep timer countdown label, or `null` when inactive. */
     val sleepTimerLabel: String? = null,
+    /** Whether the one-time metered-network warning dialog should be displayed. */
     val showMeteredWarning: Boolean = false,
     // Appended last, after showMeteredWarning, to avoid shifting the componentN()
     // destructuring order other tests/call sites may rely on for the fields above.
@@ -72,6 +81,10 @@ data class RadioUiState(
     val isPlayRequested: Boolean = true
 )
 
+/**
+ * Coordinates playback UI state by connecting a [MediaController] to [RadioPlaybackService]
+ * and combining station selection, favourite status, sleep timer countdown, and track history.
+ */
 class RadioViewModel(
     application: Application,
     private val settingsRepository: SettingsRepository,
@@ -80,6 +93,8 @@ class RadioViewModel(
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(RadioUiState())
+
+    /** Stream of [RadioUiState] snapshots driving the Now Playing and MiniPlayer UI. */
     val uiState: StateFlow<RadioUiState> = _uiState.asStateFlow()
 
     private var controller: MediaController? = null
@@ -217,6 +232,7 @@ class RadioViewModel(
         }
     }
 
+    /** Toggles playback, cancels an active reconnect, or retries a failed stream. */
     fun togglePlayback() {
         val activeController = controller
         if (activeController == null) {
@@ -271,6 +287,7 @@ class RadioViewModel(
         }
     }
 
+    /** Dismisses the cellular/metered network warning dialog for the current session. */
     fun dismissMeteredWarning() {
         _uiState.update { it.copy(showMeteredWarning = false) }
     }
@@ -281,6 +298,7 @@ class RadioViewModel(
         controller = null
     }
 
+    /** [ViewModelProvider.Factory] constructing [RadioViewModel] with [SettingsRepository]. */
     class Factory(private val application: Application, private val settingsRepository: SettingsRepository) :
         ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

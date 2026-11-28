@@ -7,9 +7,13 @@ package com.cascadiacollections.sir.core.playback
  * [StreamEndpoints.classify].
  */
 data class StreamSource(
+    /** Stream or playlist URL to open. */
     val url: String,
+    /** Display title shown for the stream, or `null` if unknown. */
     val title: String? = null,
+    /** Backing station UUID when the stream belongs to a directory or saved station. */
     val stationId: String? = null,
+    /** Whether the directory or caller flagged this stream as HLS. */
     val isHls: Boolean = false
 )
 
@@ -26,6 +30,10 @@ data class StreamSource(
  */
 object StreamSourceResolver {
 
+    /**
+     * Resolves the winning [StreamSource] in priority order: [debugOverrideUrl], then
+     * [selectedStation], and finally [qualityUrl] with [defaultTitle].
+     */
     fun resolve(
         debugOverrideUrl: String?,
         selectedStation: StreamSource?,

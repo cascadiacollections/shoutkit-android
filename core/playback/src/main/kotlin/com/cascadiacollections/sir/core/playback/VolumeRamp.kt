@@ -13,7 +13,10 @@ package com.cascadiacollections.sir.core.playback
  * [stepDelayMs] before each one.
  */
 object VolumeRamp {
+    /** Total duration of the fade-in ramp in milliseconds. */
     const val DURATION_MS: Long = 350L
+
+    /** Number of discrete volume increments in the ramp. */
     const val STEPS: Int = 14
 
     /** Wait before each step; the last step lands at [DURATION_MS]. */

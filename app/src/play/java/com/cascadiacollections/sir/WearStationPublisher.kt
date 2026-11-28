@@ -29,6 +29,7 @@ object WearStationPublisher {
     /** Whether this build can sync to a watch at all. */
     const val isSupported: Boolean = true
 
+    /** Starts observing station selection and recents to push updates over the Data Layer. */
     fun start(context: Context, scope: CoroutineScope) {
         val app = context.applicationContext
         val settings = SettingsRepository(app)

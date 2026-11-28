@@ -6,7 +6,12 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
 
+/**
+ * Gradle convention plugin configuring the Wear OS application module with Wear OS 2+
+ * minimum SDK, release shrinking, Java 21 compatibility, and shared Lint rules.
+ */
 class AndroidWearConventionPlugin : Plugin<Project> {
+    /** Applies the Android application plugin and Wear-specific configuration to [target]. */
     override fun apply(target: Project) {
         with(target) {
             pluginManager.apply("com.android.application")

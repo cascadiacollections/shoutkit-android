@@ -61,10 +61,12 @@ class SettingsRepository(context: Context) :
     private val installReferrerCheckedKey = booleanPreferencesKey("install_referrer_checked")
     private val hiddenRecentStationIdsKey = stringSetPreferencesKey("hidden_recent_station_ids")
 
+    /** Flow of the preferred bitrate/quality tier for the built-in SIR stream. */
     val streamQuality: Flow<StreamQuality> = dataStore.data.map { prefs ->
         StreamQuality.fromOrdinal(prefs[streamQualityKey] ?: 0)
     }
 
+    /** Persists the preferred [quality] tier for the built-in SIR stream. */
     suspend fun setStreamQuality(quality: StreamQuality) {
         dataStore.edit { prefs -> prefs[streamQualityKey] = quality.ordinal }
     }
@@ -197,6 +199,7 @@ class SettingsRepository(context: Context) :
         preferences[connectionPrewarmingEnabledKey] ?: false
     }
 
+    /** Persists whether speculative connection prewarming is [enabled]. */
     suspend fun setConnectionPrewarmingEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[connectionPrewarmingEnabledKey] = enabled
@@ -211,6 +214,7 @@ class SettingsRepository(context: Context) :
         preferences[loopFinishedBroadcastsKey] ?: false
     }
 
+    /** Persists whether finite broadcasts loop when playback reaches the end. */
     suspend fun setLoopFinishedBroadcasts(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[loopFinishedBroadcastsKey] = enabled
@@ -226,6 +230,7 @@ class SettingsRepository(context: Context) :
         preferences[reportPlaysToDirectoryKey] ?: true
     }
 
+    /** Persists whether explicit station plays are reported to the directory. */
     suspend fun setReportPlaysToDirectory(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[reportPlaysToDirectoryKey] = enabled
@@ -240,6 +245,7 @@ class SettingsRepository(context: Context) :
         preferences[fetchAlbumArtworkKey] ?: true
     }
 
+    /** Persists whether track album artwork lookups are [enabled]. */
     suspend fun setFetchAlbumArtwork(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[fetchAlbumArtworkKey] = enabled
@@ -254,6 +260,7 @@ class SettingsRepository(context: Context) :
         preferences[showVisualizerKey] ?: true
     }
 
+    /** Persists whether the live audio level meter is [enabled] on Now Playing. */
     suspend fun setShowVisualizer(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[showVisualizerKey] = enabled
@@ -265,6 +272,7 @@ class SettingsRepository(context: Context) :
         preferences[spatialAudioKey] ?: false
     }
 
+    /** Persists whether spatial audio rendering is [enabled] on supported headphones. */
     suspend fun setSpatialAudioEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[spatialAudioKey] = enabled
@@ -279,6 +287,7 @@ class SettingsRepository(context: Context) :
         preferences[hasCompletedFirstRunKey] ?: false
     }
 
+    /** Marks whether the first-run welcome sheet has been [completed]. */
     suspend fun setHasCompletedFirstRun(completed: Boolean) {
         dataStore.edit { preferences ->
             preferences[hasCompletedFirstRunKey] = completed
@@ -305,12 +314,16 @@ class SettingsRepository(context: Context) :
      * the first run — and never written to DataStore.
      */
     private val browseGenreRequestState = MutableStateFlow<String?>(null)
+
+    /** Pending in-memory genre tag that Browse should navigate to once consumed. */
     val browseGenreRequest: StateFlow<String?> = browseGenreRequestState.asStateFlow()
 
+    /** Queues [genre] for the Browse screen to open on next display. */
     fun offerBrowseGenre(genre: String) {
         browseGenreRequestState.value = genre
     }
 
+    /** Clears the pending [browseGenreRequest] after Browse has handled it. */
     fun consumeBrowseGenre() {
         browseGenreRequestState.value = null
     }
@@ -323,6 +336,7 @@ class SettingsRepository(context: Context) :
         preferences[installReferrerCheckedKey] ?: false
     }
 
+    /** Records whether the Play Install Referrer check has been performed. */
     suspend fun setInstallReferrerChecked(checked: Boolean) {
         dataStore.edit { preferences ->
             preferences[installReferrerCheckedKey] = checked

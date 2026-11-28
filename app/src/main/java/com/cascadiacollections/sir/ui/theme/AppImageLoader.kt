@@ -31,6 +31,7 @@ object AppImageLoader {
             .build()
     }
 
+    /** Creates a Coil [ImageLoader] backed by the shared timeout-bounded [OkHttpClient]. */
     fun create(context: Context): ImageLoader = ImageLoader.Builder(context)
         .components {
             add(OkHttpNetworkFetcherFactory(callFactory = { client }))

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
  * With nothing collecting, the tee's only cost is checking that the set is empty.
  */
 object LiveAudioLevels {
+    /** Process-wide audio tap registry fed by [RadioPlaybackService]'s [TeeAudioProcessor]. */
     val taps = AudioTapPluginSet()
 
     /** Live meter frames, 24 bands per the shared spec. Cold: taps only while collected. */

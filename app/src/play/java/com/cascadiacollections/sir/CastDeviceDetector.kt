@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.asStateFlow
 class CastDeviceDetector(private val context: Context) : DefaultLifecycleObserver {
 
     private val _castDevicesAvailable = MutableStateFlow(false)
+
+    /** Emits `true` once a non-default Cast-capable route has been discovered on WiFi. */
     val castDevicesAvailable: StateFlow<Boolean> = _castDevicesAvailable.asStateFlow()
 
     private var mediaRouter: MediaRouter? = null
@@ -109,6 +111,7 @@ class CastDeviceDetector(private val context: Context) : DefaultLifecycleObserve
         _castDevicesAvailable.value = false
     }
 
+    /** Stops any active route scan and releases the [MediaRouter] reference. */
     fun release() {
         stopScanning()
         mediaRouter = null

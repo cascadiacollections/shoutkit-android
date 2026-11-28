@@ -9,6 +9,9 @@ package com.cascadiacollections.android.media3.timeshift
  * `NoWhenBranchMatchedException` at runtime), so it requires a major version bump.
  */
 sealed interface PlaybackMode {
+    /** Playback is tracking the live edge of the stream. */
     data object Live : PlaybackMode
+
+    /** Playback is replaying buffered audio behind the live edge. */
     data object TimeShifted : PlaybackMode
 }

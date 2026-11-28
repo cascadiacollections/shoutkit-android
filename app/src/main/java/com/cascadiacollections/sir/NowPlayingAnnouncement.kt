@@ -30,9 +30,11 @@ sealed interface NowPlayingAnnouncement {
         val trackOnStation: String,
         /** `%1$s` station. */
         val stationPlaying: String,
+        /** Spoken template when no audio is currently playing. */
         val nothingPlaying: String
     ) {
         companion object {
+            /** Loads localized announcement format templates from [context]. */
             fun from(context: Context) = Templates(
                 trackByArtistOnStation = context.getString(R.string.announce_track_by_artist_on_station),
                 trackOnStation = context.getString(R.string.announce_track_on_station),
@@ -42,6 +44,7 @@ sealed interface NowPlayingAnnouncement {
         }
     }
 
+    /** Formats this announcement into a localized spoken phrase using [templates]. */
     fun text(templates: Templates): String = when (this) {
         is Track -> if (artist != null) {
             templates.trackByArtistOnStation.format(title, artist, station)

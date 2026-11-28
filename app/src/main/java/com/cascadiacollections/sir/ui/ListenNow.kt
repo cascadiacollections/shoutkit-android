@@ -41,10 +41,15 @@ import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.ui.icons.GraphicEq
 import com.cascadiacollections.sir.ui.icons.WifiOff
 
+/** Compose UI test tags exposed by the Listen Now shelf and popular grid. */
 object ListenNowTestTags {
     const val RECENT_SHELF = "listen_now_recent_shelf"
     const val SAVED_STATIONS_NOTICE = "listen_now_saved_notice"
+
+    /** Returns the test tag for a recently played tile with station [id]. */
     fun recentTile(id: String) = "listen_now_recent_$id"
+
+    /** Returns the test tag for a popular grid tile with station [id]. */
     fun popularTile(id: String) = "listen_now_popular_$id"
 }
 
@@ -224,4 +229,6 @@ internal fun SavedStationsNotice(modifier: Modifier = Modifier) {
 
 private val RECENT_TILE_SIZE = 104.dp
 private val PLAY_BADGE_SIZE = 28.dp
+
+/** Minimum tile width used by the adaptive popular-stations grid on Browse. */
 internal val POPULAR_TILE_MIN_WIDTH = 160.dp

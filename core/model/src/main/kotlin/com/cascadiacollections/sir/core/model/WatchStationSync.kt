@@ -40,6 +40,7 @@ object WatchStationSync {
         recents = recents.filter { it.isPlayable }.distinctBy { it.id }.take(MAX_RECENTS)
     )
 
+    /** Serializes [payload] into the UTF-8 JSON string transmitted over the Wear Data Layer. */
     fun encode(payload: WatchStationPayload): String = json.encodeToString(payload)
 
     /**

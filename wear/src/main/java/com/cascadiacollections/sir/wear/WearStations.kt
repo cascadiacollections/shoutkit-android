@@ -17,6 +17,7 @@ object WearStations {
     /** Characters a SHORT_TEXT complication can show without truncation. */
     const val SHORT_TEXT_MAX: Int = 7
 
+    /** Creates the built-in default SIR [Station] entry using [name] and [url]. */
     fun default(name: String, url: String = StreamConfig.DEFAULT_STREAM_URL): Station =
         Station(id = DEFAULT_STATION_ID, name = name, url = url)
 

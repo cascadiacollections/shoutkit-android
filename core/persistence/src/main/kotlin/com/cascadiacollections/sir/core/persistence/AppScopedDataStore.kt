@@ -35,6 +35,7 @@ internal class AppScopedDataStore(private val fileName: String) {
     private var ownerScope: CoroutineScope? = null
     private var instance: DataStore<Preferences>? = null
 
+    /** Returns the [DataStore] scoped to [context]'s application instance, replacing any stale owner. */
     @Synchronized
     operator fun get(context: Context): DataStore<Preferences> {
         val app = context.applicationContext

@@ -22,6 +22,7 @@ class RetryBackoff(
         require(maxDelayMs >= initialDelayMs) { "maxDelayMs must be >= initialDelayMs" }
     }
 
+    /** Zero-based count of reconnect attempts consumed since the last [reset]. */
     var attempt: Int = 0
         private set
 
@@ -70,8 +71,13 @@ class RetryBackoff(
     }
 
     companion object {
+        /** Default maximum number of consecutive reconnect attempts. */
         const val DEFAULT_MAX_RETRIES: Int = ReconnectBudget.MAX_RECONNECTS
+
+        /** Initial backoff delay in ms before the first reconnect attempt. */
         const val DEFAULT_INITIAL_DELAY_MS: Long = 2_000L
+
+        /** Upper bound in ms for exponential backoff delays. */
         const val DEFAULT_MAX_DELAY_MS: Long = 8_000L
     }
 }

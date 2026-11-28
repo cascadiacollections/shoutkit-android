@@ -13,6 +13,7 @@ object WearStationPublisher {
     /** Whether this build can sync to a watch at all. */
     const val isSupported: Boolean = false
 
+    /** No-op in the FOSS flavor; mirrors the Play flavor entry point. */
     @Suppress("UNUSED_PARAMETER")
     fun start(context: Context, scope: CoroutineScope) = Unit
 }

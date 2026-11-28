@@ -63,6 +63,10 @@ import com.cascadiacollections.sir.wear.sync.StationSyncListenerService
 import com.cascadiacollections.sir.wear.sync.WatchStationStore
 import kotlinx.coroutines.launch
 
+/**
+ * Main Wear OS activity displaying the player controls and the synced list of recent
+ * stations, and handling "Play last" launches from tiles and complications.
+ */
 class WearActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -269,6 +273,10 @@ internal fun WearHomeUi(
     }
 }
 
+/**
+ * Centered Wear OS playback card showing the active station name, optional track title,
+ * play/pause or buffering indicator, and live status label.
+ */
 @Composable
 internal fun WearPlayerUi(
     isPlaying: Boolean,

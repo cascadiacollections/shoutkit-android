@@ -25,6 +25,7 @@ class TimeShiftController(capacityBytes: Int, private val bytesPerSecond: Int) {
         require(bytesPerSecond > 0) { "bytesPerSecond must be positive" }
     }
 
+    /** Ring buffer shared between the upstream writer and time-shifted reader. */
     internal val buffer = CircularByteBuffer(capacityBytes)
 
     /** The longest replay window this controller can offer, once fully buffered. */

@@ -35,6 +35,7 @@ sealed interface SearchPhase {
     /** A request is in flight (or about to be, once the debounce settles). */
     data object Searching : SearchPhase
 
+    /** Directory or genre query succeeded with one or more matching [stations]. */
     data class Results(val stations: List<Station>) : SearchPhase
 
     /** The directory answered, with nothing. */
@@ -51,12 +52,19 @@ sealed interface SearchPhase {
  * and results come from a tag browse rather than a name search.
  */
 data class SearchUiState(
+    /** Current search input text (or the active genre's display name). */
     val query: String = "",
+    /** Active genre filter chip, or `null` when performing a free-text or idle browse. */
     val selectedGenre: Tag? = null,
+    /** Available genre tags displayed on the idle browse view. */
     val genres: List<Tag> = Tag.CURATED,
+    /** Active bitrate, tag, and country refinements applied to search/genre queries. */
     val filters: StationSearchFilters = StationSearchFilters.NONE,
+    /** Current state of the search/browse results area. */
     val phase: SearchPhase = SearchPhase.Idle,
+    /** Popular stations grid shown while [phase] is [SearchPhase.Idle]. */
     val popularStations: List<Station> = emptyList(),
+    /** Whether the initial popular stations load is currently in flight. */
     val isLoadingPopular: Boolean = false,
     /** The last attempt to load popular stations failed (whatever is shown is older). */
     val popularLoadFailed: Boolean = false,
@@ -94,6 +102,8 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
     ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
+
+    /** Reactive stream of [SearchUiState] driving the Browse tab. */
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
     private sealed interface Request {
@@ -276,12 +286,14 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
         submit(Request.Genre(tag, _uiState.value.filters, nextGeneration()))
     }
 
+    /** Applies [filters] and immediately re-runs the active search or genre query if changed. */
     fun setFilters(filters: StationSearchFilters) {
         if (filters == _uiState.value.filters) return
         _uiState.update { it.copy(filters = filters) }
         rerun()
     }
 
+    /** Resets all search filters back to [StationSearchFilters.NONE]. */
     fun clearFilters() = setFilters(StationSearchFilters.NONE)
 
     /** Repeats the current request, in the same mode (name or genre). */
@@ -389,6 +401,7 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
         }
     }
 
+    /** [ViewModelProvider.Factory] constructing [SearchViewModel] with explicit dependencies. */
     class Factory(private val directory: RadioDirectory, private val shelfStore: RecentShelfStore? = null) :
         ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -398,7 +411,10 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
     }
 
     companion object {
+        /** Debounce delay in milliseconds before executing a typed name search. */
         const val DEBOUNCE_MILLIS: Long = 300L
+
+        /** Maximum stations requested per name search or genre browse query. */
         const val SEARCH_LIMIT: Int = 40
 
         /** ShoutKit's Listen Now grid size. */

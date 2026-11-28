@@ -23,17 +23,24 @@ import kotlinx.coroutines.flow.asStateFlow
 class CastFeatureManager(context: Context) {
 
     private val _moduleState = MutableStateFlow<CastModuleState>(CastModuleState.Unavailable)
+
+    /** Permanently emits [CastModuleState.Unavailable] in the FOSS flavor. */
     val moduleState: StateFlow<CastModuleState> = _moduleState.asStateFlow()
 
+    /** Always returns `false` because the Cast dynamic feature is absent in FOSS builds. */
     fun isModuleInstalled(): Boolean = false
 
+    /** No-op in the FOSS flavor; mirrors the Play flavor API. */
     fun installCastModule() = Unit
 
+    /** No-op in the FOSS flavor; mirrors the Play flavor API. */
     fun retry() = Unit
 
+    /** No-op in the FOSS flavor; mirrors the Play flavor API. */
     fun release() = Unit
 
     companion object {
+        /** Dynamic feature module name shared with the Play flavor. */
         const val CAST_MODULE_NAME = "cast"
     }
 }

@@ -63,6 +63,10 @@ import kotlinx.coroutines.launch
 
 private const val ACTION_SHORTCUT_PLAY = "com.cascadiacollections.sir.SHORTCUT_PLAY"
 
+/**
+ * Primary handheld entry point hosting the Compose shell, runtime permissions, Cast lifecycle,
+ * dynamic shortcuts, and deep-link / voice-search hand-offs to [RadioPlaybackService].
+ */
 class MainActivity : ComponentActivity() {
 
     private val castDeviceDetector by lazy { CastDeviceDetector(this) }
@@ -196,6 +200,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Root Compose UI for the handheld experience, wiring permissions, shortcuts, deep links,
+ * first-run welcome, and the three-tab [SirAppShell].
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RadioScreen(
@@ -374,6 +382,7 @@ internal fun selectBrowseGenre(
 
 // --- Player extension ---
 
+/** Whether the player is configured to play and has buffered past initial startup. */
 internal val Player.isActuallyPlaying: Boolean
     get() = playWhenReady && playbackState == Player.STATE_READY
 

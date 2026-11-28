@@ -27,6 +27,10 @@ object SavedStationRefresh {
     /** [stations] after the refresh, and how many of them changed. */
     data class Result(val stations: List<Station>, val updated: Int)
 
+    /**
+     * Merges fresh directory metadata from [fetched] into [saved] without overwriting user-edited
+     * names, stream URLs, or custom artwork.
+     */
     fun merge(saved: List<Station>, fetched: List<Station>): Result {
         if (saved.isEmpty() || fetched.isEmpty()) return Result(saved, 0)
         val byId = fetched.filter { it.id.isNotBlank() }.associateBy { it.id }

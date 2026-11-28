@@ -25,6 +25,9 @@ object StreamingHttpClientFactory {
     private const val READ_TIMEOUT_SECONDS = 30L
     private const val CALL_TIMEOUT_SECONDS = 0L
 
+    /**
+     * Returns a new [OkHttpClient.Builder] configured for long-lived audio streams.
+     */
     fun newBuilder(): OkHttpClient.Builder {
         val connectionPool = ConnectionPool(
             maxIdleConnections = MAX_IDLE_CONNECTIONS,

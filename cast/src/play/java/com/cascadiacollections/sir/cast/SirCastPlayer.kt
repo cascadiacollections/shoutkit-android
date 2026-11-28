@@ -90,6 +90,7 @@ class SirCastPlayer(context: Context) : SessionAvailabilityListener {
         onCastSessionEnded?.invoke()
     }
 
+    /** Detaches session callbacks and releases the underlying [RemoteCastPlayer]. */
     fun release() {
         castPlayer?.setSessionAvailabilityListener(null)
         castPlayer?.release()

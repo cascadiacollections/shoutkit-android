@@ -25,6 +25,10 @@ private val LightColorScheme = lightColorScheme(
     tertiary = Coral40
 )
 
+/**
+ * Material 3 Expressive theme for SIR, configuring brand amber colors, dynamic color on
+ * Android 12+, typography, and the shared Coil [AppImageLoader] for [content].
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SirTheme(

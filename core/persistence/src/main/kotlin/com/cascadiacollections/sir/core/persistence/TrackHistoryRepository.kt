@@ -48,6 +48,7 @@ class TrackHistoryRepository(context: Context) {
         }
     }
 
+    /** Deletes all persisted Recently Heard track history entries. */
     suspend fun clear() {
         dataStore.edit { preferences -> preferences.remove(tracksKey) }
     }

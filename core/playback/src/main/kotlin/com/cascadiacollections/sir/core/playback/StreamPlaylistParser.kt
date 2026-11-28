@@ -27,6 +27,10 @@ object StreamPlaylistParser {
 
     private val plsEntry = Regex("""^File(\d+)\s*=\s*(.*)$""", RegexOption.IGNORE_CASE)
 
+    /**
+     * Parses a PLS or M3U playlist [text] and returns [PlaylistContent.Hls], the first
+     * HTTP(S) [PlaylistContent.Entry], or [PlaylistContent.Empty] if none is found.
+     */
     fun parse(text: String): PlaylistContent {
         val lines = text.removePrefix("\uFEFF").lineSequence().map {
             it.trim()

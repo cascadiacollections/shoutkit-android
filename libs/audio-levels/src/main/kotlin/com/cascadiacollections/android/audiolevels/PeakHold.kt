@@ -12,6 +12,7 @@ class PeakHold private constructor(
     private val heldSince: LongArray,
     private val lastUpdate: Long?
 ) {
+    /** Creates an initial zeroed peak-hold state for [bandCount] frequency bands. */
     constructor(bandCount: Int = AudioLevels.DEFAULT_BAND_COUNT) :
         this(FloatArray(bandCount), LongArray(bandCount) { NOT_HELD }, null)
 
@@ -21,6 +22,7 @@ class PeakHold private constructor(
     /** The cap of band [index]. */
     operator fun get(index: Int): Float = values[index]
 
+    /** Number of frequency bands tracked by this state. */
     val size: Int get() = values.size
 
     /**

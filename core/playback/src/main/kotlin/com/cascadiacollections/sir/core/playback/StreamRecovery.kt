@@ -49,6 +49,10 @@ class StreamRecovery(private val backoff: RetryBackoff = RetryBackoff()) {
     /** "attempt 2/3" for logs. */
     val attemptLabel: String get() = backoff.attemptLabel
 
+    /**
+     * Evaluates a [failure] against [playbackWanted] and the remaining [backoff] budget to
+     * produce the next [RecoveryDecision].
+     */
     fun onFailure(failure: StreamFailure, playbackWanted: Boolean): RecoveryDecision {
         if (!playbackWanted) {
             // A later play is a new request with the whole budget ahead of it.

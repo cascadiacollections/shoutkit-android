@@ -19,7 +19,11 @@ object QuickPlaySelection {
     sealed interface TapAction {
         /** Select [station] (recording it as a play) and start it. */
         data class SelectAndPlay(val station: Station) : TapAction
+
+        /** Resume or start playback of the already-selected station. */
         data object Play : TapAction
+
+        /** Pause playback because this widget's station is currently playing. */
         data object Pause : TapAction
     }
 
@@ -41,6 +45,10 @@ object QuickPlaySelection {
     fun showsPause(widgetStation: Station?, selected: Station?, isPlaying: Boolean): Boolean =
         isPlaying && isCurrent(widgetStation, selected)
 
+    /**
+     * Resolves the [TapAction] for a widget tap given its pinned [widgetStation], the currently
+     * [selected] station, and whether audio [isPlaying].
+     */
     fun tapAction(widgetStation: Station?, selected: Station?, isPlaying: Boolean): TapAction = when {
         widgetStation != null && !isCurrent(widgetStation, selected) -> TapAction.SelectAndPlay(widgetStation)
         isPlaying -> TapAction.Pause

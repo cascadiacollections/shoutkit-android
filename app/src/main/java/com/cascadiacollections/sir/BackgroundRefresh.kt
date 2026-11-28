@@ -27,6 +27,7 @@ class BackgroundRefresh(private val directory: RadioDirectory, private val favor
             get() = !discoveryRefreshed && (favoritesUpdated == null || favoritesUpdated.isFailure)
     }
 
+    /** Runs one discovery and saved-station metadata refresh pass and summarizes the [Outcome]. */
     suspend fun run(): Outcome = coroutineScope {
         // forceRefresh: past every cache, and a failure is not masked by bundled data.
         val stations = async {

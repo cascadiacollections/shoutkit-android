@@ -14,9 +14,13 @@ import kotlinx.serialization.json.Json
 data class HeardTrack(
     /** Blank when the stream named only the artist; shown as "Unknown Track", as in ShoutKit. */
     val title: String = "",
+    /** Artist extracted from stream metadata, or `null` if not provided. */
     val artist: String? = null,
+    /** Directory UUID of the station playing when heard, or `null` for the default stream. */
     val stationId: String? = null,
+    /** Display name of the station at the time the track was recorded. */
     val stationName: String = "",
+    /** Epoch timestamp in milliseconds when this track was most recently heard. */
     val timestampMillis: Long = 0L,
     /** Cover art found for the track (iTunes Search), when the lookup is enabled and found some. */
     val artworkUrl: String? = null
@@ -114,5 +118,6 @@ object HeardTracks {
         }.getOrDefault(emptyList())
     }
 
+    /** Serializes [tracks] to a JSON string for persistence in DataStore. */
     fun encode(tracks: List<HeardTrack>): String = json.encodeToString(tracks)
 }

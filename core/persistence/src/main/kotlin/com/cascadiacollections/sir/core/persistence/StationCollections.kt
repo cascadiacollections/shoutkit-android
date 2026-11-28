@@ -35,6 +35,7 @@ object StationCollections {
         }
     }
 
+    /** Returns [current] with any station matching [stationId] removed. */
     fun removeFavorite(current: List<Station>, stationId: String): List<Station> =
         current.filterNot { it.id == stationId }
 

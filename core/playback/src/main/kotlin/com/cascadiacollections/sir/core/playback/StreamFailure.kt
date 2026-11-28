@@ -82,6 +82,7 @@ sealed interface StreamFailure {
 /** Maps a [StreamErrorKind] (plus an HTTP status where there is one) to a [StreamFailure]. */
 object StreamFailureClassifier {
 
+    /** Maps [kind] and optional HTTP [responseCode] to the corresponding [StreamFailure]. */
     fun classify(kind: StreamErrorKind, responseCode: Int? = null): StreamFailure = when (kind) {
         StreamErrorKind.NO_NETWORK -> StreamFailure.NoNetwork
 
@@ -123,12 +124,22 @@ object StreamFailureClassifier {
  * back. Names, not ordinals, so reordering the sealed hierarchy never changes their meaning.
  */
 object StreamFailureCodes {
+    /** Wire code for [StreamFailure.NoNetwork]. */
     const val NO_NETWORK = "no_network"
+
+    /** Wire code for [StreamFailure.StationUnavailable]. */
     const val STATION_UNAVAILABLE = "station_unavailable"
+
+    /** Wire code for [StreamFailure.Unplayable]. */
     const val UNPLAYABLE = "unplayable"
+
+    /** Wire code for [StreamFailure.Transient]. */
     const val TRANSIENT = "transient"
+
+    /** Wire code for [StreamFailure.Stalled]. */
     const val STALLED = "stalled"
 
+    /** Serializes [failure] into its stable wire code string. */
     fun encode(failure: StreamFailure): String = when (failure) {
         StreamFailure.NoNetwork -> NO_NETWORK
         is StreamFailure.StationUnavailable -> STATION_UNAVAILABLE

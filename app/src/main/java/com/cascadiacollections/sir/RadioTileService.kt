@@ -13,6 +13,10 @@ import androidx.media3.session.SessionToken
 
 private const val TAG = "RadioTileService"
 
+/**
+ * Quick Settings tile allowing one-tap play/pause control of [RadioPlaybackService] and
+ * displaying the active station name in its subtitle on Android 10+.
+ */
 class RadioTileService : TileService() {
 
     private var controller: MediaController? = null

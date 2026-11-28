@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  */
 class WatchStationStore(private val prefs: SharedPreferences) {
 
+    /** Loads and decodes the currently stored [WatchStationPayload], or an empty payload if unset. */
     fun load(): WatchStationPayload = WatchStationSync.decode(prefs.getString(KEY, null))
 
     /**
@@ -31,6 +32,7 @@ class WatchStationStore(private val prefs: SharedPreferences) {
         return payload
     }
 
+    /** Clears any stored watch station payload from [SharedPreferences]. */
     fun clear() {
         prefs.edit { remove(KEY) }
     }
@@ -51,6 +53,7 @@ class WatchStationStore(private val prefs: SharedPreferences) {
         private const val FILE = "watch_stations"
         private const val KEY = "payload"
 
+        /** Creates a [WatchStationStore] backed by the application-scoped watch preferences file. */
         fun from(context: Context): WatchStationStore =
             WatchStationStore(context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE))
     }

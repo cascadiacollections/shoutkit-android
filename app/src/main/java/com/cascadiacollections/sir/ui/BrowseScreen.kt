@@ -101,6 +101,7 @@ import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
 import com.cascadiacollections.sir.ui.icons.FilterList
 import kotlinx.coroutines.launch
 
+/** Compose UI test tags exposed by [BrowseScreen] and its filter sheet. */
 object BrowseScreenTestTags {
     const val SEARCH_FIELD = "browse_search_field"
     const val FILTER_BUTTON = "browse_filter_button"

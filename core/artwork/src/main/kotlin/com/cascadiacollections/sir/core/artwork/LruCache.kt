@@ -23,11 +23,13 @@ class LruCache<K : Any, V>(private val maxSize: Int) {
     @Synchronized
     operator fun get(key: K): V? = map[key]
 
+    /** Inserts or replaces [value] under [key], evicting the least-recently-used entry if full. */
     @Synchronized
     operator fun set(key: K, value: V) {
         map[key] = value
     }
 
+    /** Returns the number of entries currently held in the cache. */
     @Synchronized
     fun size(): Int = map.size
 

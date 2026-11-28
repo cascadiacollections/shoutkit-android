@@ -24,16 +24,20 @@ import kotlinx.serialization.json.Json
  */
 object FavoritesBackupCodec {
 
+    /** Current JSON backup schema version produced and accepted by this codec. */
     const val SCHEMA_VERSION: Int = 1
 
     /** Default name for an exported backup — the same name ShoutKit suggests. */
     const val DEFAULT_FILE_NAME: String = "shoutkit-favorites.json"
 
+    /** MIME type for exported JSON favorites backups. */
     const val MIME_TYPE: String = "application/json"
 
+    /** Top-level JSON envelope mirroring ShoutKit's favorites backup schema. */
     @Serializable
     internal data class Document(val favorites: List<Favorite> = emptyList(), val schemaVersion: Int)
 
+    /** Individual station entry inside [Document.favorites], matching ShoutKit's field names. */
     @Serializable
     internal data class Favorite(
         val artworkURL: String? = null,

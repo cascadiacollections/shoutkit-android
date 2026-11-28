@@ -21,6 +21,7 @@ object PlaybackFailureExtras {
     /** Whether the service has a reconnect attempt scheduled or in flight for that failure. */
     const val KEY_RETRYING = "com.cascadiacollections.sir.extra.STREAM_FAILURE_RETRYING"
 
+    /** Encodes [failure] and [retrying] into a [Bundle] suitable for `MediaSession.setSessionExtras`. */
     fun bundle(failure: StreamFailure?, retrying: Boolean): Bundle = Bundle().apply {
         if (failure != null) {
             putString(KEY_FAILURE, StreamFailureCodes.encode(failure))
@@ -28,7 +29,9 @@ object PlaybackFailureExtras {
         }
     }
 
+    /** Decodes the [StreamFailure] stored in [extras], or `null` when healthy or absent. */
     fun failure(extras: Bundle?): StreamFailure? = StreamFailureCodes.decode(extras?.getString(KEY_FAILURE))
 
+    /** Returns `true` when [extras] carries both a failure and an active retry flag. */
     fun isRetrying(extras: Bundle?): Boolean = failure(extras) != null && extras?.getBoolean(KEY_RETRYING) == true
 }

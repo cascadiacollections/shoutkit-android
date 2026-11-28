@@ -221,6 +221,10 @@ class TogglePlaybackAction : ActionCallback {
     }
 }
 
+/**
+ * AppWidget receiver for the Quick Play Glance widget, starting and stopping
+ * [QuickPlayWidgetUpdater] as widgets are placed or removed.
+ */
 class RadioWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = RadioWidget()
 
