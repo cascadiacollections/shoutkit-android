@@ -61,7 +61,7 @@ jobs:
           cache-disabled: true
       - name: Install Android SDK platform
         if: steps.key.outputs.present == 'true'
-        run: '"${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"'
+        run: '"${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1"'
       - name: Restore the release key
         if: steps.key.outputs.present == 'true'
         env:

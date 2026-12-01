@@ -6,7 +6,7 @@ image: jetbrains/qodana-jvm-android:2026.2
 profile:
   name: qodana.recommended
 projectJDK: "21"
-# The image's SDK may predate compileSdk 37; fetch the platform when an sdkmanager exists
+# The image's SDK may predate compileSdk 37.1; fetch the platform when an sdkmanager exists
 # (otherwise AGP downloads missing platforms itself).
 # AGP 9 only enables unit tests for the tested (debug) build type, but the IDE's Gradle import
 # Qodana runs creates Compose Preview tasks for release variants too, which need them; flip it
@@ -15,8 +15,8 @@ bootstrap: |
   printf '\nandroid.onlyEnableUnitTestForTheTestedBuildType=false\n' >> gradle.properties
   SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
   SDKMANAGER="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
-  if [ -n "$SDKMANAGER" ] && [ ! -d "$SDK/platforms/android-37.0" ]; then
-    yes | "$SDKMANAGER" "platforms;android-37.0" > /dev/null || true
+  if [ -n "$SDKMANAGER" ] && [ ! -d "$SDK/platforms/android-37.1" ]; then
+    yes | "$SDKMANAGER" "platforms;android-37.1" > /dev/null || true
   fi
   exit 0
 exclude:
