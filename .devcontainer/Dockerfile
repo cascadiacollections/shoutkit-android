@@ -2,7 +2,7 @@ FROM mcr.microsoft.com/devcontainers/java:25@sha256:ba69d01f9f399529047736a1fe54
 
 ARG ANDROID_SDK_VERSION=11076708
 ARG ANDROID_BUILD_TOOLS=37.0.0
-ARG ANDROID_PLATFORM=android-37.0
+ARG ANDROID_PLATFORM=android-37.1
 
 ENV ANDROID_HOME=/usr/local/android-sdk
 ENV PATH="${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:${PATH}"

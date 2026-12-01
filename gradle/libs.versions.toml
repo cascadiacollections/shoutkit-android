@@ -4,6 +4,8 @@ guavaSecurity = "33.8.0-android"
 wireBenchmark = "7.2.2"
 agp = "9.5.3"
 compileSdk = "37"
+# Compose 1.13 (compose-bom 2026.11.01) requires compileSdk 37.1 or later.
+compileSdkMinor = "1"
 minSdk = "24"
 targetSdk = "37"
 coreKtx = "1.19.1"

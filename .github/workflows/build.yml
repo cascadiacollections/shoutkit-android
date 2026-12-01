@@ -62,8 +62,8 @@ jobs:
       - name: Install Android SDK platform
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -d "${ANDROID_HOME}/platforms/android-37.0" ]; then
-            yes | $SDKMANAGER "platforms;android-37.0"
+          if [ ! -d "${ANDROID_HOME}/platforms/android-37.1" ]; then
+            yes | $SDKMANAGER "platforms;android-37.1"
           fi
 
       # Robolectric downloads its android-all jars lazily from the test JVMs, and

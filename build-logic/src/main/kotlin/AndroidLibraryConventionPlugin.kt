@@ -18,9 +18,15 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
 
             val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
             fun version(alias: String) = libs.findVersion(alias).get().requiredVersion.toInt()
+            val compileSdkLevel = version("compileSdk")
+            val compileSdkMinorLevel = version("compileSdkMinor")
 
             configure<LibraryExtension> {
-                compileSdk = version("compileSdk")
+                compileSdk {
+                    version = release(compileSdkLevel) {
+                        minorApiLevel = compileSdkMinorLevel
+                    }
+                }
 
                 defaultConfig {
                     minSdk = version("minSdk")
