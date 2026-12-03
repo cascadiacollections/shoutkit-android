@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cascadiacollections.sir.AppDirectory
+import com.cascadiacollections.sir.PlaybackStatus
 import com.cascadiacollections.sir.PlaylistImportResult
 import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.RadioBrowserViewModel
@@ -99,7 +100,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 fun LibraryScreen(
     settingsRepository: SettingsRepository,
     modifier: Modifier = Modifier,
-    playbackAudible: Boolean = true,
+    playbackStatus: PlaybackStatus = PlaybackStatus.LIVE,
     onOpenRecentlyHeard: () -> Unit = {},
     viewModel: RadioBrowserViewModel = viewModel(
         factory = RadioBrowserViewModel.Factory(
@@ -293,7 +294,7 @@ fun LibraryScreen(
                                 StationRow(
                                     station = station,
                                     isPlaying = station.id == uiState.selectedStationId,
-                                    isAudible = playbackAudible,
+                                    playback = playbackStatus,
                                     onPlay = { viewModel.playStation(station) },
                                     onLongClick = if (reordering) null else ({ editingStation = station }),
                                     modifier = Modifier.semantics {
@@ -358,7 +359,7 @@ fun LibraryScreen(
                         StationRow(
                             station = station,
                             isPlaying = station.id == uiState.selectedStationId,
-                            isAudible = playbackAudible,
+                            playback = playbackStatus,
                             onPlay = { viewModel.playStation(station) },
                             modifier = Modifier.semantics {
                                 customActions = listOf(

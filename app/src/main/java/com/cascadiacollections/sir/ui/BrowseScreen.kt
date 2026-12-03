@@ -88,6 +88,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cascadiacollections.sir.AppDirectory
+import com.cascadiacollections.sir.PlaybackStatus
 import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.RadioBrowserViewModel
 import com.cascadiacollections.sir.SearchPhase
@@ -128,7 +129,7 @@ internal val BITRATE_OPTIONS_KBPS: List<Int?> = listOf(null, 64, 96, 128, 160, 1
 fun BrowseScreen(
     settingsRepository: SettingsRepository,
     modifier: Modifier = Modifier,
-    playbackAudible: Boolean = true,
+    playbackStatus: PlaybackStatus = PlaybackStatus.LIVE,
     viewModel: RadioBrowserViewModel = viewModel(
         factory = RadioBrowserViewModel.Factory(
             directory = AppDirectory.instance,
@@ -152,7 +153,7 @@ fun BrowseScreen(
         state = searchState,
         savedStationIds = savedIds,
         selectedStationId = browserState.selectedStationId,
-        playbackAudible = playbackAudible,
+        playbackStatus = playbackStatus,
         onQueryChange = searchViewModel::onQueryChange,
         onSubmit = searchViewModel::submit,
         onSelectGenre = searchViewModel::selectGenre,
@@ -190,7 +191,7 @@ fun BrowseContent(
     onPlay: (Station) -> Unit,
     onToggleSaved: (Station, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    playbackAudible: Boolean = true,
+    playbackStatus: PlaybackStatus = PlaybackStatus.LIVE,
     onRefresh: () -> Unit = {},
     onRetryPopular: () -> Unit = {},
     onHideRecent: (Station) -> Unit = {},
@@ -270,7 +271,7 @@ fun BrowseContent(
                     state = state,
                     savedStationIds = savedStationIds,
                     selectedStationId = selectedStationId,
-                    playbackAudible = playbackAudible,
+                    playbackStatus = playbackStatus,
                     onSelectGenre = onSelectGenre,
                     onFiltersChange = onFiltersChange,
                     onRetry = onRetry,
@@ -439,7 +440,7 @@ private fun SearchResultRow(
     onPlay: () -> Unit,
     onToggleSaved: (Station, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    isAudible: Boolean = true
+    playback: PlaybackStatus = PlaybackStatus.LIVE
 ) {
     val resources = LocalResources.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -448,7 +449,7 @@ private fun SearchResultRow(
         StationRow(
             station = station,
             isPlaying = isPlaying,
-            isAudible = isAudible,
+            playback = playback,
             onPlay = onPlay,
             onLongClick = { menuOpen = true }.takeIf { automationActions.isNotEmpty() },
             modifier = Modifier.semantics {
@@ -487,7 +488,7 @@ private fun SearchResultsList(
     onRetry: () -> Unit,
     onPlay: (Station) -> Unit,
     onToggleSaved: (Station, Boolean) -> Unit,
-    playbackAudible: Boolean = true
+    playbackStatus: PlaybackStatus = PlaybackStatus.LIVE
 ) {
     val resources = LocalResources.current
     LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -505,7 +506,7 @@ private fun SearchResultsList(
                     station = station,
                     isSaved = station.id in savedStationIds,
                     isPlaying = station.id == selectedStationId,
-                    isAudible = playbackAudible,
+                    playback = playbackStatus,
                     onPlay = { onPlay(station) },
                     onToggleSaved = onToggleSaved
                 )

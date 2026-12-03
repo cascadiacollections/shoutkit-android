@@ -204,12 +204,7 @@ fun ListenScreen(
     val status = state.status
     val failure = state.displayedFailure
 
-    Column(modifier = modifier) {
-        if (state.isBuffering) {
-            LinearWavyProgressIndicator(
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+    Box(modifier = modifier) {
         // Measured before the scroll container (inside it the height is unbounded), so the
         // layout can follow the window: a short, wide one (a phone held sideways) puts the
         // artwork beside the controls, and a short, narrow one (split screen) shrinks the
@@ -302,6 +297,15 @@ fun ListenScreen(
                     }
                 }
             }
+        }
+        // Drawn over the top edge, not laid out above the content: taking its own row
+        // moved the whole screen down while a stream connected and back up when it played.
+        if (state.isBuffering) {
+            LinearWavyProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+            )
         }
     }
 }

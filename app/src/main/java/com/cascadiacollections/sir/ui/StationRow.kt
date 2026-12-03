@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.cascadiacollections.sir.PlaybackStatus
 import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.core.model.Station
 
@@ -28,8 +29,9 @@ import com.cascadiacollections.sir.core.model.Station
  *
  * The artwork is the same tile the mini player and Now Playing use: the station's favicon,
  * or its monogram when there is none. The station that is selected keeps its artwork and is
- * marked by its name in the primary colour over "Now playing", or "Paused" when [isAudible] is
- * false: [isPlaying] says which station is selected, not whether it is sounding.
+ * marked by its name in the primary colour over what [playback] says it is doing: "Now playing",
+ * "Connecting…", "Reconnecting…", or "Paused" when nothing is sounding or on its way.
+ * [isPlaying] says which station is selected, not whether it is sounding.
  */
 @Composable
 fun StationRow(
@@ -39,10 +41,16 @@ fun StationRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     subtitle: String? = defaultSubtitle(station),
-    isAudible: Boolean = true,
+    playback: PlaybackStatus = PlaybackStatus.LIVE,
     trailing: @Composable (() -> Unit)? = null
 ) {
-    val selectedLabel = if (isAudible) R.string.station_now_playing else R.string.station_paused
+    // A station just tapped is on its way, not paused.
+    val selectedLabel = when (playback) {
+        PlaybackStatus.LIVE -> R.string.station_now_playing
+        PlaybackStatus.CONNECTING -> R.string.status_connecting
+        PlaybackStatus.RECONNECTING -> R.string.stream_reconnecting
+        PlaybackStatus.FAILED, PlaybackStatus.IDLE -> R.string.station_paused
+    }
     ListItem(
         modifier = modifier.combinedClickable(
             enabled = station.isPlayable,

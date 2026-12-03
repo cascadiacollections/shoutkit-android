@@ -8,6 +8,7 @@ import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.request.ErrorResult
 import coil3.test.FakeImageLoaderEngine
+import com.cascadiacollections.sir.PlaybackStatus
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.ui.theme.SirTheme
 import org.junit.Rule
@@ -110,11 +111,33 @@ class StationRowTest {
     fun `the selected station says paused when nothing is sounding`() {
         composeRule.setContent {
             SirTheme {
-                StationRow(station = stationWithoutArtwork, isPlaying = true, isAudible = false, onPlay = {})
+                StationRow(
+                    station = stationWithoutArtwork,
+                    isPlaying = true,
+                    playback = PlaybackStatus.IDLE,
+                    onPlay = {}
+                )
             }
         }
 
         composeRule.onNodeWithText("Paused").assertIsDisplayed()
         composeRule.onNodeWithText("Now playing").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the selected station says connecting while its stream starts`() {
+        composeRule.setContent {
+            SirTheme {
+                StationRow(
+                    station = stationWithoutArtwork,
+                    isPlaying = true,
+                    playback = PlaybackStatus.CONNECTING,
+                    onPlay = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Connecting…").assertIsDisplayed()
+        composeRule.onNodeWithText("Paused").assertDoesNotExist()
     }
 }
