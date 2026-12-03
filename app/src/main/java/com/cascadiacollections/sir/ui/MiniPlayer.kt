@@ -3,6 +3,7 @@
 package com.cascadiacollections.sir.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,10 +73,7 @@ fun MiniPlayer(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 3.dp
     ) {
-        Column {
-            if (state.isBuffering) {
-                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
+        Box {
             Row(
                 modifier = Modifier
                     .clickable(onClick = onClick, enabled = !isIdle)
@@ -140,6 +138,15 @@ fun MiniPlayer(
                         contentDescription = stringResource(action.labelRes)
                     )
                 }
+            }
+            // Over the top edge, so the bar does not make the mini player taller (and move
+            // the screen above it) while a stream connects.
+            if (state.isBuffering) {
+                LinearWavyProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                )
             }
         }
     }
