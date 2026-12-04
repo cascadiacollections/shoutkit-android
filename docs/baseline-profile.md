@@ -43,6 +43,6 @@ libraries' own profiles: the generated app profile adds about 6 ms (5%) over the
 one, against a spread of 9 ms between runs. The tabs and the start of playback are in the
 profile too; their effect was not measured.
 
-`StartupBenchmark` could not measure this on Android 17: with Macrobenchmark 1.5.0 its
-`StartupTimingMetric` fails reading the trace ("Error with query"), in all three tests, with or
-without this change.
+`StartupBenchmark` (see [benchmarks.md](benchmarks.md)) with the generated profile, same phone,
+5 cold starts each, time to initial display: no compilation 199.4 ms median, baseline profile
+172.6 ms, full compilation 193.2 ms. It was not run with the hand-written profile.
