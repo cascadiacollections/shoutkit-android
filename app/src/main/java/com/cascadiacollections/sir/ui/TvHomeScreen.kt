@@ -1,8 +1,11 @@
 package com.cascadiacollections.sir.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,14 +18,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,15 +39,27 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cascadiacollections.android.audiolevels.AudioLevels
@@ -68,9 +89,26 @@ sealed interface TvPopular {
     data class Loaded(val stations: List<Station>) : TvPopular
 }
 
+/** What the search row has to show under its field. */
+sealed interface TvSearch {
+    /** Nothing has been searched for yet. */
+    data object Idle : TvSearch
+
+    /** A search is in flight. */
+    data object Loading : TvSearch
+
+    /** The directory could not be reached. */
+    data object Failed : TvSearch
+
+    /** The search finished with [stations], which may be empty. */
+    data class Loaded(val stations: List<Station>) : TvSearch
+}
+
 /**
- * ShoutKit's tvOS screen for Android TV: a now-playing banner over horizontal station
- * shelves. Built for the D-pad rather than adapted from the phone — every control is a
+ * ShoutKit's tvOS screen for Android TV: a now-playing banner over a search field and
+ * horizontal station shelves (My Stations, Recently Played, Popular). Holding OK on a
+ * station card saves it to My Stations or removes it. Built for the D-pad rather than
+ * adapted from the phone — every control is a
  * focusable button or card, shelves scroll sideways and up/down moves between them — so
  * a remote reaches everything and focus is always visible.
  */
@@ -84,43 +122,80 @@ fun TvHomeScreen(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
     onRetryPopular: () -> Unit = {},
-    audioLevels: Flow<AudioLevels> = emptyFlow()
+    audioLevels: Flow<AudioLevels> = emptyFlow(),
+    saved: List<Station> = emptyList(),
+    search: TvSearch = TvSearch.Idle,
+    onSearch: (String) -> Unit = {},
+    onToggleSave: (Station) -> Unit = {}
 ) {
+    val savedIds = remember(saved) { saved.mapTo(HashSet()) { it.id } }
+    val shelf = ShelfContext(
+        currentId = radio.station?.id,
+        savedIds = savedIds,
+        onSelect = onStationSelected,
+        onToggleSave = onToggleSave
+    )
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 58.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(36.dp)
         ) {
             item(key = "now-playing") {
-                NowPlayingBanner(radio, audioLevels, onTogglePlayback, onStop)
+                NowPlayingBanner(
+                    radio = radio,
+                    audioLevels = audioLevels,
+                    isSaved = radio.station?.id in savedIds,
+                    onTogglePlayback = onTogglePlayback,
+                    onStop = onStop,
+                    onToggleSave = onToggleSave
+                )
+            }
+            item(key = "search") {
+                SearchRow(search, shelf, onSearch)
+            }
+            // Always present, so the first save fills a shelf that is already there
+            // rather than pushing the focused card down the screen.
+            item(key = "saved") {
+                val title = stringResource(R.string.saved_stations)
+                if (saved.isEmpty()) {
+                    ShelfMessage(title, stringResource(R.string.tv_hold_to_save))
+                } else {
+                    Shelf(title, saved, shelf)
+                }
             }
             if (recents.isNotEmpty()) {
                 item(key = "recents") {
-                    Shelf(stringResource(R.string.recent_stations), recents, radio.station?.id, onStationSelected)
+                    Shelf(stringResource(R.string.recent_stations), recents, shelf)
                 }
             }
             item(key = "popular") {
-                val title = stringResource(R.string.popular_stations)
-                when (popular) {
-                    TvPopular.Loading -> ShelfMessage(title, stringResource(R.string.tv_loading_stations))
-
-                    TvPopular.Failed -> ShelfMessage(title, stringResource(R.string.tv_stations_unavailable)) {
-                        OutlinedButton(onClick = onRetryPopular, modifier = Modifier.focusScale()) {
-                            Icon(Icons.Default.Refresh, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.retry))
-                        }
-                    }
-
-                    is TvPopular.Loaded ->
-                        if (popular.stations.isEmpty()) {
-                            ShelfMessage(title, stringResource(R.string.tv_no_stations))
-                        } else {
-                            Shelf(title, popular.stations, radio.station?.id, onStationSelected)
-                        }
-                }
+                PopularShelf(popular, shelf, onRetryPopular)
             }
         }
+    }
+}
+
+/** The Popular shelf in each of its load states. */
+@Composable
+private fun PopularShelf(popular: TvPopular, context: ShelfContext, onRetryPopular: () -> Unit) {
+    val title = stringResource(R.string.popular_stations)
+    when (popular) {
+        TvPopular.Loading -> ShelfMessage(title, stringResource(R.string.tv_loading_stations))
+
+        TvPopular.Failed -> ShelfMessage(title, stringResource(R.string.tv_stations_unavailable)) {
+            OutlinedButton(onClick = onRetryPopular, modifier = Modifier.focusScale()) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.retry))
+            }
+        }
+
+        is TvPopular.Loaded ->
+            if (popular.stations.isEmpty()) {
+                ShelfMessage(title, stringResource(R.string.tv_no_stations))
+            } else {
+                Shelf(title, popular.stations, context)
+            }
     }
 }
 
@@ -128,16 +203,14 @@ fun TvHomeScreen(
 private fun NowPlayingBanner(
     radio: RadioUiState,
     audioLevels: Flow<AudioLevels>,
+    isSaved: Boolean,
     onTogglePlayback: () -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    onToggleSave: (Station) -> Unit
 ) {
     val stationName = radio.station?.name?.takeIf {
         it.isNotBlank()
     } ?: stringResource(R.string.station_name)
-    val playFocus = remember { FocusRequester() }
-    // Land on the transport so OK plays straight away, as the tvOS banner does.
-    LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
-
     Row(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.Top) {
         StationArtworkImage(station = radio.station, stationName = stationName, size = 180.dp)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
@@ -165,42 +238,137 @@ private fun NowPlayingBanner(
                     modifier = Modifier.size(width = 260.dp, height = 32.dp)
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 8.dp)) {
-                val action = radio.transportAction
-                Button(onClick = onTogglePlayback, modifier = Modifier.focusRequester(playFocus).focusScale()) {
-                    Icon(
-                        when (action) {
-                            TransportAction.PAUSE -> Icons.Default.Pause
-                            TransportAction.RETRY -> Icons.Default.Refresh
-                            TransportAction.CANCEL -> Icons.Default.Stop
-                            TransportAction.PLAY -> Icons.Default.PlayArrow
-                        },
-                        contentDescription = null
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(
-                            when (action) {
-                                TransportAction.PAUSE -> R.string.pause
-                                TransportAction.RETRY -> R.string.retry
-                                TransportAction.CANCEL -> R.string.tv_stop
-                                TransportAction.PLAY -> R.string.play
-                            }
-                        )
-                    )
-                }
-                OutlinedButton(onClick = onStop, modifier = Modifier.focusScale()) {
-                    Icon(Icons.Default.Stop, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.tv_stop))
-                }
-            }
+            TransportRow(radio, isSaved, onTogglePlayback, onStop, onToggleSave)
+        }
+    }
+}
+
+/** Play or pause, Stop, and saving the current station. */
+@Composable
+private fun TransportRow(
+    radio: RadioUiState,
+    isSaved: Boolean,
+    onTogglePlayback: () -> Unit,
+    onStop: () -> Unit,
+    onToggleSave: (Station) -> Unit
+) {
+    val playFocus = remember { FocusRequester() }
+    // Land on the transport so OK plays straight away, as the tvOS banner does.
+    LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 8.dp)) {
+        val action = radio.transportAction
+        Button(onClick = onTogglePlayback, modifier = Modifier.focusRequester(playFocus).focusScale()) {
+            Icon(
+                when (action) {
+                    TransportAction.PAUSE -> Icons.Default.Pause
+                    TransportAction.RETRY -> Icons.Default.Refresh
+                    TransportAction.CANCEL -> Icons.Default.Stop
+                    TransportAction.PLAY -> Icons.Default.PlayArrow
+                },
+                contentDescription = null
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(
+                    when (action) {
+                        TransportAction.PAUSE -> R.string.pause
+                        TransportAction.RETRY -> R.string.retry
+                        TransportAction.CANCEL -> R.string.tv_stop
+                        TransportAction.PLAY -> R.string.play
+                    }
+                )
+            )
+        }
+        OutlinedButton(onClick = onStop, modifier = Modifier.focusScale()) {
+            Icon(Icons.Default.Stop, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.tv_stop))
+        }
+        // Only a directory station can be saved; the built-in stream has no id.
+        radio.station?.takeIf { it.id.isNotBlank() }?.let { station ->
+            SaveButton(isSaved, onClick = { onToggleSave(station) })
         }
     }
 }
 
 @Composable
-private fun Shelf(title: String, stations: List<Station>, currentId: String?, onSelect: (Station) -> Unit) {
+private fun SaveButton(isSaved: Boolean, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.focusScale()) {
+        Icon(if (isSaved) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(if (isSaved) R.string.remove_station else R.string.save_station))
+    }
+}
+
+/**
+ * The search field and, once something has been searched for, its results as a shelf.
+ * The remote's OK opens the on-screen keyboard and its Search key runs the query; the
+ * field keeps the text so the results stay labelled by what produced them.
+ */
+@Composable
+private fun SearchRow(search: TvSearch, shelf: ShelfContext, onSearch: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            placeholder = { Text(stringResource(R.string.search_stations_hint)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    // The keyboard covers the results on a TV, so it goes once it has done its job.
+                    keyboard?.hide()
+                    onSearch(query.trim())
+                }
+            ),
+            modifier = Modifier
+                .width(SEARCH_WIDTH)
+                // A field holding text treats up and down as "move the cursor to the start
+                // or end", which leaves the remote with no way out of it. On one line those
+                // moves are worth nothing, so up and down always move focus instead.
+                .onPreviewKeyEvent { event ->
+                    val direction = when (event.key) {
+                        Key.DirectionDown -> FocusDirection.Down
+                        Key.DirectionUp -> FocusDirection.Up
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    if (event.type == KeyEventType.KeyDown) focusManager.moveFocus(direction)
+                    true
+                }
+        )
+        val title = stringResource(R.string.tv_search_results)
+        when (search) {
+            TvSearch.Idle -> Unit
+
+            TvSearch.Loading -> ShelfMessage(title, stringResource(R.string.tv_searching))
+
+            TvSearch.Failed -> ShelfMessage(title, stringResource(R.string.search_unavailable))
+
+            is TvSearch.Loaded ->
+                if (search.stations.isEmpty()) {
+                    ShelfMessage(title, stringResource(R.string.search_no_results))
+                } else {
+                    Shelf(title, search.stations, shelf)
+                }
+        }
+    }
+}
+
+/** What every shelf needs to draw and act on its cards. */
+private class ShelfContext(
+    val currentId: String?,
+    val savedIds: Set<String>,
+    val onSelect: (Station) -> Unit,
+    val onToggleSave: (Station) -> Unit
+)
+
+@Composable
+private fun Shelf(title: String, stations: List<Station>, context: ShelfContext) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         LazyRow(
@@ -209,19 +377,38 @@ private fun Shelf(title: String, stations: List<Station>, currentId: String?, on
             contentPadding = PaddingValues(vertical = 12.dp, horizontal = 8.dp)
         ) {
             items(stations, key = { it.id.ifBlank { it.url } }) { station ->
-                StationCard(station, isCurrent = station.id == currentId, onClick = {
-                    onSelect(station)
-                })
+                StationCard(
+                    station = station,
+                    isCurrent = station.id == context.currentId,
+                    isSaved = station.id in context.savedIds,
+                    onClick = { context.onSelect(station) },
+                    onLongClick = { context.onToggleSave(station) }
+                )
             }
         }
     }
 }
 
+/**
+ * A station as a focusable card. OK plays it; holding OK saves it to My Stations or
+ * removes it, the remote's stand-in for the phone's long-press menu. A saved station
+ * carries a heart so the result of holding OK is visible on the card itself.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun StationCard(station: Station, isCurrent: Boolean, onClick: () -> Unit) {
+private fun StationCard(
+    station: Station,
+    isCurrent: Boolean,
+    isSaved: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     var focused by remember { mutableStateOf(false) }
-    Card(
-        onClick = onClick,
+    val saveLabel = stringResource(if (isSaved) R.string.remove_station else R.string.save_station)
+    val hold = remember { OkHold() }
+    Surface(
+        shape = CardDefaults.shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
         border = when {
             focused -> BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
             isCurrent -> BorderStroke(2.dp, MaterialTheme.colorScheme.outline)
@@ -231,9 +418,29 @@ private fun StationCard(station: Station, isCurrent: Boolean, onClick: () -> Uni
             .width(CARD_WIDTH)
             .onFocusChanged { focused = it.isFocused }
             .scale(if (focused) FOCUSED_SCALE else 1f)
+            .onPreviewKeyEvent(hold::onKey)
+            .combinedClickable(
+                role = Role.Button,
+                onLongClickLabel = saveLabel,
+                onLongClick = {
+                    hold.onLongClick()
+                    onLongClick()
+                },
+                onClick = onClick
+            )
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            StationArtworkImage(station = station, stationName = station.name, size = CARD_WIDTH - 24.dp)
+            Box {
+                StationArtworkImage(station = station, stationName = station.name, size = CARD_WIDTH - 24.dp)
+                if (isSaved) {
+                    Icon(
+                        Icons.Default.Favorite,
+                        contentDescription = stringResource(R.string.favorite_on),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp)
+                    )
+                }
+            }
             Text(
                 station.name,
                 style = MaterialTheme.typography.titleMedium,
@@ -247,6 +454,37 @@ private fun StationCard(station: Station, isCurrent: Boolean, onClick: () -> Uni
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+/**
+ * Stops a held OK from also counting as a press. A remote's hold reaches the card as a
+ * long click and then, when the button comes up, as a click as well, so saving a station
+ * would also start playing it. This swallows the release that ends a hold.
+ */
+private class OkHold {
+    private var isDown = false
+    private var swallowRelease = false
+
+    fun onLongClick() {
+        if (isDown) swallowRelease = true
+    }
+
+    fun onKey(event: KeyEvent): Boolean {
+        if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) return false
+        return when (event.type) {
+            KeyEventType.KeyDown -> {
+                isDown = true
+                false
+            }
+
+            KeyEventType.KeyUp -> {
+                isDown = false
+                swallowRelease.also { swallowRelease = false }
+            }
+
+            else -> false
         }
     }
 }
@@ -274,4 +512,5 @@ private fun Modifier.focusScale(): Modifier {
 }
 
 private val CARD_WIDTH = 220.dp
+private val SEARCH_WIDTH = 480.dp
 private const val FOCUSED_SCALE = 1.08f

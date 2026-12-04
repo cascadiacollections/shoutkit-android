@@ -27,6 +27,7 @@
 - **Chromecast** — Cast to any device (on-demand dynamic module)
 - **Home screen widget** — Glance widget with Material 3 theming
 - **Android Auto** — Hands-free media controls
+- **Android TV** — A remote-driven home with search, My Stations, Recently Played and Popular shelves
 - **Wear OS** — Standalone companion app
 - **ChromeOS** — Resizable windows, keyboard/mouse support
 - **App shortcuts** — Long-press to instantly start playback

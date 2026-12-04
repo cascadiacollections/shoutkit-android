@@ -1,9 +1,15 @@
 package com.cascadiacollections.sir.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
@@ -29,6 +35,8 @@ class TvHomeScreenTest {
     private var toggles = 0
     private var stops = 0
     private var retries = 0
+    private val searches = mutableListOf<String>()
+    private val savedToggles = mutableListOf<String>()
 
     private fun station(id: String, name: String = "Station $id", tags: String = "") =
         Station(id = id, name = name, url = "https://$id", tags = tags)
@@ -36,7 +44,9 @@ class TvHomeScreenTest {
     private fun setContent(
         radio: RadioUiState = RadioUiState(isConnected = true),
         recents: List<Station> = emptyList(),
-        popular: TvPopular = TvPopular.Loaded(emptyList())
+        popular: TvPopular = TvPopular.Loaded(emptyList()),
+        saved: List<Station> = emptyList(),
+        search: TvSearch = TvSearch.Idle
     ) {
         composeRule.setContent {
             SirTheme(darkTheme = true) {
@@ -47,7 +57,11 @@ class TvHomeScreenTest {
                     onStationSelected = { selected += it.id },
                     onTogglePlayback = { toggles++ },
                     onStop = { stops++ },
-                    onRetryPopular = { retries++ }
+                    onRetryPopular = { retries++ },
+                    saved = saved,
+                    search = search,
+                    onSearch = { searches += it },
+                    onToggleSave = { savedToggles += it.id }
                 )
             }
         }
@@ -106,6 +120,81 @@ class TvHomeScreenTest {
     fun `loading and empty states are explained`() {
         setContent(popular = TvPopular.Loading)
         composeRule.onNodeWithText("Loading stations…").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the keyboard's search key submits the trimmed query`() {
+        setContent()
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("  kexp ")
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+
+        assertThat(searches).containsExactly("kexp")
+    }
+
+    @Test
+    fun `search results are a shelf whose cards play`() {
+        setContent(search = TvSearch.Loaded(listOf(station("s", "Found One"))))
+
+        composeRule.onNodeWithText("Results").assertIsDisplayed()
+        composeRule.onNodeWithText("Found One").performClick()
+
+        assertThat(selected).containsExactly("s")
+    }
+
+    @Test
+    fun `an empty search says nothing matched`() {
+        setContent(search = TvSearch.Loaded(emptyList()))
+        composeRule.onNodeWithText("No matching stations").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a failed search says search is unavailable`() {
+        setContent(search = TvSearch.Failed)
+        composeRule.onNodeWithText("Search unavailable").assertIsDisplayed()
+    }
+
+    @Test
+    fun `holding a card toggles whether it is saved`() {
+        setContent(popular = TvPopular.Loaded(listOf(station("p", "Pop One"))))
+
+        composeRule.onNodeWithText("Pop One").performTouchInput { longClick() }
+
+        assertThat(savedToggles).containsExactly("p")
+        assertThat(selected.size).isEqualTo(0)
+    }
+
+    @Test
+    fun `an empty My Stations shelf says how to fill it`() {
+        setContent()
+
+        composeRule.onNodeWithText("My Stations").assertIsDisplayed()
+        composeRule.onNodeWithText("Hold OK on a station to save it here.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `saved stations get a shelf and a heart`() {
+        setContent(saved = listOf(station("f", "Fave One")))
+
+        composeRule.onNodeWithText("My Stations").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Saved to favorites").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the banner saves the current station and offers to remove a saved one`() {
+        val current = station("k", "KEXP")
+        setContent(radio = RadioUiState(isConnected = true, station = current))
+        composeRule.onNodeWithText("Save station").performClick()
+
+        assertThat(savedToggles).containsExactly("k")
+    }
+
+    @Test
+    fun `the banner offers to remove a station that is already saved`() {
+        val current = station("k", "KEXP")
+        setContent(radio = RadioUiState(isConnected = true, station = current), saved = listOf(current))
+
+        composeRule.onNodeWithText("Remove station").assertIsDisplayed()
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextCount(text: String): Int =

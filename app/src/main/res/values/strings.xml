@@ -100,6 +100,9 @@
     <string name="tv_loading_stations">Loading stations…</string>
     <string name="tv_stations_unavailable">Couldn\'t load stations. Check the connection.</string>
     <string name="tv_no_stations">No stations found.</string>
+    <string name="tv_search_results">Results</string>
+    <string name="tv_searching">Searching…</string>
+    <string name="tv_hold_to_save">Hold OK on a station to save it here.</string>
     <string name="search_no_results">No matching stations</string>
     <string name="search_unavailable">Search unavailable</string>
     <string name="retry">Retry</string>
