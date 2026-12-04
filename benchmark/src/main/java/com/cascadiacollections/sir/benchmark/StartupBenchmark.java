@@ -22,13 +22,12 @@ import kotlin.Unit;
  * <p>
  * Run with: ./gradlew :benchmark:connectedBenchmarkAndroidTest
  * <p>
- * Results will show startup time improvements with Baseline Profiles.
+ * On a phone that already has the app, read docs/benchmarks.md first: a plain run installs
+ * over that copy and then removes it.
  */
 @LargeTest
 @RunWith(AndroidJUnit4.class)
 public class StartupBenchmark {
-
-    private static final String PACKAGE_NAME = "com.cascadiacollections.sir";
 
     @Rule
     public MacrobenchmarkRule benchmarkRule = new MacrobenchmarkRule();
@@ -61,13 +60,14 @@ public class StartupBenchmark {
 
     private void startup(CompilationMode compilationMode) {
         benchmarkRule.measureRepeated(
-            PACKAGE_NAME,
+            Target.packageName(),
             Collections.singletonList(new StartupTimingMetric()),
             compilationMode,
             StartupMode.COLD,
             5,
             (MacrobenchmarkScope scope) -> {
                 scope.pressHome();
+                Target.grantRuntimePermissions(scope.getDevice());
                 scope.startActivityAndWait();
                 return Unit.INSTANCE;
             }

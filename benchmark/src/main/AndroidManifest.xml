@@ -4,6 +4,7 @@
     <!-- Required for Macrobenchmark to query and launch the target app -->
     <queries>
         <package android:name="com.cascadiacollections.sir" />
+        <package android:name="com.cascadiacollections.sir.foss" />
     </queries>
 
 </manifest>

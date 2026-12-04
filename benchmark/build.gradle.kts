@@ -15,7 +15,13 @@ android {
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        missingDimensionStrategy("distribution", "play")
+        // -Psir.benchmark.flavor=foss targets the FOSS build (com.cascadiacollections.sir.foss),
+        // which installs beside a phone's own copy of the app instead of over it. Pass the
+        // same package to the tests: -Pandroid.testInstrumentationRunnerArguments.sirPackage=...
+        missingDimensionStrategy(
+            "distribution",
+            providers.gradleProperty("sir.benchmark.flavor").getOrElse("play")
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

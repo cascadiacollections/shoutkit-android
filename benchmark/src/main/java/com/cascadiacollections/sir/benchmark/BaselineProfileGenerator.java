@@ -4,7 +4,11 @@ import androidx.benchmark.macro.MacrobenchmarkScope;
 import androidx.benchmark.macro.junit4.BaselineProfileRule;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.LargeTest;
+import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.BySelector;
 import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiObject2;
+import androidx.test.uiautomator.Until;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -13,19 +17,18 @@ import org.junit.runner.RunWith;
 import kotlin.Unit;
 
 /**
- * Generates Baseline Profile for the SIR app.
+ * Generates the app's Baseline Profile: the classes and methods a cold start and a first
+ * look around the app use, which ART compiles ahead of time on install.
  * <p>
- * Baseline Profiles improve app startup by pre-compiling critical code paths.
- * The generated profile is bundled with the APK and used by ART for AOT compilation.
- * <p>
- * Run with: ./gradlew :benchmark:connectedBenchmarkAndroidTest
- * -P android.testInstrumentationRunnerArguments.class=com.cascadiacollections.sir.benchmark.BaselineProfileGenerator
+ * Run on a device with API 33 or later (docs/baseline-profile.md), then copy the profile the
+ * run writes over app/src/main/baseline-prof.txt.
  */
 @LargeTest
 @RunWith(AndroidJUnit4.class)
 public class BaselineProfileGenerator {
 
-    private static final String PACKAGE_NAME = "com.cascadiacollections.sir";
+    private static final long FIND_TIMEOUT_MS = 3_000;
+    private static final long STREAM_START_MS = 3_000;
 
     @Rule
     public BaselineProfileRule baselineProfileRule = new BaselineProfileRule();
@@ -33,45 +36,58 @@ public class BaselineProfileGenerator {
     @Test
     public void generateBaselineProfile() {
         baselineProfileRule.collect(
-            PACKAGE_NAME,
+            Target.packageName(),
             10,  // maxIterations
             3,   // stableIterations
             null, // outputFilePrefix
             true, // includeInStartupProfile
             true, // strictStability
             (MacrobenchmarkScope scope) -> {
-                // Cold start - most critical path for startup performance
-                scope.pressHome();
-                scope.startActivityAndWait();
-
-                // Wait for UI to settle and media session to initialize
                 UiDevice device = scope.getDevice();
+                scope.pressHome();
+                Target.grantRuntimePermissions(device);
+                // Cold start: the path that matters most.
+                scope.startActivityAndWait();
                 device.waitForIdle();
 
-                // Simulate user interaction - tap to start playback
-                // This captures the playback initialization code path
-                device.click(device.getDisplayWidth() / 2, device.getDisplayHeight() / 2);
+                // First run only.
+                tap(device, By.text("Get started"));
 
-                // Wait for playback to start and UI to update
-                try {
-                    Thread.sleep(2000);
-                } catch (InterruptedException e) {
-                    // Ignore
+                // Each tab once, ending on Listen.
+                tap(device, By.text("Browse"));
+                tap(device, By.text("Library"));
+                tap(device, By.text("Settings"));
+                tap(device, By.text("Listen"));
+
+                // Start the stream, give it time to connect, and stop it: the playback
+                // service and the player's set-up. "Cancel" is the button while it connects.
+                if (tap(device, By.desc("Play"))) {
+                    sleep(STREAM_START_MS);
+                    if (!tap(device, By.desc("Pause"))) {
+                        tap(device, By.desc("Cancel"));
+                    }
                 }
-
-                // Tap again to stop (exercises pause path)
-                device.click(device.getDisplayWidth() / 2, device.getDisplayHeight() / 2);
-
-                // Wait for state change
-                try {
-                    Thread.sleep(500);
-                } catch (InterruptedException e) {
-                    // Ignore
-                }
-
                 return Unit.INSTANCE;
             }
         );
     }
-}
 
+    /** Taps what the selector finds, if it turns up in time. */
+    private static boolean tap(UiDevice device, BySelector selector) {
+        UiObject2 found = device.wait(Until.findObject(selector), FIND_TIMEOUT_MS);
+        if (found == null) {
+            return false;
+        }
+        found.click();
+        device.waitForIdle();
+        return true;
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}
