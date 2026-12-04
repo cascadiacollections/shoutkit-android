@@ -94,6 +94,9 @@
     <string name="tv_loading_stations">正在加载电台…</string>
     <string name="tv_stations_unavailable">无法加载电台，请检查网络连接。</string>
     <string name="tv_no_stations">未找到电台。</string>
+    <string name="tv_search_results">搜索结果</string>
+    <string name="tv_searching">正在搜索…</string>
+    <string name="tv_hold_to_save">在电台上长按确认键即可将其保存到此处。</string>
     <string name="search_no_results">没有匹配的电台</string>
     <string name="search_unavailable">搜索暂不可用</string>
     <string name="retry">重试</string>
