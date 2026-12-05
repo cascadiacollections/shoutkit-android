@@ -1,6 +1,8 @@
 package com.cascadiacollections.sir.core.persistence
 
 import com.cascadiacollections.sir.core.model.Station
+import java.net.URI
+import java.util.Locale
 
 /**
  * Parses and renders M3U/PLS playlist text for importing and exporting saved stations.
@@ -68,6 +70,37 @@ object PlaylistCodec {
             appendLine("#EXTINF:-1,${station.name}")
             appendLine(station.url)
         }
+    }
+
+    /**
+     * Reads what someone typed into an "add station" URL field: trimmed, an address with
+     * no scheme taken as https (as a browser's address bar does), and null unless the
+     * result is an http(s) URL with a host.
+     */
+    fun normalizeStreamUrl(input: String): String? {
+        val trimmed = input.trim()
+        val candidate = if ("://" in trimmed) trimmed else "https://$trimmed"
+        val uri = candidate.takeUnless { trimmed.isEmpty() || trimmed.any(Char::isWhitespace) }
+            ?.let { runCatching { URI(it) }.getOrNull() }
+        val usable = uri != null &&
+            uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") &&
+            !uri.host.isNullOrEmpty()
+        return candidate.takeIf { usable }
+    }
+
+    /**
+     * A station added by its stream URL, or null when [input] isn't a usable URL (see
+     * [normalizeStreamUrl]).
+     *
+     * It gets the same `imported:` id as a playlist entry with that URL, so it dedupes
+     * against an import of the same stream and works in automation links unchanged.
+     * A blank [name] falls back to the URL's host, without a leading `www.`. Playlist
+     * URLs are kept as given; playback resolves them.
+     */
+    fun stationForUrl(input: String, name: String = ""): Station? {
+        val url = normalizeStreamUrl(input) ?: return null
+        val host = URI(url).host.removePrefix("www.")
+        return Station(id = IMPORTED_ID_PREFIX + url, name = name.trim().ifBlank { host }, url = url)
     }
 
     private fun stationFor(url: String, name: String?): Station = Station(

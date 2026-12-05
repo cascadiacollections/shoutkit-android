@@ -122,6 +122,14 @@
     <string name="station_url_invalid">地址必须以 http:// 或 https:// 开头</string>
     <string name="station_updated">电台已更新</string>
     <string name="cancel">取消</string>
+    <string name="add">添加</string>
+    <string name="add_station">添加电台</string>
+    <string name="add_station_by_url">通过网址添加电台</string>
+    <string name="add_station_name_label">名称（可选）</string>
+    <string name="add_station_url_hint">音频流地址，或 .pls / .m3u 播放列表链接</string>
+    <string name="add_station_url_invalid">请输入 http:// 或 https:// 地址</string>
+    <string name="station_added">电台已添加</string>
+    <string name="station_already_saved">该电台已保存</string>
     <!-- Playlist import/export -->
     <string name="import_stations">导入电台</string>
     <string name="export_stations">导出电台</string>

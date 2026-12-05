@@ -204,6 +204,17 @@ class RadioBrowserViewModel(
         }
     }
 
+    /**
+     * Saves [station] (built by [PlaylistCodec.stationForUrl]) unless a favourite with its
+     * id is already saved, and reports whether it was added. Unlike [saveStation] this
+     * never overwrites an existing favourite's name.
+     */
+    fun addStationByUrl(station: Station, onResult: (added: Boolean) -> Unit) {
+        viewModelScope.launch {
+            onResult(settingsRepository.importSavedStations(listOf(station)).added > 0)
+        }
+    }
+
     /** Removes the saved station with [stationId] from favourites. */
     fun removeStation(stationId: String) {
         viewModelScope.launch {

@@ -129,6 +129,14 @@
     <string name="station_url_invalid">URL must start with http:// or https://</string>
     <string name="station_updated">Station updated</string>
     <string name="cancel">Cancel</string>
+    <string name="add">Add</string>
+    <string name="add_station">Add station</string>
+    <string name="add_station_by_url">Add station by URL</string>
+    <string name="add_station_name_label">Name (optional)</string>
+    <string name="add_station_url_hint">A stream, or a .pls or .m3u playlist link</string>
+    <string name="add_station_url_invalid">Enter an http:// or https:// address</string>
+    <string name="station_added">Station added</string>
+    <string name="station_already_saved">That station is already saved</string>
 
     <!-- Playlist import/export -->
     <string name="import_stations">Import stations</string>

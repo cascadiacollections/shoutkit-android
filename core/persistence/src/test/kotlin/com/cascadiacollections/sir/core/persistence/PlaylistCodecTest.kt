@@ -6,6 +6,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.hasSize
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNull
 import com.cascadiacollections.sir.core.model.Station
 import org.junit.Test
 
@@ -102,5 +103,61 @@ class PlaylistCodecTest {
 
         assertThat(roundTripped.map { it.name }).isEqualTo(stations.map { it.name })
         assertThat(roundTripped.map { it.url }).isEqualTo(stations.map { it.url })
+    }
+
+    @Test
+    fun `normalizeStreamUrl trims and keeps an explicit http or https scheme`() {
+        assertThat(PlaylistCodec.normalizeStreamUrl("  http://radio.example.com:8000/live \n"))
+            .isEqualTo("http://radio.example.com:8000/live")
+        assertThat(PlaylistCodec.normalizeStreamUrl("HTTPS://radio.example.com/a.aac"))
+            .isEqualTo("HTTPS://radio.example.com/a.aac")
+    }
+
+    @Test
+    fun `normalizeStreamUrl reads an address without a scheme as https`() {
+        assertThat(PlaylistCodec.normalizeStreamUrl("somafm.com/groovesalad.pls"))
+            .isEqualTo("https://somafm.com/groovesalad.pls")
+    }
+
+    @Test
+    fun `normalizeStreamUrl rejects other schemes, blanks and hostless input`() {
+        listOf(
+            "",
+            "   ",
+            "ftp://radio.example.com/a.mp3",
+            "file:///tmp/a.mp3",
+            "https://",
+            "http:///path",
+            "not a url"
+        ).forEach { input ->
+            assertThat(PlaylistCodec.normalizeStreamUrl(input), name = input).isNull()
+        }
+    }
+
+    @Test
+    fun `stationForUrl uses the imported id, the given name, and the normalized URL`() {
+        val station = PlaylistCodec.stationForUrl(" radio.example.com/live.mp3 ", name = "  Mine ")
+
+        assertThat(station?.id).isEqualTo("imported:https://radio.example.com/live.mp3")
+        assertThat(station?.name).isEqualTo("Mine")
+        assertThat(station?.url).isEqualTo("https://radio.example.com/live.mp3")
+    }
+
+    @Test
+    fun `stationForUrl falls back to the host for a blank name`() {
+        assertThat(PlaylistCodec.stationForUrl("http://www.radio.example.com:8000/live")?.name)
+            .isEqualTo("radio.example.com")
+    }
+
+    @Test
+    fun `stationForUrl matches the id an M3U import gives the same stream`() {
+        val imported = PlaylistCodec.parseM3u("#EXTM3U\nhttps://radio.example.com/live").single()
+
+        assertThat(PlaylistCodec.stationForUrl("https://radio.example.com/live")?.id).isEqualTo(imported.id)
+    }
+
+    @Test
+    fun `stationForUrl is null for an unusable URL`() {
+        assertThat(PlaylistCodec.stationForUrl("ftp://radio.example.com/a")).isNull()
     }
 }
