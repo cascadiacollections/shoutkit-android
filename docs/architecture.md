@@ -155,6 +155,7 @@ setup, HTTP, wake locks, equalizer, sleep timer and media session in one class.
   deadline itself unchanged. A timer that fires, is cancelled, or ends with the service
   (`onDestroy`) clears both the deadline and the chosen duration
   (`SettingsRepository.clearSleepTimer`), so the timer button no longer shows it as set.
+  Ending with the service is intended: with nothing playing there is nothing to put to sleep.
 - `StreamSourceResolver` decides what actually plays, with a fixed precedence:
   debug stream override > user-selected station > the quality-derived SIR URL. The
   service applies the result and no-ops when the URL is unchanged, so unrelated

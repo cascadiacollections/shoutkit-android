@@ -108,6 +108,25 @@ class RadioPlaybackServiceSelectionTest {
     }
 
     @Test
+    fun `a sleep timer ended by shutting down the service does not come back`() {
+        startService()
+        startCommand(sleepTimer(minutes = 30))
+        awaitTrue("deadline persisted") { runBlocking { settings.sleepTimerFiresAt.first() } > 0L }
+        serviceController?.destroy()
+        awaitTrue("deadline cleared on destroy") { runBlocking { settings.sleepTimerFiresAt.first() } == 0L }
+
+        // Intended: with nothing playing there is nothing to put to sleep. The next service
+        // starts with no timer, so playback started later runs past the old deadline.
+        val player = startService()
+        player.play()
+        idleMain()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(31))
+
+        assertThat(player.playWhenReady, "still playing after the old deadline").isTrue()
+        assertThat(runBlocking { settings.sleepTimerFiresAt.first() }).isEqualTo(0L)
+    }
+
+    @Test
     fun `a restored sleep timer keeps its deadline to the second`() {
         val firesAt = System.currentTimeMillis() + Duration.ofMinutes(10).plusSeconds(30).toMillis()
         runBlocking {
