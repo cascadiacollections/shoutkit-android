@@ -406,4 +406,37 @@ class CircularByteBufferTest {
             Thread.yield()
         }
     }
+
+    @Test
+    fun `nothing is allocated until the first write`() {
+        val buffer = CircularByteBuffer(524_288)
+
+        // Everything a direct-read player's service does with its controller, short of writing.
+        buffer.clear()
+        buffer.goLive()
+        buffer.seekBack(1_024)
+        buffer.resumeStream()
+        buffer.signalEndOfStream()
+        assertThat(buffer.available()).isEqualTo(0)
+        assertThat(buffer.seekBackAvailable()).isEqualTo(0)
+        assertThat(buffer.canSeekBack(1)).isFalse()
+        assertThat(buffer.read(ByteArray(8), 0, 8)).isEqualTo(CircularByteBuffer.END_OF_STREAM)
+
+        assertThat(buffer.isAllocated).isFalse()
+    }
+
+    @Test
+    fun `the first write allocates once and clear keeps the array`() {
+        val buffer = CircularByteBuffer(16)
+
+        buffer.write(byteArrayOf(1, 2, 3), 0, 3)
+        assertThat(buffer.isAllocated).isTrue()
+        buffer.clear()
+        assertThat(buffer.isAllocated).isTrue()
+
+        buffer.write(byteArrayOf(4, 5), 0, 2)
+        val out = ByteArray(2)
+        assertThat(buffer.read(out, 0, 2)).isEqualTo(2)
+        assertThat(out.toList()).isEqualTo(listOf<Byte>(4, 5))
+    }
 }

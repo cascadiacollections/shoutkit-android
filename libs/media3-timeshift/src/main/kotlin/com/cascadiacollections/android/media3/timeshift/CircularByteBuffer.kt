@@ -16,7 +16,15 @@ class CircularByteBuffer(val capacity: Int) {
         require(capacity > 0) { "capacity must be positive" }
     }
 
-    private val data = ByteArray(capacity)
+    // Allocated by the first write, not at construction: a service holds one of these for its
+    // whole life, and one that never time-shifts (a direct-read player) must not pay for it.
+    // Guarded by [lock]. Kept across [clear] so a station change does not reallocate it.
+    private var storage: ByteArray? = null
+
+    /** True once the backing array exists. Visible to tests. */
+    internal val isAllocated: Boolean
+        get() = lock.withLock { storage != null }
+
     private var writeOffset = 0L
     private var readOffset = 0L
 
@@ -64,6 +72,7 @@ class CircularByteBuffer(val capacity: Int) {
                 writeOffset += skip
                 remaining = capacity
             }
+            val data = storage ?: ByteArray(capacity).also { storage = it }
             while (remaining > 0) {
                 val writePos = indexFor(writeOffset)
                 val spaceToEnd = capacity - writePos
@@ -116,6 +125,8 @@ class CircularByteBuffer(val capacity: Int) {
             val toRead = length.coerceAtMost(availableInternal())
             var remaining = toRead
             var dstPos = offset
+            // Unread bytes exist only after a write, and the first write allocates.
+            val data = checkNotNull(storage) { "unread bytes without a backing array" }
 
             while (remaining > 0) {
                 val readPos = indexFor(readOffset)
