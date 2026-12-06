@@ -1,0 +1,171 @@
+package com.cascadiacollections.sir
+
+import android.content.Intent
+import android.os.Bundle
+import android.os.Looper
+import androidx.media3.common.Player
+import androidx.media3.session.MediaSession
+import androidx.test.core.app.ApplicationProvider
+import assertk.assertThat
+import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
+import assertk.assertions.isTrue
+import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.core.persistence.SettingsRepository
+import com.cascadiacollections.sir.core.playback.SleepTimerDuration
+import java.time.Duration
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
+import org.robolectric.annotation.Config
+
+/**
+ * [RadioPlaybackService] driven through what it persists: the station selection and the
+ * sleep timer. DataStore does real IO on its own threads, so each check idles the main
+ * looper (the service's scope) until the condition holds or a bounded wait runs out.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class RadioPlaybackServiceSelectionTest {
+
+    private val settings = SettingsRepository(ApplicationProvider.getApplicationContext())
+    private var serviceController: ServiceController<RadioPlaybackService>? = null
+
+    private val station = Station(id = "kexp", name = "KEXP", url = "https://example.invalid/kexp.mp3")
+
+    @Before
+    fun resetSettings() = runBlocking {
+        settings.clearSelectedStation()
+        settings.setSleepTimerDuration(SleepTimerDuration.OFF)
+        settings.setSleepTimerFiresAt(0L)
+    }
+
+    @After
+    fun tearDown() {
+        serviceController?.destroy()
+        idleMain()
+    }
+
+    // --- choosing a station ---
+
+    @Test
+    fun `choosing the station that is already selected plays it again after a pause`() {
+        val player = startService()
+        runBlocking { settings.selectStation(station) }
+        awaitTrue("first selection starts playback") { player.playWhenReady }
+
+        player.pause()
+        idleMain()
+        // The same station again: My Stations, a shelf, or its sir://station link. Nothing
+        // about the persisted selection changes, but the listener asked to hear it.
+        runBlocking { settings.selectStation(station) }
+
+        awaitTrue("re-selecting the paused station plays it") { player.playWhenReady }
+    }
+
+    // --- sleep timer ---
+
+    @Test
+    fun `a sleep timer that fires is no longer shown as set`() {
+        val player = startService()
+        runBlocking { settings.setSleepTimerDuration(SleepTimerDuration.FIFTEEN) }
+        startCommand(sleepTimer(minutes = 15))
+        awaitTrue("deadline persisted") { runBlocking { settings.sleepTimerFiresAt.first() } > 0L }
+        player.play()
+        idleMain()
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(15).plusSeconds(1))
+
+        assertThat(player.playWhenReady).isFalse()
+        awaitTrue("deadline cleared") { runBlocking { settings.sleepTimerFiresAt.first() } == 0L }
+        // The timer button and the Settings chips read this; 15 min would still look armed.
+        awaitTrue("duration back to Off") {
+            runBlocking { settings.sleepTimerDuration.first() } == SleepTimerDuration.OFF
+        }
+    }
+
+    @Test
+    fun `destroying the service ends its sleep timer`() {
+        startService()
+        runBlocking { settings.setSleepTimerDuration(SleepTimerDuration.THIRTY) }
+        startCommand(sleepTimer(minutes = 30))
+        awaitTrue("deadline persisted") { runBlocking { settings.sleepTimerFiresAt.first() } > 0L }
+
+        serviceController?.destroy()
+        serviceController = null
+
+        // onDestroy cancels the timer; its persisted deadline must go too, or the next start
+        // of the service restores a timer for playback that had already ended.
+        awaitTrue("deadline cleared on destroy") { runBlocking { settings.sleepTimerFiresAt.first() } == 0L }
+        assertThat(runBlocking { settings.sleepTimerDuration.first() }).isEqualTo(SleepTimerDuration.OFF)
+    }
+
+    @Test
+    fun `a restored sleep timer keeps its deadline to the second`() {
+        val firesAt = System.currentTimeMillis() + Duration.ofMinutes(10).plusSeconds(30).toMillis()
+        runBlocking {
+            settings.setSleepTimerDuration(SleepTimerDuration.FIFTEEN)
+            settings.setSleepTimerFiresAt(firesAt)
+        }
+        val player = startService()
+        idleMain()
+        player.play()
+        idleMain()
+
+        // Whole minutes would re-arm it for 10:00 and fire half a minute early.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(10).plusSeconds(20))
+        assertThat(player.playWhenReady, "still playing before the deadline").isTrue()
+        assertThat(runBlocking { settings.sleepTimerFiresAt.first() }).isEqualTo(firesAt)
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
+        assertThat(player.playWhenReady, "paused at the deadline").isFalse()
+    }
+
+    // --- helpers ---
+
+    private fun startService(): Player {
+        val controller = Robolectric.buildService(RadioPlaybackService::class.java).create()
+        serviceController = controller
+        idleMain()
+        val service = controller.get()
+        val session = checkNotNull(service.onGetSession(ownController(service.packageName)))
+        return session.player
+    }
+
+    private fun startCommand(intent: Intent) {
+        checkNotNull(serviceController).get().onStartCommand(intent, 0, 1)
+        idleMain()
+    }
+
+    private fun sleepTimer(minutes: Int) = Intent().apply {
+        action = RadioPlaybackService.ACTION_SET_SLEEP_TIMER
+        putExtra(RadioPlaybackService.EXTRA_SLEEP_TIMER_MINUTES, minutes)
+    }
+
+    private fun ownController(packageName: String): MediaSession.ControllerInfo =
+        MediaSession.ControllerInfo.createTestOnlyControllerInfo(packageName, 0, 0, 0, 0, false, Bundle.EMPTY, true)
+
+    private fun idleMain() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun awaitTrue(what: String, condition: () -> Boolean) {
+        repeat(AWAIT_ATTEMPTS) {
+            idleMain()
+            if (condition()) return
+            Thread.sleep(AWAIT_STEP_MS)
+        }
+        idleMain()
+        assertThat(condition(), what).isTrue()
+    }
+
+    private companion object {
+        const val AWAIT_ATTEMPTS = 200
+        const val AWAIT_STEP_MS = 10L
+    }
+}

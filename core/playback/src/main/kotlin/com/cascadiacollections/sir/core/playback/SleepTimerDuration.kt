@@ -47,10 +47,16 @@ object SleepTimerRestore {
      * @return the number of whole minutes still to run, or `null` when the persisted
      *   deadline has already passed (or was never set) and should be cleared.
      */
-    fun remainingMinutes(firesAtEpochMillis: Long, nowEpochMillis: Long): Int? {
+    fun remainingMinutes(firesAtEpochMillis: Long, nowEpochMillis: Long): Int? =
+        remainingMillis(firesAtEpochMillis, nowEpochMillis)?.let { (it / 60_000L).toInt().coerceAtLeast(1) }
+
+    /**
+     * @return the exact time still to run, or `null` when the persisted deadline has already
+     *   passed (or was never set). The timer is re-armed with this, not whole minutes, so a
+     *   restore neither fires early (10 min 30 s left became 10 min) nor moves the deadline.
+     */
+    fun remainingMillis(firesAtEpochMillis: Long, nowEpochMillis: Long): Long? {
         if (firesAtEpochMillis <= 0L) return null
-        val remainingMillis = firesAtEpochMillis - nowEpochMillis
-        if (remainingMillis <= 0L) return null
-        return (remainingMillis / 60_000L).toInt().coerceAtLeast(1)
+        return (firesAtEpochMillis - nowEpochMillis).takeIf { it > 0L }
     }
 }

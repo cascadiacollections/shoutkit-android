@@ -124,6 +124,18 @@ class SettingsRepository(context: Context) :
     }
 
     /**
+     * Ends the sleep timer: clears the deadline and puts the chosen duration back to Off, in
+     * one transaction. The duration is what the timer button and the Settings chips show as
+     * active, so a timer that fired or was cancelled must not leave it set.
+     */
+    suspend fun clearSleepTimer() {
+        dataStore.edit { prefs ->
+            prefs.remove(sleepTimerFiresAtKey)
+            prefs[sleepTimerMinutesKey] = SleepTimerDuration.OFF.minutes
+        }
+    }
+
+    /**
      * Flow of equalizer preset
      */
     val equalizerPreset: Flow<EqualizerPreset> = dataStore.data.map { preferences ->
