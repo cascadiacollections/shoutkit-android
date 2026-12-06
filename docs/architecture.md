@@ -155,6 +155,7 @@ setup, HTTP, wake locks, equalizer, sleep timer and media session in one class.
   deadline itself unchanged. A timer that fires, is cancelled, or ends with the service
   (`onDestroy`) clears both the deadline and the chosen duration
   (`SettingsRepository.clearSleepTimer`), so the timer button no longer shows it as set.
+  Ending with the service is intended: with nothing playing there is nothing to put to sleep.
 - `StreamSourceResolver` decides what actually plays, with a fixed precedence:
   debug stream override > user-selected station > the quality-derived SIR URL. The
   service applies the result and no-ops when the URL is unchanged, so unrelated
@@ -285,6 +286,9 @@ Collection rules for saved and recently-heard stations, kept out of
   Played shelf (recents plus a persisted set of ids hidden from the shelf), so its ViewModel
   tests against a fake. `StationCollections.recentShelf` takes the newest five *before*
   removing hidden ones, so hiding leaves a gap rather than pulling an older station up.
+  A hidden station is hidden from every recents surface: the phone shelf, the Android TV
+  Recent shelf, Android Auto's Your Stations and Recently Played, and the recents sent to
+  Wear. Search, shortcuts (saved stations) and Cast show no recents, so they need no filter.
   Hiding never touches the recents themselves (the Library's history keeps the station);
   `selectStation` un-hides a station when it is played again, in the same transaction, and
   prunes hidden ids that have fallen out of the recents.
@@ -293,7 +297,9 @@ Collection rules for saved and recently-heard stations, kept out of
   `RadioPlaybackService`, up to 1000, newest first — in its own `track_history` DataStore
   file, so a track change never rewrites the settings file and a settings toggle never
   rewrites the history. The service records it, not a ViewModel, so history accrues with no
-  UI alive. `HeardTracks` owns the rules: consecutive repeats on the same station merge
+  UI alive. A track counts only if it came from the selected station's stream: while a new
+  station's playlist is fetched the old stream keeps playing, and its tracks are dropped
+  rather than filed under the new station. `HeardTracks` owns the rules: consecutive repeats on the same station merge
   (refreshing the timestamp, as ShoutKit does) and the list is capped. `TopTracks` ranks the
   history for the Library (this week / month / all time, ≥1 play, ties to the most recent).
 - `FavoritesBackupCodec` reads and writes ShoutKit's favourites backup

@@ -21,10 +21,11 @@ class WatchStationSyncerTest {
 
     private val selected = MutableStateFlow<Station?>(null)
     private val recents = MutableStateFlow<List<Station>>(emptyList())
+    private val hidden = MutableStateFlow<Set<String>>(emptySet())
     private val published = mutableListOf<String>()
 
     private fun syncer(publish: suspend (String) -> Unit = { published += it }) =
-        WatchStationSyncer(selected, recents, publish, debounceMs = 500)
+        WatchStationSyncer(selected, recents, hidden, publish, debounceMs = 500)
 
     @Test
     fun `publishes the initial state once settled`() = runTest {
@@ -38,6 +39,25 @@ class WatchStationSyncerTest {
         val payload = WatchStationSync.decode(published.single())
         assertThat(payload.last!!.id).isEqualTo("a")
         assertThat(payload.recents.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `stations hidden from Recently Played are not sent to the watch`() = runTest {
+        selected.value = station("a")
+        recents.value = listOf(station("a"), station("b"), station("c"))
+        hidden.value = setOf("b")
+        syncer().start(backgroundScope)
+        advanceTimeBy(501)
+        runCurrent()
+
+        assertThat(WatchStationSync.decode(published.last()).recents.map { it.id }).containsExactly("a", "c")
+
+        // Hiding one later re-sends the recents without it.
+        hidden.value = setOf("b", "c")
+        advanceTimeBy(501)
+        runCurrent()
+
+        assertThat(WatchStationSync.decode(published.last()).recents.map { it.id }).containsExactly("a")
     }
 
     @Test

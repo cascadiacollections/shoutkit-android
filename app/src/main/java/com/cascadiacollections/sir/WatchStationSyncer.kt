@@ -21,18 +21,24 @@ import kotlinx.coroutines.launch
  * but the two flows still emit separately; the debounce coalesces such a burst into one
  * write, and `distinctUntilChanged` drops writes that would not change what the watch
  * shows. A failed publish is dropped: the next change re-sends the whole state anyway.
+ *
+ * Stations hidden from the phone's Recently Played shelf ([hiddenRecentIds]) are left out
+ * of the recents, so hiding one there takes it off the watch too.
  */
 class WatchStationSyncer(
     private val selected: Flow<Station?>,
     private val recents: Flow<List<Station>>,
+    private val hiddenRecentIds: Flow<Set<String>>,
     private val publish: suspend (String) -> Unit,
     private val debounceMs: Long = DEFAULT_DEBOUNCE_MS
 ) {
 
-    /** Launches observation of [selected] and [recents] on [scope] to push debounced payloads. */
+    /** Launches observation of the selection, recents and hidden ids on [scope], pushing debounced payloads. */
     @OptIn(FlowPreview::class)
     fun start(scope: CoroutineScope): Job = scope.launch {
-        combine(selected, recents) { last, recent -> WatchStationSync.payload(last, recent) }
+        combine(selected, recents, hiddenRecentIds) { last, recent, hidden ->
+            WatchStationSync.payload(last, recent.filterNot { it.id in hidden })
+        }
             .distinctUntilChanged()
             .debounce(debounceMs)
             .collect { payload ->

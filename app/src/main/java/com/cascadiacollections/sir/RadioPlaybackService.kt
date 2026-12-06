@@ -20,6 +20,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
@@ -201,6 +202,10 @@ class RadioPlaybackService : MediaLibraryService() {
     private val playlistFetcher by lazy {
         StationPlaylistFetcher(StreamingHttpClientProvider.client, USER_AGENT)
     }
+
+    // Follows a .pls/.m3u station URL to its stream. A seam so tests can hold the fetch open.
+    @VisibleForTesting
+    internal var resolvePlaylist: suspend (String) -> StreamEndpoint = { playlistFetcher.resolve(it) }
 
     // Display title for the current stream; null falls back to the bundled station name
     private var currentStationTitle: String? = null
@@ -818,25 +823,7 @@ class RadioPlaybackService : MediaLibraryService() {
             }
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
-                // ICY metadata from internet radio stream
-                val raw = RawStreamMetadata(
-                    title = mediaMetadata.title?.toString(),
-                    artist = mediaMetadata.artist?.toString(),
-                    station = mediaMetadata.station?.toString()
-                )
-                Log.d(TAG, "Stream metadata: $raw")
-
-                val stationName = currentStationTitle ?: getString(R.string.station_name)
-                val previous = streamMetadata
-                val update = metadataResolver.resolve(
-                    previous = previous,
-                    raw = raw,
-                    stationName = stationName
-                )
-                streamMetadata = update.metadata
-                val artCleared = albumArt.onTrackChanged(currentArtist, currentTrackTitle)
-                if (update.notifyChanged || artCleared) publishResolvedMetadata()
-                recordHeardTrack(previous, update.metadata, stationName)
+                onStreamMetadata(mediaMetadata)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -1005,6 +992,44 @@ class RadioPlaybackService : MediaLibraryService() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         isRunning = false
         super.onDestroy()
+    }
+
+    /**
+     * Handles a metadata update (ICY tags) from the player.
+     *
+     * An update belongs to the stream that produced it: the player's current item, whose
+     * media id is that station's URL (see [buildMediaItem]). It is dropped unless that is
+     * still the station asked for. While a newly picked station's `.pls`/`.m3u` playlist
+     * is fetched, the old stream keeps playing and can still announce a track, but
+     * [currentStationId] and [currentStationTitle] already name the new station, so the
+     * old stream's song was saved to Recently Heard under the new one.
+     */
+    @VisibleForTesting
+    internal fun onStreamMetadata(mediaMetadata: MediaMetadata) {
+        val source = player?.currentMediaItem?.mediaId
+        if (source != requestedStreamUrl) {
+            Log.d(TAG, "Dropped metadata from $source; $requestedStreamUrl is selected")
+            return
+        }
+        // ICY metadata from internet radio stream
+        val raw = RawStreamMetadata(
+            title = mediaMetadata.title?.toString(),
+            artist = mediaMetadata.artist?.toString(),
+            station = mediaMetadata.station?.toString()
+        )
+        Log.d(TAG, "Stream metadata: $raw")
+
+        val stationName = currentStationTitle ?: getString(R.string.station_name)
+        val previous = streamMetadata
+        val update = metadataResolver.resolve(
+            previous = previous,
+            raw = raw,
+            stationName = stationName
+        )
+        streamMetadata = update.metadata
+        val artCleared = albumArt.onTrackChanged(currentArtist, currentTrackTitle)
+        if (update.notifyChanged || artCleared) publishResolvedMetadata()
+        recordHeardTrack(previous, update.metadata, stationName)
     }
 
     /**
@@ -1606,7 +1631,7 @@ class RadioPlaybackService : MediaLibraryService() {
     private suspend fun endpointFor(source: StreamSource): StreamEndpoint {
         StreamEndpoints.withoutFetch(source.url, source.isHls)?.let { return it }
         val pending = endpointResolution?.takeIf { it.first == source.url }?.second
-            ?: serviceScope.async { playlistFetcher.resolve(source.url) }
+            ?: serviceScope.async { resolvePlaylist(source.url) }
                 .also { endpointResolution = source.url to it }
         return pending.await()
     }

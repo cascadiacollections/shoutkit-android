@@ -65,13 +65,14 @@ class AutoLibraryTest {
         station("saved-1", favicon = "https://example.com/a.png", tags = "jazz,smooth", bitrate = 128)
     )
     private var recents = listOf(station("recent-1"), station("saved-1"))
+    private var hidden = emptySet<String>()
     private val directory = FakeDirectory()
 
     private val library = AutoLibrary(
         context = RuntimeEnvironment.getApplication(),
         savedStations = { saved },
         recentStations = { recents },
-        hiddenRecentIds = { emptySet() },
+        hiddenRecentIds = { hidden },
         directory = { directory }
     )
 
@@ -103,6 +104,17 @@ class AutoLibraryTest {
         val children = library.children(Category.YOUR_STATIONS.id, null)!!
         assertThat(children.map { it.mediaId })
             .containsExactly(AutoBrowseTree.SIR_STREAM_ID, "saved-1", "recent-1")
+    }
+
+    @Test
+    fun `a station hidden from the phone's Recently Played is hidden in the car too`() = runTest {
+        recents = listOf(station("recent-1"), station("recent-2"), station("saved-1"))
+        hidden = setOf("recent-1")
+
+        assertThat(library.children(Category.RECENTLY_PLAYED.id, null)!!.map { it.mediaId })
+            .containsExactly("recent-2", "saved-1")
+        assertThat(library.children(Category.YOUR_STATIONS.id, null)!!.map { it.mediaId })
+            .containsExactly(AutoBrowseTree.SIR_STREAM_ID, "saved-1", "recent-2")
     }
 
     @Test
