@@ -151,7 +151,10 @@ setup, HTTP, wake locks, equalizer, sleep timer and media session in one class.
 - `PlaybackBufferConfig` turns the `DefaultLoadControl` magic numbers into validated,
   documented data (`LIVE_RADIO` is tuned for a ~64 kbps stream).
 - `SleepTimerRestore` decides how a persisted deadline is restored after process
-  death, independent of the service lifecycle.
+  death, independent of the service lifecycle: re-armed for exactly the time left, with the
+  deadline itself unchanged. A timer that fires, is cancelled, or ends with the service
+  (`onDestroy`) clears both the deadline and the chosen duration
+  (`SettingsRepository.clearSleepTimer`), so the timer button no longer shows it as set.
 - `StreamSourceResolver` decides what actually plays, with a fixed precedence:
   debug stream override > user-selected station > the quality-derived SIR URL. The
   service applies the result and no-ops when the URL is unchanged, so unrelated
@@ -163,7 +166,10 @@ setup, HTTP, wake locks, equalizer, sleep timer and media session in one class.
   runs second sees an unchanged URL and no-ops, so the two cannot install differently
   built items. A selection change also forces playback to start: picking a station is a
   request to hear it, and a cold-launched player is prepared with `playWhenReady = false`,
-  so inferring intent from "were we already playing" left the tap silent.
+  so inferring intent from "were we already playing" left the tap silent. Choosing the
+  station that is *already* selected changes nothing the selection flow would emit, so the
+  service also collects `SettingsRepository.stationSelections` (every `selectStation` call)
+  and plays the selection: tapping the paused current station plays it.
 
   There is no stream-quality intent. All three `StreamQuality` values resolve to the same
   mount today, so the selector was removed from settings and the service action with it;
@@ -289,7 +295,7 @@ Collection rules for saved and recently-heard stations, kept out of
   rewrites the history. The service records it, not a ViewModel, so history accrues with no
   UI alive. `HeardTracks` owns the rules: consecutive repeats on the same station merge
   (refreshing the timestamp, as ShoutKit does) and the list is capped. `TopTracks` ranks the
-  history for the Library (this week / month / all time, ≥2 plays, ties to the most recent).
+  history for the Library (this week / month / all time, ≥1 play, ties to the most recent).
 - `FavoritesBackupCodec` reads and writes ShoutKit's favourites backup
   (`{"schemaVersion":1,"favorites":[…]}`), so saved stations move between iOS and Android.
   Both apps key stations by radio-browser's `stationuuid`; import merges by id and appends.
@@ -426,7 +432,7 @@ playing.
   tabs (ShoutKit CarPlay's "Your Stations" and "Top Stations", plus "Recently Played"):
   *Your Stations* is the SIR stream, then saved stations in the user's order, then
   recently played stations that are not saved (max 25 stations); *Recently Played* is the
-  recents list (max 20); *Top Stations* is `topStations(12)` through the directory chain,
+  recents list (max 25); *Top Stations* is `topStations(12)` through the directory chain,
   so it is answered from the discovery snapshot offline and is an empty tab — never an
   error — on failure. Recents hidden from the phone's shelf are hidden here too. The rules
   (order, de-duplication, caps, paging, root-children limit) are pure functions in
