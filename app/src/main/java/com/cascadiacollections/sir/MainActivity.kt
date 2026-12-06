@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,7 +99,8 @@ class MainActivity : ComponentActivity() {
 
     // Surfaces a sir://station/{id} deep link into the Compose tree, mirroring how
     // CastDeviceDetector bridges its own StateFlow into RadioScreen via collectAsState().
-    private val pendingStationId = MutableStateFlow<String?>(null)
+    @VisibleForTesting
+    internal val pendingStationId = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -109,8 +111,13 @@ class MainActivity : ComponentActivity() {
             lifecycle.addObserver(castDeviceDetector)
         }
 
+        // The intent is acted on once. A recreated activity (rotation, dark mode, a restore
+        // after process death) is handed the same intent with saved state, and replaying it
+        // resumed a paused stream, re-ran a voice search or switched back to a linked station.
+        val launchIntent = intent.takeIf { savedInstanceState == null }
+
         // Handle home-screen shortcut: start playback immediately
-        if (intent?.action == ACTION_SHORTCUT_PLAY) {
+        if (launchIntent?.action == ACTION_SHORTCUT_PLAY) {
             StationShortcuts.reportPlayUsed(this)
             ContextCompat.startForegroundService(
                 this,
@@ -119,16 +126,16 @@ class MainActivity : ComponentActivity() {
                 }
             )
         }
-        handlePlayFromSearch(intent)
+        handlePlayFromSearch(launchIntent)
         // On a TV the phone layout is the wrong screen for every entry point (voice search,
         // station links): the search has already gone to the service above, so hand the
         // rest to the TV home and get out of the way.
         if (TvActivity.isTelevision(this)) {
-            startActivity(TvActivity.forward(this, intent))
+            startActivity(TvActivity.forward(this, launchIntent))
             finish()
             return
         }
-        handleDeepLink(intent, readInstallReferrer = true)
+        handleDeepLink(launchIntent, readInstallReferrer = true)
 
         enableEdgeToEdge()
         setContent {

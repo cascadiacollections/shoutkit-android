@@ -312,19 +312,20 @@ class RadioPlaybackService : MediaLibraryService() {
                 currentEqualizerPreset = settingsRepository.equalizerPreset.first()
             }
 
-            // Restore sleep timer if it was active before process death
+            // Restore sleep timer if it was active before process death. Re-armed for exactly
+            // the time left, and the persisted deadline is left as it is.
             val firesAt = settingsRepository.sleepTimerFiresAt.first()
             if (firesAt > 0L) {
-                val remainingMinutes = SleepTimerRestore.remainingMinutes(
+                val remainingMs = SleepTimerRestore.remainingMillis(
                     firesAtEpochMillis = firesAt,
                     nowEpochMillis = System.currentTimeMillis()
                 )
-                if (remainingMinutes != null) {
-                    setSleepTimer(remainingMinutes)
-                    Log.d(TAG, "Restored sleep timer: ${remainingMinutes}m remaining")
+                if (remainingMs != null) {
+                    armSleepTimer(remainingMs)
+                    Log.d(TAG, "Restored sleep timer: ${remainingMs / MS_PER_SECOND}s remaining")
                 } else {
                     // Timer already expired — clear persisted value
-                    settingsRepository.setSleepTimerFiresAt(0L)
+                    settingsRepository.clearSleepTimer()
                 }
             }
         }
@@ -363,6 +364,14 @@ class RadioPlaybackService : MediaLibraryService() {
                     favoriteState = state
                     updateCustomLayout()
                 }
+        }
+
+        // Choosing the station that is already selected writes nothing new, so the collector
+        // below never hears of it: tapping the paused current station in My Stations or on a
+        // shelf, or opening its sir://station link, sat silent. Every selectStation call is
+        // announced here, and a choice is always a request to hear the station.
+        serviceScope.launch {
+            SettingsRepository.stationSelections.collect { playSelection() }
         }
 
         // React to the user picking a different station while the service is alive
@@ -965,7 +974,8 @@ class RadioPlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         // Cancel pending callbacks
         seekBackRevealRunnable?.let { sleepTimerHandler.removeCallbacks(it) }
-        cancelSleepTimer()
+        // A running timer ends with the service; its deadline must not be restored later.
+        if (sleepTimerRunnable != null) cancelSleepTimer()
         // Reconnects, stall checks and the paused release all post here; none may outlive us.
         sleepTimerHandler.removeCallbacksAndMessages(null)
 
@@ -1369,37 +1379,48 @@ class RadioPlaybackService : MediaLibraryService() {
 
     // Sleep Timer methods
     private fun setSleepTimer(minutes: Int) {
-        cancelSleepTimer()
-
         if (minutes <= 0) {
+            cancelSleepTimer()
             Log.d(TAG, "Sleep timer disabled")
             return
         }
 
-        val runnable = Runnable {
-            Log.d(TAG, "Sleep timer triggered - stopping playback")
-            serviceScope.launch { settingsRepository.setSleepTimerFiresAt(0L) }
-            player?.pause()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-        }
-        sleepTimerRunnable = runnable
-
-        val delayMs = minutes * 60 * 1000L
-        sleepTimerHandler.postDelayed(runnable, delayMs)
-        serviceScope.launch {
+        val delayMs = minutes.toLong() * MS_PER_MINUTE
+        armSleepTimer(delayMs)
+        sleepTimerWrites.launch {
             settingsRepository.setSleepTimerFiresAt(System.currentTimeMillis() + delayMs)
         }
         Log.d(TAG, "Sleep timer set for $minutes minutes")
     }
 
-    private fun cancelSleepTimer() {
+    /** Schedules the stop [delayMs] from now, replacing any timer already running. */
+    private fun armSleepTimer(delayMs: Long) {
+        disarmSleepTimer()
+        val runnable = Runnable {
+            Log.d(TAG, "Sleep timer triggered - stopping playback")
+            sleepTimerRunnable = null
+            // The duration goes back to Off with the deadline: the timer button and the
+            // Settings chips show it as the running timer.
+            sleepTimerWrites.launch { settingsRepository.clearSleepTimer() }
+            player?.pause()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+        sleepTimerRunnable = runnable
+        sleepTimerHandler.postDelayed(runnable, delayMs)
+    }
+
+    private fun disarmSleepTimer() {
         sleepTimerRunnable?.also {
             sleepTimerHandler.removeCallbacks(it)
             Log.d(TAG, "Sleep timer cancelled")
         }
         sleepTimerRunnable = null
-        serviceScope.launch { settingsRepository.setSleepTimerFiresAt(0L) }
+    }
+
+    private fun cancelSleepTimer() {
+        disarmSleepTimer()
+        sleepTimerWrites.launch { settingsRepository.clearSleepTimer() }
     }
 
     // Equalizer methods
@@ -1760,6 +1781,15 @@ class RadioPlaybackService : MediaLibraryService() {
 
         private val USER_AGENT = "SIR Android/${Build.VERSION.SDK_INT}"
         private const val MS_PER_MINUTE = 60_000
+        private const val MS_PER_SECOND = 1_000
+
+        /**
+         * Where the sleep timer's deadline is persisted. Not the service's scope: the timer
+         * firing, ACTION_STOP and onDestroy all end the service, whose scope is then cancelled
+         * before (or while) the write runs, and a lost "cleared" left a deadline behind for
+         * the next start to restore. One Main-dispatched scope keeps the writes in order.
+         */
+        private val sleepTimerWrites = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         private const val SEEK_BACK_REVEAL_MARGIN_MS = 2_000L
         private const val MAX_LIVE_PLAYBACK_SPEED = 1.02f
         private const val MIN_LIVE_PLAYBACK_SPEED = 0.98f

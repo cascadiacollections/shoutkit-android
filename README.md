@@ -22,7 +22,7 @@
 - **One-tap playback** — Tap to start/stop streaming
 - **Media controls** — Notification, lock screen, and Quick Settings tile
 - **Smart audio** — Auto-pause on headphone disconnect, resume on reconnect
-- **Sleep timer** — 15/30/60/90 minute auto-stop
+- **Sleep timer** — 15/30/45/60/90 minute auto-stop
 - **Equalizer** — Normal, Bass Boost, Vocal, and Treble presets
 - **Chromecast** — Cast to any device (on-demand dynamic module)
 - **Home screen widget** — Glance widget with Material 3 theming
