@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.cascadiacollections.sir.core.model.Station
@@ -29,13 +30,14 @@ internal class TvSearchState(
 internal fun rememberTvSearchState(search: suspend (String) -> Result<List<Station>>): TvSearchState {
     var submitted by rememberSaveable { mutableStateOf("") }
     var submissions by rememberSaveable { mutableIntStateOf(0) }
+    val currentSearch by rememberUpdatedState(search)
     val result by produceState<TvSearch>(TvSearch.Idle, submitted, submissions) {
         if (submitted.isBlank()) {
             value = TvSearch.Idle
             return@produceState
         }
         value = TvSearch.Loading
-        value = search(submitted).fold(
+        value = currentSearch(submitted).fold(
             onSuccess = { TvSearch.Loaded(it) },
             onFailure = { TvSearch.Failed }
         )
