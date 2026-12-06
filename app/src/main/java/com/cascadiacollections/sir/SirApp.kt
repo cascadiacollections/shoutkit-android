@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.work.WorkManager
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.okhttp.streaming.StationConnectionPrewarmer
+import com.cascadiacollections.sir.ui.theme.AppImageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +26,9 @@ class SirApp : Application() {
         super.onCreate()
         // Before anything can touch AppDirectory.instance, so the chain gets its snapshot.
         AppDirectory.install(this)
+        // With no activity on screen, give back the artwork only the UI was using. Playback,
+        // its notification and its controllers do not go through this.
+        registerActivityLifecycleCallbacks(UiPresence(AppImageLoader::releaseMemoryCache))
         if (BuildConfig.DEBUG) {
             StrictMode.setThreadPolicy(
                 StrictMode.ThreadPolicy.Builder()
