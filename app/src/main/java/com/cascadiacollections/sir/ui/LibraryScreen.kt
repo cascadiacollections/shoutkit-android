@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Badge
@@ -116,6 +118,7 @@ fun LibraryScreen(
     val uiState by viewModel.uiState.collectAsState()
 
     var editingStation by remember { mutableStateOf<Station?>(null) }
+    var addingStation by rememberSaveable { mutableStateOf(false) }
     var reordering by rememberSaveable { mutableStateOf(false) }
     var topTracksTimeframe by rememberSaveable { mutableStateOf(TopTracksTimeframe.WEEK) }
 
@@ -248,6 +251,19 @@ fun LibraryScreen(
         )
     }
 
+    if (addingStation) {
+        AddStationSheet(
+            onDismiss = { addingStation = false },
+            onAdd = { station ->
+                addingStation = false
+                viewModel.addStationByUrl(station) { added ->
+                    val message = if (added) R.string.station_added else R.string.station_already_saved
+                    Toast.makeText(context, resources.getString(message), Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+    }
+
     if (uiState.savedStations.isEmpty() && uiState.recentStations.isEmpty() && uiState.heardTracks.isEmpty()) {
         Column(modifier = modifier.fillMaxSize()) {
             Text(
@@ -256,7 +272,10 @@ fun LibraryScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp)
             )
-            ImportStationsButton(onImport = { importLauncher.launch(arrayOf("*/*")) })
+            NoSavedStationsActions(
+                onAddByUrl = { addingStation = true },
+                onImport = { importLauncher.launch(arrayOf("*/*")) }
+            )
             HorizontalDivider()
             RecentlyHeardRow(count = 0, onClick = onOpenRecentlyHeard)
         }
@@ -275,6 +294,7 @@ fun LibraryScreen(
                             }
                         }
                         ImportExportMenu(
+                            onAddByUrl = { addingStation = true },
                             onImport = { importLauncher.launch(arrayOf("*/*")) },
                             onExport = { exportLauncher.launch("sir_stations.m3u") },
                             onExportBackup = {
@@ -341,7 +361,10 @@ fun LibraryScreen(
                 }
             } else {
                 item(key = "import-row") {
-                    ImportStationsButton(onImport = { importLauncher.launch(arrayOf("*/*")) })
+                    NoSavedStationsActions(
+                        onAddByUrl = { addingStation = true },
+                        onImport = { importLauncher.launch(arrayOf("*/*")) }
+                    )
                 }
             }
 
@@ -552,13 +575,26 @@ private fun SectionHeader(text: String, modifier: Modifier = Modifier) {
  * action and gives the row back to the list.
  */
 @Composable
-private fun ImportExportMenu(onImport: () -> Unit, onExport: () -> Unit, onExportBackup: () -> Unit) {
+private fun ImportExportMenu(
+    onAddByUrl: () -> Unit,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    onExportBackup: () -> Unit
+) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = Modifier.padding(end = 4.dp)) {
         IconButton(onClick = { expanded = true }) {
             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more_options))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_station_by_url)) },
+                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onAddByUrl()
+                }
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.import_stations)) },
                 leadingIcon = { Icon(Icons.Default.FileUpload, contentDescription = null) },
@@ -587,12 +623,21 @@ private fun ImportExportMenu(onImport: () -> Unit, onExport: () -> Unit, onExpor
     }
 }
 
-/** With no saved stations there is nothing to export, so importing gets a labelled button. */
+/**
+ * With no saved stations there is nothing to export, so the ways to add some get labelled
+ * buttons instead of the menu.
+ */
 @Composable
-private fun ImportStationsButton(onImport: () -> Unit) {
-    TextButton(onClick = onImport, modifier = Modifier.padding(horizontal = 4.dp)) {
-        Icon(Icons.Default.FileUpload, contentDescription = null)
-        Text(stringResource(R.string.import_stations), modifier = Modifier.padding(start = 8.dp))
+private fun NoSavedStationsActions(onAddByUrl: () -> Unit, onImport: () -> Unit) {
+    FlowRow(modifier = Modifier.padding(horizontal = 4.dp)) {
+        TextButton(onClick = onAddByUrl) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Text(stringResource(R.string.add_station_by_url), modifier = Modifier.padding(start = 8.dp))
+        }
+        TextButton(onClick = onImport) {
+            Icon(Icons.Default.FileUpload, contentDescription = null)
+            Text(stringResource(R.string.import_stations), modifier = Modifier.padding(start = 8.dp))
+        }
     }
 }
 
