@@ -293,7 +293,9 @@ Collection rules for saved and recently-heard stations, kept out of
   `RadioPlaybackService`, up to 1000, newest first — in its own `track_history` DataStore
   file, so a track change never rewrites the settings file and a settings toggle never
   rewrites the history. The service records it, not a ViewModel, so history accrues with no
-  UI alive. `HeardTracks` owns the rules: consecutive repeats on the same station merge
+  UI alive. A track counts only if it came from the selected station's stream: while a new
+  station's playlist is fetched the old stream keeps playing, and its tracks are dropped
+  rather than filed under the new station. `HeardTracks` owns the rules: consecutive repeats on the same station merge
   (refreshing the timestamp, as ShoutKit does) and the list is capped. `TopTracks` ranks the
   history for the Library (this week / month / all time, ≥1 play, ties to the most recent).
 - `FavoritesBackupCodec` reads and writes ShoutKit's favourites backup
