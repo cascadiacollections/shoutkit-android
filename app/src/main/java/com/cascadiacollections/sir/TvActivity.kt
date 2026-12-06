@@ -7,12 +7,9 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -24,7 +21,7 @@ import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
 import com.cascadiacollections.sir.ui.TvHomeScreen
 import com.cascadiacollections.sir.ui.TvPopular
-import com.cascadiacollections.sir.ui.TvSearch
+import com.cascadiacollections.sir.ui.rememberTvSearchState
 import com.cascadiacollections.sir.ui.theme.SirTheme
 import kotlinx.coroutines.launch
 
@@ -72,9 +69,9 @@ class TvActivity : ComponentActivity() {
                     )
                 }
 
-                // The query last submitted from the search field; blank until the first search.
-                var submittedQuery by rememberSaveable { mutableStateOf("") }
-                val search by rememberSearch(submittedQuery)
+                val search = rememberTvSearchState { query ->
+                    AppDirectory.instance.search(StationQuery(query, SEARCH_LIMIT))
+                }
 
                 TvHomeScreen(
                     radio = radioState,
@@ -95,26 +92,12 @@ class TvActivity : ComponentActivity() {
                     onStop = radio::stop,
                     onRetryPopular = { popularAttempt++ },
                     saved = browserState.savedStations,
-                    search = search,
-                    onSearch = { submittedQuery = it },
+                    search = search.result,
+                    onSearch = search.submit,
                     onToggleSave = { station: Station -> browser.toggleSaved(station) }
                 )
             }
         }
-    }
-
-    /** The directory's answer to [query], re-fetched whenever a new one is submitted. */
-    @Composable
-    private fun rememberSearch(query: String): State<TvSearch> = produceState<TvSearch>(TvSearch.Idle, query) {
-        if (query.isBlank()) {
-            value = TvSearch.Idle
-            return@produceState
-        }
-        value = TvSearch.Loading
-        value = AppDirectory.instance.search(StationQuery(query, SEARCH_LIMIT)).fold(
-            onSuccess = { TvSearch.Loaded(it) },
-            onFailure = { TvSearch.Failed }
-        )
     }
 
     private fun RadioBrowserViewModel.toggleSaved(station: Station) {
