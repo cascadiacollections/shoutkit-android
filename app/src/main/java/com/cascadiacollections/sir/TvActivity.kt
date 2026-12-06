@@ -18,6 +18,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.model.StationQuery
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
+import com.cascadiacollections.sir.core.persistence.StationCollections
 import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
 import com.cascadiacollections.sir.ui.TvHomeScreen
 import com.cascadiacollections.sir.ui.TvPopular
@@ -59,6 +60,10 @@ class TvActivity : ComponentActivity() {
                 )
                 val radioState by radio.uiState.collectAsState()
                 val browserState by browser.uiState.collectAsState()
+                // Stations hidden from the phone's Recently Played shelf; null until read, so a
+                // hidden station never flashes onto the shelf first.
+                val hiddenRecents by settingsRepository.hiddenRecentStationIds
+                    .collectAsState(initial = null)
                 // Bumped by Retry; keys the load so a failed shelf can be fetched again.
                 var popularAttempt by rememberSaveable { mutableIntStateOf(0) }
                 val popular by produceState<TvPopular>(TvPopular.Loading, popularAttempt) {
@@ -76,7 +81,7 @@ class TvActivity : ComponentActivity() {
                 TvHomeScreen(
                     radio = radioState,
                     audioLevels = LiveAudioLevels.levels,
-                    recents = browserState.recentStations.take(RECENT_LIMIT),
+                    recents = recentShelf(browserState.recentStations, hiddenRecents),
                     popular = popular,
                     onStationSelected = { station: Station ->
                         // As on tvOS, choosing the station already playing toggles it.
@@ -120,6 +125,14 @@ class TvActivity : ComponentActivity() {
     companion object {
         // ShoutKit's TVRootView: ten recents, thirty popular stations.
         private const val RECENT_LIMIT = 10
+
+        /**
+         * The Recent shelf: the phone's Recently Played rules ([StationCollections.recentShelf])
+         * over ten stations, so a station hidden on the phone is hidden here too. Empty until
+         * [hiddenIds] has been read.
+         */
+        internal fun recentShelf(recents: List<Station>, hiddenIds: Set<String>?): List<Station> =
+            hiddenIds?.let { StationCollections.recentShelf(recents, it, RECENT_LIMIT) }.orEmpty()
         private const val POPULAR_LIMIT = 30
         private const val SEARCH_LIMIT = 40
 

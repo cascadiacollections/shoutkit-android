@@ -36,6 +36,7 @@ object WearStationPublisher {
         WatchStationSyncer(
             selected = settings.selectedStation,
             recents = settings.recentStations,
+            hiddenRecentIds = settings.hiddenRecentStationIds,
             publish = { json -> put(app, json) }
         ).start(scope)
     }

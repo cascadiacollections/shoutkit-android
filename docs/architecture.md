@@ -285,6 +285,9 @@ Collection rules for saved and recently-heard stations, kept out of
   Played shelf (recents plus a persisted set of ids hidden from the shelf), so its ViewModel
   tests against a fake. `StationCollections.recentShelf` takes the newest five *before*
   removing hidden ones, so hiding leaves a gap rather than pulling an older station up.
+  A hidden station is hidden from every recents surface: the phone shelf, the Android TV
+  Recent shelf, Android Auto's Your Stations and Recently Played, and the recents sent to
+  Wear. Search, shortcuts (saved stations) and Cast show no recents, so they need no filter.
   Hiding never touches the recents themselves (the Library's history keeps the station);
   `selectStation` un-hides a station when it is played again, in the same transaction, and
   prunes hidden ids that have fallen out of the recents.
