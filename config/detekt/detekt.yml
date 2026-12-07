@@ -16,8 +16,6 @@ comments:
 complexity:
   CognitiveComplexMethod:
     active: true
-  NestedScopeFunctions:
-    active: true
   # Composables are layout trees; length and parameter count follow the UI, not complexity.
   LongMethod:
     ignoreAnnotated: ['Composable']
@@ -65,11 +63,7 @@ performance:
 potential-bugs:
   CastNullableToNonNullableType:
     active: true
-  CharArrayToStringCall:
-    active: true
   Deprecation:
-    active: true
-  DontDowncastCollectionTypes:
     active: true
   ElseCaseInsteadOfExhaustiveWhen:
     active: true
@@ -78,8 +72,6 @@ potential-bugs:
   ImplicitUnitReturnType:
     active: true
   MissingSuperCall:
-    active: true
-  MissingUseCall:
     active: true
   NullCheckOnMutableProperty:
     active: true
@@ -92,9 +84,29 @@ potential-bugs:
   UnnecessaryNotNullCheck:
     active: true
 
-style:
+# Rules about the Kotlin standard library (detekt 2.0.0-alpha.7 moved them here
+# from complexity, potential-bugs and style).
+standard-library:
   AlsoCouldBeApply:
     active: true
+  CharArrayToStringCall:
+    active: true
+  DontDowncastCollectionTypes:
+    active: true
+  MissingUseCall:
+    active: true
+  NestedScopeFunctions:
+    active: true
+  UnnecessaryLet:
+    active: true
+  UseEmptyCounterpart:
+    active: true
+  UseIfEmptyOrIfBlank:
+    active: true
+  UseSumOfInsteadOfFlatMapSize:
+    active: true
+
+style:
   CanBeNonNullable:
     active: true
   CollapsibleIfStatements:
@@ -139,23 +151,19 @@ style:
     active: true
   RedundantExplicitType:
     active: true
+  # On by default since detekt 2.0.0-alpha.7. Test fixtures spell out wire bytes
+  # (playlist lines, ICY fields) where the escapes are the point.
+  StringShouldBeRawString:
+    excludes: *testSources
   UnnecessaryBackticks:
     active: true
   UnnecessaryFullyQualifiedName:
     active: true
   UnnecessaryInnerClass:
     active: true
-  UnnecessaryLet:
-    active: true
   UnusedImport:
     active: true
   UseDataClass:
-    active: true
-  UseEmptyCounterpart:
-    active: true
-  UseIfEmptyOrIfBlank:
-    active: true
-  UseSumOfInsteadOfFlatMapSize:
     active: true
 
 # ktlint formatting rules (`./gradlew detekt --auto-correct` applies the fixes).
