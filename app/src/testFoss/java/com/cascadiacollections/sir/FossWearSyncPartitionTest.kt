@@ -14,7 +14,7 @@ class FossWearSyncPartitionTest {
 
     @Test
     fun `watch sync is unsupported`() {
-        assertThat(WearStationPublisher.isSupported).isFalse()
+        assertThat(WearStationPublisher.IS_SUPPORTED).isFalse()
     }
 
     @Test
