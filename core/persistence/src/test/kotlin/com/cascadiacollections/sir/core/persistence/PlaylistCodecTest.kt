@@ -160,4 +160,34 @@ class PlaylistCodecTest {
     fun `stationForUrl is null for an unusable URL`() {
         assertThat(PlaylistCodec.stationForUrl("ftp://radio.example.com/a")).isNull()
     }
+
+    @Test
+    fun `M3U parsing skips a leading byte order mark and lines that aren't http(s) URLs`() {
+        val text = "\uFEFF#EXTM3U\n#EXTINF:-1,A\nhttps://example.com/a\n" +
+            "[playlist]\nFile1=https://example.com/b\nsegment-001.aac\nrtsp://example.com/c\nHTTP://example.com/d\n"
+
+        val stations = PlaylistCodec.parseM3u(text)
+
+        assertThat(stations.map { it.url }).containsExactly("https://example.com/a", "HTTP://example.com/d")
+    }
+
+    @Test
+    fun `PLS parsing skips a leading byte order mark`() {
+        val stations = PlaylistCodec.parsePls("\uFEFF[playlist]\nFile1=https://example.com/a\nTitle1=A\n")
+
+        assertThat(stations.map { it.name }).containsExactly("A")
+    }
+
+    @Test
+    fun `looksLikePls goes by the first non-blank line`() {
+        assertThat(PlaylistCodec.looksLikePls("\uFEFF\n  [Playlist]\nFile1=https://example.com/a")).isEqualTo(true)
+        assertThat(PlaylistCodec.looksLikePls("#EXTM3U\n[playlist]")).isEqualTo(false)
+        assertThat(PlaylistCodec.looksLikePls("")).isEqualTo(false)
+    }
+
+    @Test
+    fun `normalizeStreamUrl only counts a scheme at the start`() {
+        assertThat(PlaylistCodec.normalizeStreamUrl("radio.example.com/listen?u=https://x"))
+            .isEqualTo("https://radio.example.com/listen?u=https://x")
+    }
 }

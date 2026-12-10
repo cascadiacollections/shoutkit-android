@@ -162,6 +162,18 @@ class RadioBrowserViewModelPlaylistTest {
     }
 
     @Test
+    fun `a PLS file picked without a pls name is read as PLS`() {
+        val vm = viewModel(repo())
+
+        val result = vm.importStationsAndAwait(
+            text = "[playlist]\nNumberOfEntries=1\nFile1=https://example.com/a\nTitle1=A\nLength1=-1\nVersion=2\n",
+            fileName = "playlist"
+        )
+
+        assertThat(result).isEqualTo(PlaylistImportResult.Imported(added = 1, skipped = 0))
+    }
+
+    @Test
     fun `importing a JSON backup merges by id and appends new favourites at the end`() {
         val repo = repo()
         runBlocking {

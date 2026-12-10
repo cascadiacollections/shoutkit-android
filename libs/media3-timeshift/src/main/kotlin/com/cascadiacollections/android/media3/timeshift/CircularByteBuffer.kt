@@ -156,7 +156,7 @@ class CircularByteBuffer(val capacity: Int) {
     fun seekBack(bytes: Int) {
         lock.withLock {
             val maxSeekBack = seekBackAvailable()
-            val actual = bytes.coerceAtMost(maxSeekBack)
+            val actual = bytes.coerceIn(0, maxSeekBack)
             readOffset -= actual
             if (actual > 0) dataAvailable.signalAll()
         }
