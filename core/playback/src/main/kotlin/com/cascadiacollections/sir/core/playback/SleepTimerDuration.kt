@@ -51,6 +51,18 @@ object SleepTimerRestore {
         remainingMillis(firesAtEpochMillis, nowEpochMillis)?.let { (it / 60_000L).toInt().coerceAtLeast(1) }
 
     /**
+     * Minutes to show on a countdown with [remainingMillis] left, rounded up: a 15-minute
+     * timer read a few milliseconds after it was set must still say 15, not 14, and
+     * 1 min 59 s left says 2. Never less than 1 while time remains.
+     */
+    fun displayMinutes(remainingMillis: Long): Int {
+        val millis = remainingMillis.coerceAtLeast(1L)
+        return ((millis + MS_PER_MINUTE - 1L) / MS_PER_MINUTE).toInt()
+    }
+
+    private const val MS_PER_MINUTE = 60_000L
+
+    /**
      * @return the exact time still to run, or `null` when the persisted deadline has already
      *   passed (or was never set). The timer is re-armed with this, not whole minutes, so a
      *   restore neither fires early (10 min 30 s left became 10 min) nor moves the deadline.
