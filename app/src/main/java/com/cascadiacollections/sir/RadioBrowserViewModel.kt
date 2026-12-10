@@ -306,7 +306,8 @@ class RadioBrowserViewModel(
         if (FavoritesBackupCodec.looksLikeBackup(text, fileName)) {
             importFavoritesBackup(text, onResult)
         } else {
-            importPlaylist(text, isPls = fileName?.endsWith(".pls", ignoreCase = true) == true, onResult)
+            val isPls = fileName?.endsWith(".pls", ignoreCase = true) == true || PlaylistCodec.looksLikePls(text)
+            importPlaylist(text, isPls = isPls, onResult)
         }
     }
 

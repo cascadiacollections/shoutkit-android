@@ -173,4 +173,12 @@ class FavoritesBackupCodecTest {
         assertThat(FavoritesBackupCodec.looksLikeBackup("", "shoutkit-favorites.json")).isTrue()
         assertThat(FavoritesBackupCodec.looksLikeBackup("https://a/stream", "list.m3u")).isFalse()
     }
+
+    @Test
+    fun `decodes a backup that starts with a byte order mark`() {
+        val text = "\uFEFF{\"schemaVersion\":1,\"favorites\":[{\"id\":\"a\",\"streamURL\":\"https://example.com/a\"}]}"
+
+        assertThat(FavoritesBackupCodec.looksLikeBackup(text, null)).isTrue()
+        assertThat(FavoritesBackupCodec.decode(text).map { it.id }).containsExactly("a")
+    }
 }

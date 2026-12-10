@@ -91,7 +91,8 @@ object FavoritesBackupCodec {
      * @throws kotlinx.serialization.SerializationException when [text] isn't a backup document.
      */
     fun decode(text: String): List<Station> {
-        val document = json.decodeFromString<Document>(text)
+        // looksLikeBackup skips a byte order mark; the JSON parser rejects one.
+        val document = json.decodeFromString<Document>(text.removePrefix("\uFEFF"))
         if (document.schemaVersion != SCHEMA_VERSION) {
             throw UnsupportedSchemaException(document.schemaVersion)
         }

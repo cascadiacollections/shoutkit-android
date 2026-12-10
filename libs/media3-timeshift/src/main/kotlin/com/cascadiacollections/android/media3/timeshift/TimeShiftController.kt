@@ -75,7 +75,10 @@ class TimeShiftController(capacityBytes: Int, private val bytesPerSecond: Int) {
 
     private fun durationToBytes(duration: Duration): Int {
         if (duration <= Duration.ZERO) return 0
-        val bytes = duration.inWholeMilliseconds * bytesPerSecond / 1000L
+        // Saturate: Duration.INFINITE (Long.MAX_VALUE ms) times the byte rate would wrap
+        // negative, and a negative seek moved the read cursor forward.
+        val millis = duration.inWholeMilliseconds
+        val bytes = if (millis > Long.MAX_VALUE / bytesPerSecond) Long.MAX_VALUE else millis * bytesPerSecond / 1000L
         return bytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 

@@ -147,6 +147,7 @@ class StationDeepLinkTest {
         assertThat(StationDeepLink.isValidId("sir-default")).isTrue()
         assertThat(StationDeepLink.isValidId("curated-worldwide-fm")).isTrue()
         assertThat(StationDeepLink.isValidId("imported:https://example.com/live.mp3?x=1")).isTrue()
+        assertThat(StationDeepLink.isValidId("imported:HTTPS://example.com/live.mp3")).isTrue()
         assertThat(StationDeepLink.isValidId("")).isFalse()
         assertThat(StationDeepLink.isValidId("imported:")).isFalse()
         assertThat(StationDeepLink.isValidId("imported:javascript:alert(1)")).isFalse()

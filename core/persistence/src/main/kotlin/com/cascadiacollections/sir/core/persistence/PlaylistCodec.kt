@@ -15,11 +15,20 @@ object PlaylistCodec {
 
     private const val IMPORTED_ID_PREFIX = "imported:"
 
-    /** Parses M3U/M3U8 text into stations. Blank and unrecognized lines are skipped. */
+    /** Windows tools often start a text file with a byte order mark; `trim()` keeps it. */
+    private const val BOM = "\uFEFF"
+
+    private val SCHEME_PREFIX = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
+
+    /**
+     * Parses M3U/M3U8 text into stations. Blank and unrecognized lines are skipped, and so
+     * is any line that isn't an http(s) URL: a PLS file or an HLS media playlist read as
+     * M3U would otherwise save every `key=value` or segment line as a station.
+     */
     fun parseM3u(text: String): List<Station> {
         val stations = mutableListOf<Station>()
         var pendingName: String? = null
-        text.lineSequence().forEach { rawLine ->
+        text.removePrefix(BOM).lineSequence().forEach { rawLine ->
             val line = rawLine.trim()
             when {
                 line.isEmpty() || line.equals("#EXTM3U", ignoreCase = true) -> Unit
@@ -30,7 +39,7 @@ object PlaylistCodec {
                     }
                 }
 
-                line.startsWith("#") -> Unit
+                line.startsWith("#") || !isHttpUrl(line) -> Unit
 
                 else -> {
                     stations += stationFor(url = line, name = pendingName)
@@ -47,7 +56,7 @@ object PlaylistCodec {
         val titlesByIndex = mutableMapOf<Int, String>()
         val entry = Regex("""^(File|Title)(\d+)=(.*)$""", RegexOption.IGNORE_CASE)
 
-        text.lineSequence().forEach { rawLine ->
+        text.removePrefix(BOM).lineSequence().forEach { rawLine ->
             val match = entry.matchEntire(rawLine.trim()) ?: return@forEach
             val (key, index, value) = match.destructured
             val i = index.toIntOrNull() ?: return@forEach
@@ -79,7 +88,8 @@ object PlaylistCodec {
      */
     fun normalizeStreamUrl(input: String): String? {
         val trimmed = input.trim()
-        val candidate = if ("://" in trimmed) trimmed else "https://$trimmed"
+        // Only a scheme at the start counts: `host/listen?u=https://x` has none.
+        val candidate = if (SCHEME_PREFIX.containsMatchIn(trimmed)) trimmed else "https://$trimmed"
         val uri = candidate.takeUnless { trimmed.isEmpty() || trimmed.any(Char::isWhitespace) }
             ?.let { runCatching { URI(it) }.getOrNull() }
         val usable = uri != null &&
@@ -102,6 +112,19 @@ object PlaylistCodec {
         val host = URI(url).host.removePrefix("www.")
         return Station(id = IMPORTED_ID_PREFIX + url, name = name.trim().ifBlank { host }, url = url)
     }
+
+    /**
+     * Whether [text] is PLS rather than M3U: its first non-blank line is `[playlist]`. A
+     * picked file's display name often has no extension, so the name alone can't tell.
+     */
+    fun looksLikePls(text: String): Boolean = text.removePrefix(BOM)
+        .lineSequence()
+        .map(String::trim)
+        .firstOrNull(String::isNotEmpty)
+        .equals("[playlist]", ignoreCase = true)
+
+    private fun isHttpUrl(line: String): Boolean =
+        line.startsWith("http://", ignoreCase = true) || line.startsWith("https://", ignoreCase = true)
 
     private fun stationFor(url: String, name: String?): Station = Station(
         id = IMPORTED_ID_PREFIX + url,

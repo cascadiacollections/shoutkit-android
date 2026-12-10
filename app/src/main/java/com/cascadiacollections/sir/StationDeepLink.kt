@@ -109,7 +109,8 @@ internal object StationDeepLink {
 
     private fun isImportedId(id: String): Boolean {
         val url = id.removePrefix(IMPORTED_ID_PREFIX).takeIf { it != id }.orEmpty()
-        return url.startsWith("http://") || url.startsWith("https://")
+        // A URL's scheme is case-insensitive, and imports and Add Station keep it as given.
+        return url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
     }
 
     /** `sir://play/{id}` (or `sir://play` with no id) — the link automation apps open. */

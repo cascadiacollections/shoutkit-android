@@ -90,6 +90,16 @@ class TimeShiftControllerTest {
     }
 
     @Test
+    fun `an infinite seekBack is refused instead of wrapping into a forward skip`() {
+        val controller = controller()
+        controller.playSeconds(6)
+
+        assertThat(controller.seekBack(Duration.INFINITE)).isFalse()
+        assertThat(controller.isLive).isTrue()
+        assertThat(controller.availableSeekBack).isEqualTo(6.seconds)
+    }
+
+    @Test
     fun `goLive returns to the live edge`() {
         val controller = controller()
         controller.playSeconds(6)
