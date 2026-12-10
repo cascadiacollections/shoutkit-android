@@ -32,6 +32,14 @@ class SleepTimerRestoreTest {
     }
 
     @Test
+    fun `countdown shows the chosen minutes right after the timer is set`() {
+        assertThat(SleepTimerRestore.displayMinutes(15 * 60_000L - 5L)).isEqualTo(15)
+        assertThat(SleepTimerRestore.displayMinutes(15 * 60_000L)).isEqualTo(15)
+        assertThat(SleepTimerRestore.displayMinutes(60_000L + 59_000L)).isEqualTo(2)
+        assertThat(SleepTimerRestore.displayMinutes(1L)).isEqualTo(1)
+    }
+
+    @Test
     fun `duration lookup falls back to off`() {
         assertThat(SleepTimerDuration.fromMinutes(30)).isEqualTo(SleepTimerDuration.THIRTY)
         assertThat(SleepTimerDuration.fromMinutes(7)).isEqualTo(SleepTimerDuration.OFF)

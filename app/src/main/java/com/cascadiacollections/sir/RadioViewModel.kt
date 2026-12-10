@@ -21,6 +21,7 @@ import com.cascadiacollections.sir.core.persistence.HeardTrack
 import com.cascadiacollections.sir.core.persistence.HeardTracks
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
+import com.cascadiacollections.sir.core.playback.SleepTimerRestore
 import com.cascadiacollections.sir.core.playback.StreamFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -221,7 +222,7 @@ class RadioViewModel(
                 if (remaining > 0) {
                     getApplication<Application>().getString(
                         R.string.sleep_timer_countdown,
-                        (remaining / MS_PER_MINUTE).toInt().coerceAtLeast(1)
+                        SleepTimerRestore.displayMinutes(remaining)
                     )
                 } else {
                     null
@@ -308,7 +309,6 @@ class RadioViewModel(
     }
 
     private companion object {
-        const val MS_PER_MINUTE = 60_000
         const val SLEEP_TIMER_POLL_INTERVAL_MS = 30_000L
     }
 }
