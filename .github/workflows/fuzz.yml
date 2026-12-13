@@ -1,0 +1,83 @@
+name: Fuzz
+
+# Coverage-guided fuzzing of the parsers and data structures that take outside input
+# (see "Fuzz tests" in CONTRIBUTING.md). Pull requests only replay the committed inputs, as
+# part of the unit tests in build.yml; this is the long run that searches for new ones.
+on:
+  schedule:
+    - cron: '41 2 * * *'
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: 'Time per fuzz target (30s, 5m, 1h)'
+        required: false
+        default: '3m'
+      filter:
+        description: 'Only targets containing this text, e.g. IcyMetadataParser (empty: all)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install: true
+          cache: true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+
+      - name: Install Android SDK platform
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -d "${ANDROID_HOME}/platforms/android-37.1" ]; then
+            yes | $SDKMANAGER "platforms;android-37.1"
+          fi
+
+      # Each run starts from the inputs earlier runs found interesting, so coverage builds up
+      # over time. Caches are immutable, hence a new key per run and a prefix to restore from.
+      - name: Restore fuzzing corpus
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: '**/.cifuzz-corpus'
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+
+      # Inputs reach the script as environment variables, never as part of the command line.
+      - name: Fuzz
+        env:
+          FUZZ_DURATION: ${{ inputs.duration || '3m' }}
+          FUZZ_FILTER: ${{ inputs.filter }}
+        run: .github/scripts/fuzz.sh "$FUZZ_DURATION" "$FUZZ_FILTER"
+
+      # A finding is a file Jazzer wrote next to the target's committed inputs. Committing it
+      # with the fix makes every later unit test run replay it.
+      - name: Upload failing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-findings-${{ github.sha }}
+          path: |
+            **/src/test/resources/**/*FuzzTestInputs/**/crash-*
+            **/src/test/resources/**/*FuzzTestInputs/**/timeout-*
+            **/build/reports/tests/testDebugUnitTest/
+          retention-days: 30
+          if-no-files-found: warn

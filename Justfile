@@ -44,6 +44,10 @@ build-foss:
 build-full:
     ./gradlew assemblePlayDebug
 
+# Fuzz every @FuzzTest target for `duration` each (30s, 5m, 1h); `filter` narrows by class or target name
+fuzz duration="1m" filter="":
+    .github/scripts/fuzz.sh "{{duration}}" "{{filter}}"
+
 # Refactor safety baseline (matches CI's core local checks)
 verify:
     ./gradlew assembleFossDebug testPlayDebugUnitTest testFossDebugUnitTest :wear:testDebugUnitTest :core:model:testDebugUnitTest :core:directory:testDebugUnitTest :core:playback:testDebugUnitTest :core:persistence:testDebugUnitTest :core:artwork:testDebugUnitTest :libs:audio-levels:testDebugUnitTest :libs:media3-timeshift:testDebugUnitTest :libs:okhttp-streaming:testDebugUnitTest detekt lintPlayDebug :wear:lintDebug --parallel --build-cache
