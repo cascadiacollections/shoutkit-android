@@ -116,7 +116,8 @@ object PlaylistCodec {
      */
     fun stationForUrl(input: String, name: String = ""): Station? {
         val url = normalizeStreamUrl(input) ?: return null
-        val host = URI(url).host.removePrefix("www.")
+        // "www." alone is a host too, and must not leave the station without a name.
+        val host = URI(url).host.let { full -> full.removePrefix("www.").ifEmpty { full } }
         return Station(id = IMPORTED_ID_PREFIX + url, name = name.trim().ifBlank { host }, url = url)
     }
 

@@ -163,6 +163,11 @@ class PlaylistCodecTest {
     }
 
     @Test
+    fun `stationForUrl keeps a host that is nothing but www`() {
+        assertThat(PlaylistCodec.stationForUrl("www.")?.name).isEqualTo("www.")
+    }
+
+    @Test
     fun `stationForUrl matches the id an M3U import gives the same stream`() {
         val imported = PlaylistCodec.parseM3u("#EXTM3U\nhttps://radio.example.com/live").single()
 
