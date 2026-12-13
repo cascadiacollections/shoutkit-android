@@ -164,6 +164,15 @@ class FavoritesBackupCodecTest {
     }
 
     @Test
+    fun `a backup cut off inside a quoted number fails to decode`() {
+        // The importer only catches IllegalArgumentException; the JSON parser used to let a
+        // StringIndexOutOfBoundsException out for these.
+        for (text in listOf("""{"schemaVersion":"1""", """{"favorites":[{"id":"a","sortIndex":"2""")) {
+            assertFailure { FavoritesBackupCodec.decode(text) }.isInstanceOf<SerializationException>()
+        }
+    }
+
+    @Test
     fun `detects backups by content before extension`() {
         assertThat(
             FavoritesBackupCodec.looksLikeBackup("﻿  {\"schemaVersion\":1}", "favorites.txt")

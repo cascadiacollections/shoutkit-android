@@ -2,6 +2,7 @@ package com.cascadiacollections.sir.core.persistence
 
 import com.cascadiacollections.sir.core.model.Station
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /**
@@ -92,7 +93,13 @@ object FavoritesBackupCodec {
      */
     fun decode(text: String): List<Station> {
         // looksLikeBackup skips a byte order mark; the JSON parser rejects one.
-        val document = json.decodeFromString<Document>(text.removePrefix("\uFEFF"))
+        val document = try {
+            json.decodeFromString<Document>(text.removePrefix("\uFEFF"))
+        } catch (e: StringIndexOutOfBoundsException) {
+            // kotlinx.serialization 1.13 reads past the end of text that stops inside a quoted
+            // number (`"schemaVersion":"1`) instead of reporting it as malformed.
+            throw SerializationException("Unexpected end of the favorites backup", e)
+        }
         if (document.schemaVersion != SCHEMA_VERSION) {
             throw UnsupportedSchemaException(document.schemaVersion)
         }
