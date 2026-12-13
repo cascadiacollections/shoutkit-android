@@ -20,6 +20,8 @@ object PlaylistCodec {
 
     private val SCHEME_PREFIX = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
 
+    private val LINE_BREAKS = Regex("[\\r\\n]+")
+
     /**
      * Parses M3U/M3U8 text into stations. Blank and unrecognized lines are skipped, and so
      * is any line that isn't an http(s) URL: a PLS file or an HLS media playlist read as
@@ -72,11 +74,16 @@ object PlaylistCodec {
         }
     }
 
-    /** Renders [stations] as M3U text: one `#EXTINF` + URL pair per station. */
+    /**
+     * Renders [stations] as M3U text: one `#EXTINF` + URL pair per station. The format is
+     * line-based, so a line break inside a name (a favourites backup can carry one) is
+     * written as a space; left in, the rest of the name would read back as a line of its
+     * own, and as an extra station when it looks like a URL.
+     */
     fun toM3u(stations: List<Station>): String = buildString {
         appendLine("#EXTM3U")
         stations.forEach { station ->
-            appendLine("#EXTINF:-1,${station.name}")
+            appendLine("#EXTINF:-1,${station.name.replace(LINE_BREAKS, " ")}")
             appendLine(station.url)
         }
     }

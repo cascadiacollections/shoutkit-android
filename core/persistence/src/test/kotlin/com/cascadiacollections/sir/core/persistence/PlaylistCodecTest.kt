@@ -106,6 +106,19 @@ class PlaylistCodecTest {
     }
 
     @Test
+    fun `toM3u keeps a name with line breaks on one line`() {
+        val stations = listOf(
+            Station(id = "a", name = "Jazz\nhttp://injected.example/\r\nFM", url = "https://example.com/a"),
+            Station(id = "b", name = "Station B", url = "https://example.com/b")
+        )
+
+        val roundTripped = PlaylistCodec.parseM3u(PlaylistCodec.toM3u(stations))
+
+        assertThat(roundTripped.map { it.url }).isEqualTo(stations.map { it.url })
+        assertThat(roundTripped.map { it.name }).containsExactly("Jazz http://injected.example/ FM", "Station B")
+    }
+
+    @Test
     fun `normalizeStreamUrl trims and keeps an explicit http or https scheme`() {
         assertThat(PlaylistCodec.normalizeStreamUrl("  http://radio.example.com:8000/live \n"))
             .isEqualTo("http://radio.example.com:8000/live")
