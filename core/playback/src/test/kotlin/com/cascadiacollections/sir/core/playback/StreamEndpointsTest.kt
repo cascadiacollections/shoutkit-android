@@ -30,6 +30,14 @@ class StreamEndpointsTest {
     }
 
     @Test
+    fun `surrounding whitespace does not hide the extension of an unparseable url`() {
+        // The space makes java.net.URI reject it, and the fallback used to see ".pls\n".
+        assertThat(StreamEndpoints.classify("http://example.com/my station.pls\n")).isEqualTo(StreamUrlKind.PLAYLIST)
+        assertThat(StreamEndpoints.classify(" http://example.com/my station.m3u8 ")).isEqualTo(StreamUrlKind.HLS)
+        assertThat(StreamEndpoints.withoutFetch("http://example.com/my station.m3u\r\n")).isNull()
+    }
+
+    @Test
     fun `hls flag overrides the path`() {
         assertThat(StreamEndpoints.classify("https://example.com/live", hlsHint = true)).isEqualTo(StreamUrlKind.HLS)
         assertThat(StreamEndpoints.withoutFetch("https://example.com/live", hlsHint = true))

@@ -1,0 +1,1 @@
+{"schemaVersion":1,"topStations":{"limit":24,"savedAtMillis":1000,"stations":[{"stationuuid":"a","name":"A","url":"https://a.example"}]},"topTags":{"limit":48,"savedAtMillis":2000,"tags":[{"name":"jazz","stationCount":7}]}}

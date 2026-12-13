@@ -75,11 +75,12 @@ object StreamEndpoints {
         }
 
     private fun pathOf(url: String): String {
+        val trimmed = url.trim()
         val parsed = try {
-            URI(url.trim()).rawPath
+            URI(trimmed).rawPath
         } catch (_: java.net.URISyntaxException) {
             null
         }
-        return parsed ?: url.substringBefore('#').substringBefore('?')
+        return parsed ?: trimmed.substringBefore('#').substringBefore('?')
     }
 }

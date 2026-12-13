@@ -35,6 +35,30 @@ Contributions don't grant rights to the Shoutkit name or icon. See [TRADEMARK.md
 - Keep PRs focused, and separate refactors from behavior changes.
 - Run `just test` and `just lint` (or `just verify`) before pushing.
 
+## Fuzz tests
+
+Code that reads input the app does not control (stream metadata, playlists, backups, directory
+and artwork responses, PCM) and the hand-written data structures have
+[Jazzer](https://github.com/CodeIntelligenceTesting/jazzer) fuzz tests: the `*FuzzTest` classes
+next to the ordinary unit tests in `:core:*` and `:libs:*`.
+Each `@FuzzTest` states what must hold for every input, usually "never throws anything but the
+documented failure" plus a round trip or a comparison against a simple reference model.
+
+- **Every test run** replays the committed inputs in
+  `src/test/resources/<package>/<Class>Inputs/<target>/` as plain regression tests, so
+  `just verify` and CI cover them with no extra step.
+- **`just fuzz`** runs coverage-guided fuzzing, one target at a time: `just fuzz 5m` gives each
+  target five minutes, and `just fuzz 10m PlaylistCodec` only the targets matching that name. The
+  generated corpus lands in `.cifuzz-corpus/` (ignored). The `Fuzz` workflow does the same every
+  night and on demand.
+- **A failure** saves the input as `crash-<hash>` in the target's inputs directory and prints how
+  to reproduce it. Commit that file together with the fix, and add an ordinary unit test that
+  states the bug in readable form.
+
+A module opts in with the `sir.fuzz` convention plugin, which moves its unit tests onto the JUnit
+Platform (JUnit 4 tests keep running through the Vintage engine) and adds Jazzer to the unit-test
+classpath only, so nothing reaches a release artifact.
+
 ## Releasing
 
 `versionCode` and `versionName` are literals in `app/build.gradle.kts`. F-Droid's `checkupdates`

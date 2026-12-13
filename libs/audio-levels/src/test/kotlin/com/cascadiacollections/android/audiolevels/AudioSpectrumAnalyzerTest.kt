@@ -5,6 +5,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isNull
+import assertk.assertions.isTrue
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -64,6 +65,17 @@ class AudioSpectrumAnalyzerTest {
         val levels = checkNotNull(analyzer.levels(sine(1024, 3000.0, 1.0, 48_000), 48_000))
         val loudest = (0 until levels.size).maxOf { levels[it] }
         assertThat(abs(loudest - 1f)).isLessThanOrEqualTo(0.01f)
+    }
+
+    @Test
+    fun `a non-finite float sample cannot produce a level outside 0 to 1`() {
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.MAX_VALUE)) {
+            val tone = sine(1024, 1000.0, 0.5, 48_000)
+            tone[512] = bad
+            // Two channels, so that even a finite sample can overflow in the mixdown.
+            val levels = checkNotNull(AudioSpectrumAnalyzer().levels(listOf(tone, tone.copyOf()), 48_000))
+            assertThat(levels.toList().all { it in 0f..1f }, "levels with a $bad sample: $levels").isTrue()
+        }
     }
 
     @Test

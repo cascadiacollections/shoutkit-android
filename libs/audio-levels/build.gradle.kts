@@ -1,5 +1,6 @@
 plugins {
     id("sir.android.lib")
+    id("sir.fuzz")
 }
 
 // Pure Kotlin: the analysis has no Android or Media3 dependency, so any player that can hand

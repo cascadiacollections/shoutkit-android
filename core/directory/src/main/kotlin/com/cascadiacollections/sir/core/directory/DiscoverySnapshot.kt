@@ -83,6 +83,10 @@ class FileDiscoverySnapshotStore(
             null
         } catch (_: IllegalArgumentException) {
             null
+        } catch (_: StringIndexOutOfBoundsException) {
+            // kotlinx.serialization 1.13 reads past the end of text that stops inside a quoted
+            // number (`"limit":"2`) instead of reporting it as malformed.
+            null
         }
     }
 

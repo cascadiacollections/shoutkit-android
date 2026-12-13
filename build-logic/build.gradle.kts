@@ -30,5 +30,9 @@ gradlePlugin {
             id = "sir.android.wear"
             implementationClass = "AndroidWearConventionPlugin"
         }
+        register("fuzzTest") {
+            id = "sir.fuzz"
+            implementationClass = "FuzzTestConventionPlugin"
+        }
     }
 }

@@ -15,6 +15,9 @@
 *.properties text
 *.pro text
 
+# Fuzz inputs are replayed byte for byte, line endings included
+**/*FuzzTestInputs/** -text
+
 # Gradle wrapper
 gradlew text eol=lf
 gradlew.bat text eol=crlf

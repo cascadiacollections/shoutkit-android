@@ -64,6 +64,12 @@ class FileDiscoverySnapshotStoreTest {
     }
 
     @Test
+    fun `a file cut off inside a quoted number reads as absent`() = runTest {
+        val file = temp.newFile("snapshot.json").apply { writeText("""{"schemaVersion":"1""") }
+        assertThat(store(file).read()).isNull()
+    }
+
+    @Test
     fun `another schema version reads as absent`() = runTest {
         val file = File(temp.root, "snapshot.json")
         store(file).write(snapshot.copy(schemaVersion = DiscoverySnapshot.SCHEMA_VERSION + 1))

@@ -45,6 +45,23 @@ class AudioLevelMeterTest {
     }
 
     @Test
+    fun `recovers after a buffer with a NaN sample`() {
+        var now = 0L
+        val frames = mutableListOf<AudioLevels>()
+        val meter = AudioLevelMeter(nanoTime = { now }) { frames += it }
+        val poisoned = toneBuffer().apply { putFloat(512 * 4, Float.NaN) }
+
+        meter.process(poisoned, PcmEncoding.PCM_FLOAT, 1, 48_000)
+        now += AudioLevelMeter.DEFAULT_MINIMUM_INTERVAL_NANOS
+        meter.process(toneBuffer(), PcmEncoding.PCM_FLOAT, 1, 48_000)
+
+        assertThat(frames.size).isEqualTo(2)
+        assertThat(frames[0].isSilent).isTrue()
+        assertThat(frames[1].toList().all { it in 0f..1f }, "after recovering: ${frames[1]}").isTrue()
+        assertThat(frames[1].isSilent).isEqualTo(false)
+    }
+
+    @Test
     fun `release is slower than attack`() {
         val up = AudioLevelMeter.smooth(floatArrayOf(0f), floatArrayOf(1f))[0]
         val down = 1f - AudioLevelMeter.smooth(floatArrayOf(1f), floatArrayOf(0f))[0]

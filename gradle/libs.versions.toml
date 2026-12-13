@@ -40,6 +40,11 @@ robolectric = "4.18.1"
 mockk = "1.14.12"
 turbine = "1.2.1"
 assertk = "0.28.1"
+# Fuzz tests (build-logic's sir.fuzz plugin). Jazzer's @FuzzTest runs on the JUnit Platform,
+# whose Vintage engine keeps the JUnit 4 tests running. Jazzer is built against JUnit 5,
+# hence the 5.x line of the BOM.
+jazzer = "0.30.0"
+junitBom = "5.14.5"
 uiautomator = "2.4.1"
 wearCompose = "1.7.1"
 androidxAnnotation = "1.11.0"
@@ -125,6 +130,11 @@ mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
 assertk = { group = "com.willowtreeapps.assertk", name = "assertk", version.ref = "assertk" }
+jazzer-junit = { group = "com.code-intelligence", name = "jazzer-junit", version.ref = "jazzer" }
+junit-bom = { group = "org.junit", name = "junit-bom", version.ref = "junitBom" }
+junit-jupiter-engine = { group = "org.junit.jupiter", name = "junit-jupiter-engine" }
+junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine" }
+junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform-launcher" }
 androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmarkMacro" }
 androidx-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
 detekt-rules-ktlint-wrapper = { group = "dev.detekt", name = "detekt-rules-ktlint-wrapper", version.ref = "detekt" }
