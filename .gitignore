@@ -32,6 +32,9 @@ kotlin-profile/
 native/
 wrapper/
 
+# Jazzer's generated fuzzing corpus (see CONTRIBUTING.md)
+.cifuzz-corpus/
+
 # Android Studio
 *.hprof
 *.log

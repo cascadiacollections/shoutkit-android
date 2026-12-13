@@ -1,0 +1,4 @@
+https://example.org/listen.m3u\ #EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:10
+segment1.ts

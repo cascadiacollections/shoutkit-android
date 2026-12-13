@@ -1,0 +1,9 @@
+{
+  "favorites": [
+    {"artworkURL": "https://img.example/a.png", "genre": "jazz, smooth", "id": "96062a7b-0601-11e8-ae97-52543be04c81", "name": "Jazz FM", "sortIndex": 1, "streamURL": "https://jazz.example/stream"},
+    {"genre": "", "id": "b", "name": "", "sortIndex": 0},
+    {"genre": "talk", "id": "b", "name": "Duplicate", "sortIndex": 2, "streamURL": " ", "extra": [1, {"x": null}]}
+  ],
+  "schemaVersion": 1
+}
+1

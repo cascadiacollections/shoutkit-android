@@ -1,0 +1,1 @@
+{"last":{"stationuuid":"a","name":"A","url":"https://a.example","codec":"aac","bitrate":64},"recents":[{"stationuuid":"a","name":"A","url":"https://a.example"},{"stationuuid":"b","name":"No URL"},{"stationuuid":"a","name":"Again","url_resolved":"https://a.example/r"}],"future":true}

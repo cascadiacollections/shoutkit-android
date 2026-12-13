@@ -1,0 +1,7 @@
+[playlist]
+NumberOfEntries=2
+File1=http://a.example/1
+Title1=One
+Length1=-1
+file2=https://b.example/2
+Version=2

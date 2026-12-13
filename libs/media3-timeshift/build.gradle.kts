@@ -1,5 +1,6 @@
 plugins {
     id("sir.android.lib")
+    id("sir.fuzz")
 }
 
 android {

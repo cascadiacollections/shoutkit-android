@@ -1,0 +1,6 @@
+https://example.org/listen.pls\ [playlist]
+NumberOfEntries=2
+File2=http://b.example/2
+File1 = http://a.example/1
+Title1=One
+Version=2

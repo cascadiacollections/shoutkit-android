@@ -1,0 +1,6 @@
+﻿#EXTM3U
+#EXTINF:-1 tvg-id="x",Jazz FM
+https://jazz.example/stream
+
+#EXTINF:0,
+http://b.example:8000/
