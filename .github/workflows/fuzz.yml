@@ -4,6 +4,12 @@ name: Fuzz
 # (see "Fuzz tests" in CONTRIBUTING.md). Pull requests only replay the committed inputs, as
 # part of the unit tests in build.yml; this is the long run that searches for new ones.
 on:
+  # A change to the workflow or its script runs it once, briefly, so that a mistake in either
+  # shows up in review and not in the night.
+  pull_request:
+    paths:
+      - '.github/workflows/fuzz.yml'
+      - '.github/scripts/fuzz.sh'
   schedule:
     - cron: '41 2 * * *'
   workflow_dispatch:
@@ -21,8 +27,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: fuzz
-  cancel-in-progress: false
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fuzz:
@@ -64,7 +70,7 @@ jobs:
       # Inputs reach the script as environment variables, never as part of the command line.
       - name: Fuzz
         env:
-          FUZZ_DURATION: ${{ inputs.duration || '3m' }}
+          FUZZ_DURATION: ${{ inputs.duration || (github.event_name == 'pull_request' && '15s' || '3m') }}
           FUZZ_FILTER: ${{ inputs.filter }}
         run: .github/scripts/fuzz.sh "$FUZZ_DURATION" "$FUZZ_FILTER"
 
