@@ -47,10 +47,8 @@ object ITunesSearch {
      */
     fun storefront(country: String?): String {
         val code = country?.trim().orEmpty()
-        return if (code.length == 2 && code.all {
-                it.isLetter()
-            }
-        ) {
+        // ASCII letters only: `isLetter` also accepts "ßß", which uppercases to "SSSS".
+        return if (code.length == 2 && code.all { it in 'a'..'z' || it in 'A'..'Z' }) {
             code.uppercase(Locale.ROOT)
         } else {
             DEFAULT_COUNTRY

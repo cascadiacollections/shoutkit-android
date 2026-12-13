@@ -36,6 +36,9 @@ class ITunesSearchTest {
         assertThat(ITunesSearch.storefront("419")).isEqualTo("US")
         assertThat(ITunesSearch.storefront("USA")).isEqualTo("US")
         assertThat(ITunesSearch.storefront("cn")).isEqualTo("CN")
+        // Letters, but not the ASCII ones a storefront code is made of.
+        assertThat(ITunesSearch.storefront("ßß")).isEqualTo("US")
+        assertThat(ITunesSearch.storefront("éé")).isEqualTo("US")
     }
 
     @Test
