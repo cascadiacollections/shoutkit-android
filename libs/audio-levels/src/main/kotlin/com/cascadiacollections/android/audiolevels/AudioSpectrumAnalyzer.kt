@@ -137,7 +137,10 @@ class AudioSpectrumAnalyzer(
         }
     }
 
-    private fun normalized(decibels: Float): Float = ((decibels - floorDecibels) / -floorDecibels).coerceIn(0f, 1f)
+    // One non-finite float sample turns the whole transform into NaN, which `coerceIn` passes
+    // on; a meter that smoothed a NaN frame in would then never show a real level again.
+    private fun normalized(decibels: Float): Float =
+        if (decibels.isNaN()) 0f else ((decibels - floorDecibels) / -floorDecibels).coerceIn(0f, 1f)
 
     companion object {
         /** Number of PCM frames per DFT window defined by the audio levels spec. */
