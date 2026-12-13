@@ -6,7 +6,7 @@ app (`com.cascadiacollections.sir`). `f-droid.org/packages/com.cascadiacollectio
 returns 404, fdroiddata has no `metadata/com.cascadiacollections.sir.foss.yml`, and neither
 fdroiddata merge requests nor the RFP tracker mention the app.
 
-The recipe is [`fdroid/com.cascadiacollections.sir.foss.yml`](fdroid/com.cascadiacollections.sir.foss.yml).
+The recipe is [`docs/fdroid/com.cascadiacollections.sir.foss.yml`](/docs/fdroid/com.cascadiacollections.sir.foss.yml).
 It builds the `foss` flavor. Listing text, the icon and screenshots come from
 `fastlane/metadata/android/en-US/` in this repository. F-Droid scans that directory in the
 app's own checkout and attaches what it finds to the metadata id, so the `.foss` suffix does
@@ -16,9 +16,12 @@ is what publishes the listing for `com.cascadiacollections.sir.foss`.
 
 ## What the recipe does to the source
 
-F-Droid only builds `:app` in the `foss` flavor. Before building, the recipe removes the modules
-and build lines that exist only for the Google Play build, so F-Droid's scanner finds no
-reference to Google Play services or Firebase:
+F-Droid only builds `:app` in the `foss` flavor. `prebuild` installs
+`platforms;android-37.1` with `sdkmanager`, the platform package `compileSdk` 37.1 needs
+(`gradle/libs.versions.toml`, #353). bauhaus-android's recipe installs that same package.
+
+Before building, the recipe also removes the modules and build lines that exist only for the
+Google Play build, so F-Droid's scanner finds no reference to Google Play services or Firebase:
 
 - deletes the `cast`, `wear` and `benchmark` modules and their `include(...)` lines;
 - deletes the Foojay toolchain resolver plugin line from `settings.gradle.kts`;
@@ -26,24 +29,25 @@ reference to Google Play services or Firebase:
 - deletes the `dynamicFeatures` line and every `"playImplementation"` dependency.
 
 None of this changes the FOSS APK (see #306). The Foojay `sed` only deletes a matching line.
-If that line is already gone, the `plugins` block is left empty, which is valid.
+If that line is already gone, the `plugins` block is left empty, which is valid. F-Droid signs
+the APK. The application id stays `com.cascadiacollections.sir.foss`
+(`applicationIdSuffix = ".foss"`), a separate install from the Play app.
 
 ## Version and commit
 
-`versionName`, `versionCode`, `commit`, `CurrentVersion` and `CurrentVersionCode` must be the
-first release that contains `applicationIdSuffix = ".foss"`. The file checked in here keeps the
-v1.3.1 shape (`1.3.1`, `512`, commit `a89fdefba8ee4f51dfcb227ab0051d07f91a5b51`), which is what
-`fdroid lint`, `fdroid scanner` and `fdroid checkupdates` were run against. That tag does not
-contain the suffix, so its application id is still `com.cascadiacollections.sir`.
+`versionName`, `versionCode`, `CurrentVersion` and `CurrentVersionCode` are `1.4.0` and `513`.
+That is the release to tag `v1.4.0`. It contains `applicationIdSuffix = ".foss"` (added in
+`dacf863`), so the built application id is `com.cascadiacollections.sir.foss`.
 
-Replace those five fields when that release is cut. `commit` has to be the full 40-character
-hash of the tagged commit. A short hash or the tag name fails the build. The owner cuts the
-release. This tree does not tag one and does not publish one.
+`commit` is the placeholder `0000000000000000000000000000000000000000`. Replace it with the full
+40-character hash of the `v1.4.0` tag after that tag is pushed. A short hash or the tag name
+fails the build. The owner cuts the release. This tree does not tag one and does not publish one.
 
 ## Submit the merge request
 
-1. Cut the release that contains the suffix (CONTRIBUTING.md, "Releasing"), then set the five
-   version fields above to that tag.
+1. Tag `v1.4.0` (CONTRIBUTING.md, "Releasing"), then replace the `commit` placeholder with that
+   tag's full 40-character hash. `versionName`, `versionCode`, `CurrentVersion` and
+   `CurrentVersionCode` are already `1.4.0` and `513`.
 2. Fork <https://gitlab.com/fdroid/fdroiddata> and create a branch named
    `com.cascadiacollections.sir.foss`. Never commit to `master`.
 3. Copy the recipe to `metadata/com.cascadiacollections.sir.foss.yml` in the fork.
@@ -85,9 +89,15 @@ release. This tree does not tag one and does not publish one.
 
 ## What was and was not verified
 
-The recipe shape above was checked with `fdroid lint`, `fdroid scanner` and `fdroid checkupdates`
-against v1.3.1, before the application id suffix. Point `commit` at the first tag that contains
-the suffix, then run `fdroid build` (or the fork's CI) once before asking for review.
+The `sed` commands were applied to the Gradle files on `main` at `1.4.0` / `513`. They still
+delete the `cast`, `wear` and `benchmark` includes, the Foojay plugin line, the Google services
+and Crashlytics plugin lines (including `pluginManager.apply(...)`), the `dynamicFeatures` line,
+and every `"playImplementation"` dependency, including Install Referrer. With `cast`, `wear` and
+`benchmark` removed, no Gradle file the build still sees references the Google services plugin,
+Crashlytics, Play services, Play feature delivery, or Install Referrer.
+
+`fdroid build` has not been run: `commit` is a placeholder until `v1.4.0` is tagged. After the
+hash is filled in, run `fdroid build` (or the fork's CI) once before asking for review.
 
 If the scanner still flags the Google entries in `gradle/libs.versions.toml`, delete those lines
 in `prebuild` too.
