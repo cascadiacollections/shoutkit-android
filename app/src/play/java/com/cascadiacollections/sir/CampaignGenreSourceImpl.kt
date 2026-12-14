@@ -25,7 +25,7 @@ class CampaignGenreSourceImpl(private val context: Context) : CampaignGenreSourc
             cont.resume(null)
             return@suspendCancellableCoroutine
         }
-        cont.invokeOnCancellation { runCatching { client.endConnection() } }
+        cont.invokeOnCancellation { val _ = runCatching { client.endConnection() } }
         val listener = object : InstallReferrerStateListener {
             override fun onInstallReferrerSetupFinished(code: Int) {
                 // Only the referrer string. Timestamps and the instant-experience flag
@@ -35,7 +35,7 @@ class CampaignGenreSourceImpl(private val context: Context) : CampaignGenreSourc
                 } else {
                     null
                 }
-                runCatching { client.endConnection() }
+                val _ = runCatching { client.endConnection() }
                 if (cont.isActive) cont.resume(referrer)
             }
 
@@ -44,7 +44,7 @@ class CampaignGenreSourceImpl(private val context: Context) : CampaignGenreSourc
             }
         }
         runCatching { client.startConnection(listener) }.onFailure {
-            runCatching { client.endConnection() }
+            val _ = runCatching { client.endConnection() }
             if (cont.isActive) cont.resume(null)
         }
     }

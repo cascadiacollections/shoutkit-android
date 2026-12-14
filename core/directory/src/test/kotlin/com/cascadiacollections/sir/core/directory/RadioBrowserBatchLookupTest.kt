@@ -69,7 +69,7 @@ class RadioBrowserBatchLookupTest {
         assertThat(directory(transport).getStations(listOf("sir-default", "imported:x")).getOrThrow()).isEmpty()
         assertThat(transport.urls).isEmpty()
 
-        directory(transport).getStations(listOf(uuid(1), "curated-1", uuid(1))).getOrThrow()
+        val _ = directory(transport).getStations(listOf(uuid(1), "curated-1", uuid(1))).getOrThrow()
         assertThat(transport.urls.single().queryParameter("uuids")).isEqualTo(uuid(1))
     }
 

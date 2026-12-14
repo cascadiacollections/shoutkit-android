@@ -64,7 +64,7 @@ class RadioBrowserDirectoryTest {
     @Test
     fun `name search orders by click count and hides broken stations`() = runTest {
         val transport = FakeTransport()
-        directory(transport).search(StationQuery("  jazz  ")).getOrThrow()
+        val _ = directory(transport).search(StationQuery("  jazz  ")).getOrThrow()
 
         val url = transport.urls.single()
         assertThat(url.encodedPath).isEqualTo("/json/stations/search")
@@ -107,7 +107,7 @@ class RadioBrowserDirectoryTest {
             tag = " Jazz ",
             countryCode = "gb"
         )
-        directory(transport).search(StationQuery("fm"), filters).getOrThrow()
+        val _ = directory(transport).search(StationQuery("fm"), filters).getOrThrow()
 
         val url = transport.urls.single()
         assertThat(url.queryParameter("bitrateMin")).isEqualTo("64")
@@ -140,8 +140,9 @@ class RadioBrowserDirectoryTest {
         val transport = FakeTransport()
         val directory = directory(transport)
 
-        directory.stationsByTag("Hip Hop", 10).getOrThrow()
-        directory.stationsByTag("Jazz", 10, StationSearchFilters(tag = "Smooth", countryCode = "us")).getOrThrow()
+        val _ = directory.stationsByTag("Hip Hop", 10).getOrThrow()
+        val _ =
+            directory.stationsByTag("Jazz", 10, StationSearchFilters(tag = "Smooth", countryCode = "us")).getOrThrow()
 
         val plain = transport.urls[0]
         assertThat(plain.encodedPath).isEqualTo("/json/stations/search")
@@ -159,7 +160,7 @@ class RadioBrowserDirectoryTest {
     @Test
     fun `top stations still use topclick`() = runTest {
         val transport = FakeTransport()
-        directory(transport).topStations(500).getOrThrow()
+        val _ = directory(transport).topStations(500).getOrThrow()
 
         val url = transport.urls.single()
         assertThat(url.encodedPath).isEqualTo("/json/stations/topclick")
@@ -200,7 +201,7 @@ class RadioBrowserDirectoryTest {
     @Test
     fun `top tags request the station-count ranking`() = runTest {
         val transport = FakeTransport()
-        directory(transport).topTags().getOrThrow()
+        val _ = directory(transport).topTags().getOrThrow()
 
         val url = transport.urls.single()
         assertThat(url.encodedPath).isEqualTo("/json/tags")
@@ -279,8 +280,8 @@ class RadioBrowserDirectoryTest {
         val transport = FakeTransport { Reply.Http(body = "[" + stationJson() + "]") }
         val directory = directory(transport)
 
-        directory.getStation(uuid).getOrThrow()
-        directory.getStations(listOf(uuid)).getOrThrow()
+        val _ = directory.getStation(uuid).getOrThrow()
+        val _ = directory.getStations(listOf(uuid)).getOrThrow()
 
         assertThat(transport.urls).hasSize(2)
         transport.urls.forEach { assertThat(it.queryParameter("hidebroken")).isNull() }

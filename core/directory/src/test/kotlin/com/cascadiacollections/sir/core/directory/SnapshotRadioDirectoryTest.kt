@@ -288,7 +288,7 @@ class SnapshotRadioDirectoryTest {
     fun `a snapshot survives a new process through the file store`() = runTest {
         val file = File(temp.root, "nested/snapshot.json")
         val io = UnconfinedTestDispatcher(testScheduler)
-        directory(FileDiscoverySnapshotStore(file, io)).topStations(24).getOrThrow()
+        val _ = directory(FileDiscoverySnapshotStore(file, io)).topStations(24).getOrThrow()
 
         now += 1 * hour
         val coldStart = directory(FileDiscoverySnapshotStore(file, io))

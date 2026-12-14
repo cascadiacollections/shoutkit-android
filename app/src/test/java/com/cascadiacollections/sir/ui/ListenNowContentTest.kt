@@ -136,7 +136,7 @@ class ListenNowContentTest {
         val save = popularActions.first()
 
         composeRule.runOnIdle {
-            hide.action()
+            val _ = hide.action()
             save.action()
         }
         assertThat(hidden).containsExactly("r")

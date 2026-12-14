@@ -35,7 +35,8 @@ class StationConnectionPrewarmer(
 
         execute {
             urls.forEach { url ->
-                runCatching {
+                // Best-effort: a failed HEAD must not surface. The Result is discarded on purpose.
+                val _ = runCatching {
                     client.newCall(Request.Builder().url(url).head().build()).execute().use { }
                 }
             }
