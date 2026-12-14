@@ -254,7 +254,7 @@ private fun TransportRow(
 ) {
     val playFocus = remember { FocusRequester() }
     // Land on the transport so OK plays straight away, as the tvOS banner does.
-    LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { playFocus.requestFocus() } }
 
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 8.dp)) {
         val action = radio.transportAction

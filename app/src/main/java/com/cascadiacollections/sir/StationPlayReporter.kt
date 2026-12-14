@@ -34,7 +34,7 @@ class StationPlayReporter(
             // touching settings or the network.
             if (!StationIds.isRadioBrowserUuid(station.id)) return@collect
             launch {
-                runCatching {
+                val _ = runCatching {
                     if (isEnabled()) directory().reportClick(station.id)
                 }
             }

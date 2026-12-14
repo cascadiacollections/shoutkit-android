@@ -85,10 +85,10 @@ class StationSyncListenerService : WearableListenerService() {
         }
 
         fun refreshSurfaces(context: Context) {
-            runCatching {
+            val _ = runCatching {
                 TileService.getUpdater(context).requestUpdate(RadioTileService::class.java)
             }
-            runCatching {
+            val _ = runCatching {
                 ComplicationDataSourceUpdateRequester.create(
                     context,
                     ComponentName(context, PlayLastComplicationService::class.java)
