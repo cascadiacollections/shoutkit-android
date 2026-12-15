@@ -1,5 +1,6 @@
 package com.cascadiacollections.sir.wear
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -17,6 +18,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.MediaStyleNotificationHelper
@@ -26,6 +30,7 @@ import com.cascadiacollections.sir.core.playback.StreamConfig
 import com.cascadiacollections.sir.notificationcolors.NotificationAccentColor
 import com.cascadiacollections.sir.okhttp.streaming.StreamingHttpClientFactory
 import com.cascadiacollections.sir.wear.sync.WatchStationStore
+import com.google.common.collect.ImmutableList
 import kotlinx.serialization.json.Json
 
 private const val TAG = "WearPlaybackService"
@@ -39,6 +44,12 @@ private const val NOTIFICATION_ID = 2001
  * switches to any station (the Recent Stations list), [ACTION_PLAY_LAST] to the station
  * last played on the phone (the "Play last" complication and tile), and [ACTION_STOP]
  * stops and leaves the foreground.
+ *
+ * There is one playback notification, Media3's media notification under [NOTIFICATION_ID],
+ * and Media3 moves the service in and out of the foreground with it, as on the phone. A start
+ * through `startForegroundService` still has to call `startForeground` at once, before Media3
+ * has built its notification; [enterForeground] does that under the same ID, so it never adds
+ * a second one.
  */
 class WearPlaybackService : MediaSessionService() {
 
@@ -52,6 +63,27 @@ class WearPlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+
+        createNotificationChannel()
+        // Media3's provider, under this service's ID and channel: the one notification.
+        setMediaNotificationProvider(
+            object : DefaultMediaNotificationProvider(
+                this,
+                NotificationIdProvider { NOTIFICATION_ID },
+                CHANNEL_ID,
+                R.string.notification_channel_name
+            ) {
+                override fun addNotificationActions(
+                    mediaSession: MediaSession,
+                    mediaButtons: ImmutableList<CommandButton>,
+                    builder: NotificationCompat.Builder,
+                    actionFactory: MediaNotification.ActionFactory
+                ): IntArray {
+                    NotificationAccentColor.applyTo(builder)
+                    return super.addNotificationActions(mediaSession, mediaButtons, builder, actionFactory)
+                }
+            }
+        )
 
         val okHttpClient = StreamingHttpClientFactory.newBuilder().build()
 
@@ -99,12 +131,13 @@ class WearPlaybackService : MediaSessionService() {
                 prepare()
             }
 
+        // Managed from the start, not only once a controller binds: Media3 posts its
+        // notification, and keeps the service in the foreground while playing, only for
+        // sessions the service manages.
         mediaSession = MediaSession.Builder(this, player)
             .setId(SESSION_ID)
             .build()
-
-        createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification())
+            .also(::addSession)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -168,13 +201,24 @@ class WearPlaybackService : MediaSessionService() {
         stopSelf()
     }
 
+    /**
+     * Honours `startForegroundService`'s contract. Under Media3's notification ID, and with
+     * Media3's notification once it has posted one, so this neither adds a notification nor
+     * swaps Media3's for the placeholder (Media3's own start intent lands here too).
+     */
     private fun enterForeground() {
         if (mediaSession == null) return
-        startForeground(NOTIFICATION_ID, buildNotification())
+        startForeground(NOTIFICATION_ID, postedNotification() ?: buildPlaceholderNotification())
     }
 
+    private fun postedNotification(): Notification? = getSystemService(NotificationManager::class.java)
+        ?.activeNotifications
+        ?.firstOrNull { it.id == NOTIFICATION_ID && it.tag == null }
+        ?.notification
+
+    /** Stands in for the moment between a start and Media3's first notification. */
     @OptIn(UnstableApi::class)
-    private fun buildNotification() = run {
+    private fun buildPlaceholderNotification() = run {
         val session = requireNotNull(mediaSession)
         val openIntent = PendingIntent.getActivity(
             this,
@@ -221,7 +265,7 @@ class WearPlaybackService : MediaSessionService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Radio Playback",
+                getString(R.string.notification_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             )
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)

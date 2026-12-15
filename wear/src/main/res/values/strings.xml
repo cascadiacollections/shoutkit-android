@@ -10,4 +10,5 @@
     <string name="now_playing">Now playing</string>
     <string name="play_last">Play last</string>
     <string name="play_station">Play %1$s</string>
+    <string name="notification_channel_name">Radio Playback</string>
 </resources>

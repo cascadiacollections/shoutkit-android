@@ -9,4 +9,5 @@
     <string name="now_playing">正在播放</string>
     <string name="play_last">播放上次的电台</string>
     <string name="play_station">播放 %1$s</string>
+    <string name="notification_channel_name">电台播放</string>
 </resources>
