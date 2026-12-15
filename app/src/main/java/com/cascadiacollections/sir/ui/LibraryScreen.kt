@@ -61,9 +61,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -428,20 +432,8 @@ fun LibraryScreen(
                     items(topTracks, key = {
                         "top-${it.title.lowercase()}\u001F${it.artist.lowercase()}"
                     }) { track ->
-                        ListItem(
-                            leadingContent = { TrackArtwork(track.artworkUrl) },
-                            supportingContent = {
-                                Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            trailingContent = {
-                                Text(
-                                    text = stringResource(R.string.top_track_play_count, track.playCount),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        ) {
-                            Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TopTrackRow(title = track.title, artist = track.artist, playCount = track.playCount) {
+                            TrackArtwork(track.artworkUrl)
                         }
                     }
                 }
@@ -572,14 +564,50 @@ private fun RecentlyHeardRow(count: Int, onClick: () -> Unit) {
     }
 }
 
+/** A section title, marked as a heading for TalkBack's heading navigation. */
 @Composable
 private fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+        modifier = modifier
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+            .semantics { heading() }
     )
+}
+
+/**
+ * One Top Tracks row: artwork, title over artist, and the play count. One TalkBack stop
+ * ("Title, Artist, played 3 times") rather than three, and the count read in words: "3×"
+ * came out as "3 multiplication sign".
+ */
+@Composable
+internal fun TopTrackRow(
+    title: String,
+    artist: String,
+    playCount: Int,
+    modifier: Modifier = Modifier,
+    artwork: @Composable () -> Unit = {}
+) {
+    val playCountDescription = pluralStringResource(R.plurals.top_track_play_count_description, playCount, playCount)
+    ListItem(
+        modifier = modifier.semantics(mergeDescendants = true) {},
+        leadingContent = artwork,
+        supportingContent = {
+            Text(artist, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        trailingContent = {
+            Text(
+                text = stringResource(R.string.top_track_play_count, playCount),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clearAndSetSemantics { contentDescription = playCountDescription }
+            )
+        }
+    ) {
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /**

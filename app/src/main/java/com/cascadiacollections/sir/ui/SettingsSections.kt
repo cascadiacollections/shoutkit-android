@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -17,8 +19,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.cascadiacollections.sir.BuildConfig
@@ -44,64 +50,36 @@ internal fun PlaybackSettingsSection(settingsRepository: SettingsRepository, mod
     Column(modifier = modifier) {
         SettingsSectionHeading(stringResource(R.string.playback_heading))
         // Read once at launch by SirApp, so a change takes effect from the next launch.
-        ListItem(
-            supportingContent = { Text(stringResource(R.string.prewarm_connections_summary)) },
-            trailingContent = {
-                Switch(
-                    checked = prewarm,
-                    onCheckedChange = { enabled ->
-                        scope.launch { settingsRepository.setConnectionPrewarmingEnabled(enabled) }
-                    }
-                )
-            }
-        ) {
-            Text(stringResource(R.string.prewarm_connections))
-        }
+        SettingsSwitchItem(
+            title = stringResource(R.string.prewarm_connections),
+            summary = stringResource(R.string.prewarm_connections_summary),
+            checked = prewarm,
+            onCheckedChange = { enabled -> scope.launch { settingsRepository.setConnectionPrewarmingEnabled(enabled) } }
+        )
         // Read live by RadioPlaybackService, so a change applies to whatever is playing now.
-        ListItem(
-            supportingContent = { Text(stringResource(R.string.loop_finished_broadcasts_summary)) },
-            trailingContent = {
-                Switch(
-                    checked = loopBroadcasts,
-                    onCheckedChange = { enabled ->
-                        scope.launch { settingsRepository.setLoopFinishedBroadcasts(enabled) }
-                    }
-                )
-            }
-        ) {
-            Text(stringResource(R.string.loop_finished_broadcasts))
-        }
+        SettingsSwitchItem(
+            title = stringResource(R.string.loop_finished_broadcasts),
+            summary = stringResource(R.string.loop_finished_broadcasts_summary),
+            checked = loopBroadcasts,
+            onCheckedChange = { enabled -> scope.launch { settingsRepository.setLoopFinishedBroadcasts(enabled) } }
+        )
         // Only where the device has a spatializer; read live by RadioPlaybackService.
         if (spatialSupported) {
-            ListItem(
-                supportingContent = { Text(stringResource(R.string.spatial_audio_summary)) },
-                trailingContent = {
-                    Switch(
-                        checked = spatialAudio,
-                        onCheckedChange = { enabled ->
-                            scope.launch { settingsRepository.setSpatialAudioEnabled(enabled) }
-                        }
-                    )
-                }
-            ) {
-                Text(stringResource(R.string.spatial_audio))
-            }
+            SettingsSwitchItem(
+                title = stringResource(R.string.spatial_audio),
+                summary = stringResource(R.string.spatial_audio_summary),
+                checked = spatialAudio,
+                onCheckedChange = { enabled -> scope.launch { settingsRepository.setSpatialAudioEnabled(enabled) } }
+            )
         }
         // Read live by Now Playing. Not tied to battery saver: the meter is about ten small FFTs
         // a second, and stopping it there made the bars look broken on iOS.
-        ListItem(
-            supportingContent = { Text(stringResource(R.string.show_visualizer_summary)) },
-            trailingContent = {
-                Switch(
-                    checked = showVisualizer,
-                    onCheckedChange = { enabled ->
-                        scope.launch { settingsRepository.setShowVisualizer(enabled) }
-                    }
-                )
-            }
-        ) {
-            Text(stringResource(R.string.show_visualizer))
-        }
+        SettingsSwitchItem(
+            title = stringResource(R.string.show_visualizer),
+            summary = stringResource(R.string.show_visualizer_summary),
+            checked = showVisualizer,
+            onCheckedChange = { enabled -> scope.launch { settingsRepository.setShowVisualizer(enabled) } }
+        )
     }
 }
 
@@ -139,14 +117,53 @@ internal fun AboutSettingsSection(onOpenLicenses: () -> Unit, modifier: Modifier
     }
 }
 
+/**
+ * A section title, marked as a heading so TalkBack's heading navigation can jump between
+ * sections. [padding] defaults to the spacing between sections.
+ */
 @Composable
-private fun SettingsSectionHeading(text: String) {
+internal fun SettingsSectionHeading(
+    text: String,
+    modifier: Modifier = Modifier,
+    padding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
+        color = color,
+        modifier = modifier
+            .padding(padding)
+            .semantics { heading() }
     )
+}
+
+/**
+ * A settings row that toggles [checked] wherever it is tapped, with the switch as its
+ * indicator. TalkBack stops on it once and reads the title, the summary and the state;
+ * a switch with its own `onCheckedChange` was a second stop with no name ("Off, switch").
+ */
+@Composable
+internal fun SettingsSwitchItem(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    enabled: Boolean = true
+) {
+    ListItem(
+        modifier = modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = onCheckedChange
+        ),
+        supportingContent = summary?.let { { Text(it) } },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) }
+    ) {
+        Text(title)
+    }
 }
 
 @Composable

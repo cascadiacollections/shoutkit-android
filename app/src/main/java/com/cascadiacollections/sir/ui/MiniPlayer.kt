@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cascadiacollections.android.audiolevels.AudioLevels
@@ -132,7 +133,15 @@ fun MiniPlayer(
                         minimumBarHeight = 2.dp
                     )
                 }
-                IconButton(onClick = onToggle, enabled = !isIdle) {
+                // The label names the action ("Pause"); the state says what is happening now.
+                val playbackState = stringResource(state.status.stateLabelRes)
+                IconButton(
+                    onClick = onToggle,
+                    enabled = !isIdle,
+                    modifier = Modifier.semantics {
+                        if (!isIdle) stateDescription = playbackState
+                    }
+                ) {
                     Icon(
                         imageVector = action.icon,
                         contentDescription = stringResource(action.labelRes)

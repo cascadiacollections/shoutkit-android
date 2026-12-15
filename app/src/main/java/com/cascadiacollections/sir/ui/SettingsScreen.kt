@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +32,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSliderState
@@ -47,8 +47,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.cascadiacollections.sir.BuildConfig
@@ -122,11 +127,9 @@ fun SettingsContent(
             .padding(bottom = 32.dp)
     ) {
         // Sleep Timer
-        Text(
+        SettingsSectionHeading(
             text = stringResource(R.string.sleep_timer),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)
+            padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 4.dp)
         )
         ChoiceChipRow(
             options = SleepTimerDuration.entries,
@@ -138,11 +141,9 @@ fun SettingsContent(
         Spacer(modifier = Modifier.height(16.dp))
 
         // Equalizer
-        Text(
+        SettingsSectionHeading(
             text = stringResource(R.string.equalizer),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)
+            padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 4.dp)
         )
         // A chip per preset. While the sliders hold a curve of the listener's own, none is
         // selected and "Custom" leads the row; picking a preset replaces that curve.
@@ -213,68 +214,47 @@ fun SettingsContent(
 
                 CastModuleState.NotInstalled, CastModuleState.Unavailable -> null
             }
-            ListItem(
-                supportingContent = castStatusText?.let { { Text(it) } },
-                trailingContent = {
-                    when (castModuleState) {
-                        is CastModuleState.Installing -> LoadingIndicator(modifier = Modifier.size(24.dp))
-
-                        is CastModuleState.Installed -> Switch(checked = true, onCheckedChange = null, enabled = false)
-
-                        CastModuleState.NotInstalled,
-                        is CastModuleState.Failed,
-                        CastModuleState.Unavailable
-                        -> Switch(
-                            checked = chromecastEnabled,
-                            onCheckedChange = { enabled ->
-                                scope.launch {
-                                    settingsRepository.setChromecastEnabled(enabled)
-                                    if (enabled) castFeatureManager.installCastModule()
-                                }
-                            }
-                        )
-                    }
+            if (castModuleState is CastModuleState.Installing) {
+                ListItem(
+                    supportingContent = castStatusText?.let { { Text(it) } },
+                    trailingContent = { LoadingIndicator(modifier = Modifier.size(24.dp)) }
+                ) {
+                    Text(stringResource(R.string.enable_chromecast))
                 }
-            ) {
-                Text(stringResource(R.string.enable_chromecast))
+            } else {
+                // Installed cannot be undone from here: the switch stays on and disabled.
+                val installed = castModuleState is CastModuleState.Installed
+                SettingsSwitchItem(
+                    title = stringResource(R.string.enable_chromecast),
+                    summary = castStatusText,
+                    checked = installed || chromecastEnabled,
+                    enabled = !installed,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            settingsRepository.setChromecastEnabled(enabled)
+                            if (enabled) castFeatureManager.installCastModule()
+                        }
+                    }
+                )
             }
 
             HorizontalDivider()
         }
 
         // Privacy
-        Text(
-            text = stringResource(R.string.privacy_heading),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
+        SettingsSectionHeading(stringResource(R.string.privacy_heading))
+        SettingsSwitchItem(
+            title = stringResource(R.string.report_plays),
+            summary = stringResource(R.string.report_plays_summary),
+            checked = reportPlays,
+            onCheckedChange = { enabled -> scope.launch { settingsRepository.setReportPlaysToDirectory(enabled) } }
         )
-        ListItem(
-            supportingContent = { Text(stringResource(R.string.report_plays_summary)) },
-            trailingContent = {
-                Switch(
-                    checked = reportPlays,
-                    onCheckedChange = { enabled ->
-                        scope.launch { settingsRepository.setReportPlaysToDirectory(enabled) }
-                    }
-                )
-            }
-        ) {
-            Text(stringResource(R.string.report_plays))
-        }
-        ListItem(
-            supportingContent = { Text(stringResource(R.string.fetch_album_artwork_summary)) },
-            trailingContent = {
-                Switch(
-                    checked = fetchAlbumArtwork,
-                    onCheckedChange = { enabled ->
-                        scope.launch { settingsRepository.setFetchAlbumArtwork(enabled) }
-                    }
-                )
-            }
-        ) {
-            Text(stringResource(R.string.fetch_album_artwork))
-        }
+        SettingsSwitchItem(
+            title = stringResource(R.string.fetch_album_artwork),
+            summary = stringResource(R.string.fetch_album_artwork_summary),
+            checked = fetchAlbumArtwork,
+            onCheckedChange = { enabled -> scope.launch { settingsRepository.setFetchAlbumArtwork(enabled) } }
+        )
 
         // Privacy Policy
         TextButton(
@@ -313,11 +293,10 @@ fun SettingsContent(
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
 
-            Text(
+            SettingsSectionHeading(
                 text = stringResource(R.string.debug_options),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.error
             )
 
             Text(
@@ -445,6 +424,8 @@ fun SettingsContent(
     }
 }
 
+private val EQUALIZER_LABEL_MIN_WIDTH = 72.dp
+
 private val EQUALIZER_BAND_LABEL_RES = listOf(
     R.string.equalizer_band_bass,
     R.string.equalizer_band_low_mid,
@@ -475,17 +456,31 @@ private fun EqualizerBandSliders(
     val latestGains by rememberUpdatedState(gains)
 
     Column(modifier = modifier) {
+        val labels = gains.indices.map { index ->
+            stringResource(EQUALIZER_BAND_LABEL_RES.getOrElse(index) { R.string.equalizer_band_mid })
+        }
+        val labelStyle = MaterialTheme.typography.labelSmall
+        // As wide as the widest band name, never under 72 dp, so the sliders line up and a
+        // large font size does not break "Low-Mid" across two lines.
+        val textMeasurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val labelWidth = remember(labels, labelStyle, density) {
+            val widest = labels.maxOfOrNull { textMeasurer.measure(it, labelStyle).size.width } ?: 0
+            maxOf(EQUALIZER_LABEL_MIN_WIDTH, with(density) { widest.toDp() })
+        }
         gains.forEachIndexed { index, gain ->
+            val label = labels[index]
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // The slider carries the band's name, so TalkBack reads "Bass, slider" in one
+                // stop instead of the name and then an unnamed slider.
                 Text(
-                    text = stringResource(
-                        EQUALIZER_BAND_LABEL_RES.getOrElse(index) {
-                            R.string.equalizer_band_mid
-                        }
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
+                    text = label,
+                    style = labelStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(72.dp)
+                    maxLines = 1,
+                    modifier = Modifier
+                        .width(labelWidth)
+                        .clearAndSetSemantics {}
                 )
                 val sliderState = rememberSliderState(value = gain, trackRange = -1f..1f)
                 sliderState.value = gain
@@ -495,7 +490,9 @@ private fun EqualizerBandSliders(
                         onGainsChange(gains.toMutableList().apply { this[index] = updated })
                     },
                     onValueChangeFinished = { onGainsSettled(latestGains) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = label }
                 )
             }
         }
