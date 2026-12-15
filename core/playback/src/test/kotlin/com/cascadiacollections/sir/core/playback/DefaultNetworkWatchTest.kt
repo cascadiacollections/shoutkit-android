@@ -10,6 +10,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.containsOnly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -74,6 +75,20 @@ class DefaultNetworkWatchTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertThat(events).isEmpty()
+    }
+
+    @Test
+    fun `only a validated default network counts as one`() {
+        val active = requireNotNull(connectivity.activeNetwork)
+
+        shadowOf(connectivity).setNetworkCapabilities(active, capabilities(validated = false))
+        assertThat(watch.validatedDefaultNetwork()).isNull()
+
+        shadowOf(connectivity).setNetworkCapabilities(active, capabilities(validated = true))
+        assertThat(watch.validatedDefaultNetwork()).isEqualTo(active.networkHandle)
+
+        shadowOf(connectivity).setActiveNetworkInfo(null)
+        assertThat(watch.validatedDefaultNetwork()).isNull()
     }
 
     @Test
