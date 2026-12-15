@@ -208,6 +208,13 @@ lines here.
 > case is stated in `ReconnectBudget`: four connection attempts and 14 s of backoff per drop,
 > each reconnect visible as "Reconnecting…". The trade-off: a mid-stream blip that Media3
 > could have papered over from its buffer is now a short, visible reconnect, as on iOS.
+>
+> When the budget runs out on a failure that could be the connection (no network, a
+> transient error, a stall), `NetworkResume` waits up to ten minutes for a validated default
+> network and resumes with a fresh budget, unless the listener paused or another app is
+> playing. It listens to `ConnectivityManager` only while waiting, resumes only on a network
+> that is new since the give-up (so a station that is down on a working network is never
+> retried in a loop), and resumes at most three times before audio plays again.
 
 Media3 retries load errors *inside* the media source via `DefaultLoadErrorHandlingPolicy`
 before ever surfacing `onPlayerError`; `RetryBackoff` then adds five more attempts around
