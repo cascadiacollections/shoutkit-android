@@ -144,6 +144,24 @@ class IcyMetadataParserTest {
         assertThat(IcyMetadataParser.parseTrack("Foo='bar - Song")).isEqualTo(IcyTrack.NONE)
     }
 
+    // The next two were found by shoutkit.koplugin's fuzz target for its Lua port of the
+    // browser extension's parser (KevinTCoughlin/shoutkit.koplugin#9).
+
+    @Test
+    fun `wire soup in a title or artist field is suppressed`() {
+        assertThat(IcyMetadataParser.parseTrack("title=Song='x")).isEqualTo(IcyTrack.NONE)
+        assertThat(IcyMetadataParser.parseTrack("title=\"Night Drive\",artist=\"Ada='x\""))
+            .isEqualTo(IcyTrack.NONE)
+        assertThat(IcyMetadataParser.parseTrack("artist=\"a=\"b\"")).isEqualTo(IcyTrack.NONE)
+    }
+
+    @Test
+    fun `wire soup in an artist with an empty title is suppressed`() {
+        assertThat(IcyMetadataParser.parseTrack("StreamTitle='Ada='x - ';")).isEqualTo(IcyTrack.NONE)
+        assertThat(IcyMetadataParser.parseTrack("text=\"Ada=\"x - \"")).isEqualTo(IcyTrack.NONE)
+        assertThat(IcyMetadataParser.parseTrack("Ada='x - ")).isEqualTo(IcyTrack.NONE)
+    }
+
     @Test
     fun `a key with characters no dialect uses is a title, not a field`() {
         val track = IcyMetadataParser.parseTrack("AC/DC=Thunderstruck")

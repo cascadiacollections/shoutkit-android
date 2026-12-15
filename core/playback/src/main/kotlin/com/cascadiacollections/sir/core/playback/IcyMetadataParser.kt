@@ -86,26 +86,12 @@ object IcyMetadataParser {
         if (depth >= MAX_NESTING_DEPTH) return IcyTrack.NONE
 
         val fields = fields(rawMetadata)
-        if (fields != null) {
-            // A combined field's value may itself be another layer of wire format.
-            for (key in combinedTitleKeys) {
-                val combined = fields[key]
-                if (combined != null) return parse(combined, depth + 1)
-            }
-
-            if (fields.containsKey("title") || fields.containsKey("artist")) {
-                return IcyTrack(
-                    title = fields["title"]?.trim()?.takeUnless(String::isEmpty),
-                    artist = fields["artist"]?.trim()?.takeUnless(String::isEmpty)
-                )
-            }
-
-            // Recognized wire format with no title-bearing key (cue metadata carrying only
-            // TrackId/length, say): suppress rather than display a key dump.
-            return IcyTrack.NONE
-        }
+        if (fields != null) return parseFields(fields, depth)
 
         val info = splitArtistTitle(rawMetadata)
+        // Checked before the empty-title return: the " - " split can land the soup on the
+        // artist side with no title after it (`StreamTitle='Ada='x - ';`).
+        if (isSoup(info.artist)) return IcyTrack.NONE
         val title = info.title ?: return info
 
         // A leading " - " hides a nested block from the tokenizer; the split strips it, so
@@ -114,13 +100,30 @@ object IcyMetadataParser {
 
         if (info.artist == null && title.lowercase() in adCueMarkers) return IcyTrack.NONE
 
-        // Checked in both halves: the " - " split can land the soup on the artist side.
-        if (soupMarkers.any { title.contains(it) }) return IcyTrack.NONE
-        val artist = info.artist
-        if (artist != null && soupMarkers.any { artist.contains(it) }) return IcyTrack.NONE
+        if (isSoup(title)) return IcyTrack.NONE
 
         return info
     }
+
+    private fun parseFields(fields: Map<String, String>, depth: Int): IcyTrack {
+        // A combined field's value may itself be another layer of wire format.
+        val combined = combinedTitleKeys.firstNotNullOfOrNull { fields[it] }
+        if (combined != null) return parse(combined, depth + 1)
+
+        val title = fields["title"]?.trim()?.takeUnless(String::isEmpty)
+        val artist = fields["artist"]?.trim()?.takeUnless(String::isEmpty)
+        val hasTitleKey = fields.containsKey("title") || fields.containsKey("artist")
+        // Recognized wire format with no title-bearing key (cue metadata carrying only
+        // TrackId/length, say) is suppressed rather than displayed as a key dump, and so is
+        // a split field that still carries soup (`title=Song='x`).
+        return if (!hasTitleKey || isSoup(title) || isSoup(artist)) {
+            IcyTrack.NONE
+        } else {
+            IcyTrack(title = title, artist = artist)
+        }
+    }
+
+    private fun isSoup(value: String?): Boolean = value != null && soupMarkers.any { value.contains(it) }
 
     /**
      * Tokenizes a wire-format block into lowercased-key fields, or returns null when the
