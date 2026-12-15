@@ -64,6 +64,7 @@ import com.cascadiacollections.sir.core.playback.EndOfStreamAction
 import com.cascadiacollections.sir.core.playback.EqualizerCurves
 import com.cascadiacollections.sir.core.playback.EqualizerPreset
 import com.cascadiacollections.sir.core.playback.FinishedBroadcastPolicy
+import com.cascadiacollections.sir.core.playback.NetworkResume
 import com.cascadiacollections.sir.core.playback.PausedRelease
 import com.cascadiacollections.sir.core.playback.PlaybackBufferConfig
 import com.cascadiacollections.sir.core.playback.PlaybackLocks
@@ -122,6 +123,18 @@ class RadioPlaybackService : MediaLibraryService() {
     // Drops the connection after ten minutes paused; play then rejoins the live stream fresh.
     private val pausedRelease = PausedRelease(clock = SystemClock::elapsedRealtime)
     private var pausedReleaseRunnable: Runnable? = null
+
+    // Once the reconnect budget gives up on a dropped connection, waits (up to ten minutes)
+    // for the network to come back and resumes. Listens to the network only while waiting.
+    private val networkResume by lazy {
+        NetworkResume(
+            clock = SystemClock::elapsedRealtime,
+            watch = DefaultNetworkWatch(this, sleepTimerHandler),
+            otherAudioActive = ::isOtherAudioActive,
+            onResume = ::resumeAfterNetworkReturn
+        )
+    }
+    private var networkResumeExpiry: Runnable? = null
 
     // Settings → Playback → "Loop finished broadcasts" (finite media only; live streams rejoin).
     private var loopFinishedBroadcasts = false
@@ -747,6 +760,7 @@ class RadioPlaybackService : MediaLibraryService() {
                 when (playbackState) {
                     Player.STATE_READY -> {
                         recovery.onRecovered()
+                        resetNetworkResume()
                         stallCeiling.clear()
                         reportFailure(null)
                         applyRepeatMode()
@@ -764,10 +778,14 @@ class RadioPlaybackService : MediaLibraryService() {
                     // pause leaves the player briefly buffering on its way to a stop, and
                     // that is not a stall.
                     // A buffer with no reconnect of ours pending is the user retrying a
-                    // failure we had given up on, so the failure is over.
+                    // failure we had given up on (or a new station), so the failure is over,
+                    // and so is any wait for the network.
                     Player.STATE_BUFFERING -> {
                         armStallCeiling()
-                        if (!reportedFailureRetrying) reportFailure(null)
+                        if (!reportedFailureRetrying) {
+                            reportFailure(null)
+                            resetNetworkResume()
+                        }
                     }
 
                     // Idle only follows a stop we asked for or a re-prepare on its way to
@@ -800,8 +818,10 @@ class RadioPlaybackService : MediaLibraryService() {
                 } else {
                     // Pausing (or cancelling a connection attempt) dismisses a failure: the
                     // listener has acknowledged it, and the transport should offer Play
-                    // again, not Retry. A reconnect waiting on its backoff is cancelled too.
+                    // again, not Retry. A reconnect waiting on its backoff is cancelled too,
+                    // and so is a wait for the network: a paused stream never resumes itself.
                     cancelReconnect()
+                    resetNetworkResume()
                     reportFailure(null)
                     schedulePausedRelease()
                 }
@@ -963,6 +983,8 @@ class RadioPlaybackService : MediaLibraryService() {
         seekBackRevealRunnable?.let { sleepTimerHandler.removeCallbacks(it) }
         // A running timer ends with the service; its deadline must not be restored later.
         if (sleepTimerRunnable != null) cancelSleepTimer()
+        // Unregisters the network callback, if one is waiting.
+        resetNetworkResume()
         // Reconnects, stall checks and the paused release all post here; none may outlive us.
         sleepTimerHandler.removeCallbacksAndMessages(null)
 
@@ -1132,9 +1154,70 @@ class RadioPlaybackService : MediaLibraryService() {
                 cancelReconnect()
                 reportFailure(decision.failure)
                 Log.e(TAG, "Gave up: ${decision.failure}")
+                waitForNetwork(decision.failure)
             }
         }
     }
+
+    /**
+     * After giving up on [failure], waits for the network to come back if the failure could
+     * be the connection and the listener still wants audio; see [NetworkResume]. Retry stays
+     * on screen meanwhile.
+     */
+    private fun waitForNetwork(failure: StreamFailure) {
+        cancelNetworkResumeExpiry()
+        val windowMs = networkResume.onGaveUp(failure, playbackWanted = player?.playWhenReady == true) ?: return
+        Log.i(TAG, "Waiting up to ${windowMs / MS_PER_MINUTE} minutes for the network")
+        scheduleNetworkResumeExpiry(windowMs)
+    }
+
+    private fun scheduleNetworkResumeExpiry(delayMs: Long) {
+        val runnable = Runnable {
+            networkResumeExpiry = null
+            if (!networkResume.isWaiting) return@Runnable
+            val remainingMs = networkResume.onExpiryCheck()
+            if (remainingMs != null) {
+                scheduleNetworkResumeExpiry(remainingMs)
+            } else {
+                Log.i(TAG, "Stopped waiting for the network")
+            }
+        }
+        networkResumeExpiry = runnable
+        sleepTimerHandler.postDelayed(runnable, delayMs)
+    }
+
+    private fun cancelNetworkResumeExpiry() {
+        networkResumeExpiry?.let { sleepTimerHandler.removeCallbacks(it) }
+        networkResumeExpiry = null
+    }
+
+    private fun resetNetworkResume() {
+        cancelNetworkResumeExpiry()
+        networkResume.reset()
+    }
+
+    /**
+     * The network is back while the listener was still waiting to hear this station: rejoin
+     * live with a fresh reconnect budget. Shown as "Reconnecting…", like the budget's own
+     * attempts, so it doesn't count as the listener's Retry.
+     */
+    private fun resumeAfterNetworkReturn() {
+        cancelNetworkResumeExpiry()
+        val p = player ?: return
+        if (!p.playWhenReady || p.playbackState != Player.STATE_IDLE) return
+        Log.i(TAG, "Network is back: resuming")
+        reportedFailure?.let { reportFailure(it, retrying = true) }
+        p.seekToDefaultPosition()
+        p.prepare()
+    }
+
+    /**
+     * Whether resuming now would talk over something: another app playing media, or a call.
+     * Our own player is idle while waiting, so any music playing is someone else's, and
+     * ExoPlayer would take audio focus from it the moment it started.
+     */
+    private fun isOtherAudioActive(): Boolean =
+        audioManager.mode != AudioManager.MODE_NORMAL || audioManager.isMusicActive
 
     /**
      * `STATE_ENDED`: either a live stream whose server closed the connection, or a finite
