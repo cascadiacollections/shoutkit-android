@@ -3,8 +3,10 @@ package com.cascadiacollections.sir.wear
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import assertk.assertThat
@@ -14,6 +16,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import com.cascadiacollections.sir.core.playback.NetworkResume
 import com.cascadiacollections.sir.core.playback.NetworkWatch
+import com.cascadiacollections.sir.core.playback.ReconnectBudget
 import com.cascadiacollections.sir.core.playback.ServiceNetworkResume
 import io.mockk.every
 import io.mockk.mockk
@@ -83,6 +86,7 @@ class WearNetworkResumeTest {
     private var playWhenReady = false
     private var state = Player.STATE_IDLE
     private var prepares = 0
+    private var stops = 0
     private val player = mockk<Player>(relaxed = true)
 
     private val recovery = WearPlaybackRecovery(player, handler) { onResume ->
@@ -104,6 +108,14 @@ class WearNetworkResumeTest {
             prepares++
             if (state == Player.STATE_IDLE) setState(Player.STATE_BUFFERING)
         }
+        // Like ExoPlayer: stop() reports idle before it returns, and keeps playWhenReady.
+        every { player.stop() } answers {
+            stops++
+            if (state != Player.STATE_IDLE) setState(Player.STATE_IDLE)
+        }
+        // A live stream: no known duration.
+        every { player.currentTimeline } returns mockk<Timeline> { every { isEmpty } returns false }
+        every { player.duration } returns C.TIME_UNSET
     }
 
     @Test
@@ -269,6 +281,122 @@ class WearNetworkResumeTest {
         assertThat(watch.registrations).isEqualTo(NetworkResume.MAX_RESUMES + 1)
     }
 
+    @Test
+    fun `a live stream that ends is rejoined through the reconnect budget`() {
+        listenerPressesPlay()
+        setState(Player.STATE_READY)
+
+        // The server closes the stream: no error, just the end.
+        setState(Player.STATE_ENDED)
+        assertThat(prepares).isEqualTo(1)
+
+        advance(BACKOFF_MS.first())
+
+        // An ended player ignores prepare(), so the reconnect stops it first.
+        assertThat(stops).isEqualTo(1)
+        assertThat(prepares).isEqualTo(2)
+        assertThat(state).isEqualTo(Player.STATE_BUFFERING)
+        verify { player.seekToDefaultPosition() }
+    }
+
+    @Test
+    fun `a live stream that ends on every reconnect waits for the network, and rejoins when it is back`() {
+        watch.current = WIFI
+        listenerPressesPlay()
+        endOnEveryTry()
+
+        assertThat(prepares).isEqualTo(1 + RECONNECTS)
+        assertThat(state).isEqualTo(Player.STATE_ENDED)
+        assertThat(recovery.isWaitingForNetwork).isTrue()
+
+        // The Wi-Fi had gone, and comes back.
+        watch.goOffline()
+        watch.connect(WIFI)
+
+        assertThat(prepares).isEqualTo(2 + RECONNECTS)
+        assertThat(state).isEqualTo(Player.STATE_BUFFERING)
+        assertThat(recovery.isWaitingForNetwork).isFalse()
+    }
+
+    @Test
+    fun `a live stream that keeps ending on a working network is not rejoined in a loop`() {
+        watch.current = WIFI
+        listenerPressesPlay()
+        endOnEveryTry()
+
+        // The recheck passes: the network that saw the stream end is no reason to try again.
+        watch.connect(WIFI)
+        advance(NetworkResume.WINDOW_MS)
+
+        assertThat(prepares).isEqualTo(1 + RECONNECTS)
+        assertThat(state).isEqualTo(Player.STATE_ENDED)
+        assertThat(watch.isRegistered).isFalse()
+    }
+
+    @Test
+    fun `a station that hangs up right after every rejoin gives up after one budget`() {
+        watch.current = WIFI
+        listenerPressesPlay()
+
+        // Every connection plays a few seconds, then the server closes it.
+        setState(Player.STATE_READY)
+        advance(3_000L)
+        setState(Player.STATE_ENDED)
+        BACKOFF_MS.forEach { delayMs ->
+            advance(delayMs)
+            setState(Player.STATE_READY)
+            advance(3_000L)
+            setState(Player.STATE_ENDED)
+        }
+
+        assertThat(prepares).isEqualTo(1 + RECONNECTS)
+        assertThat(recovery.isWaitingForNetwork).isTrue()
+
+        // The network never went: no rejoin.
+        watch.connect(WIFI)
+        advance(NetworkResume.WINDOW_MS)
+        assertThat(prepares).isEqualTo(1 + RECONNECTS)
+    }
+
+    @Test
+    fun `a live stream that ends after playing a while is rejoined every time`() {
+        listenerPressesPlay()
+
+        repeat(RECONNECTS + 2) {
+            setState(Player.STATE_READY)
+            advance(ReconnectBudget.STABLE_PLAYBACK_MS)
+            setState(Player.STATE_ENDED)
+            advance(BACKOFF_MS.first())
+        }
+
+        assertThat(prepares).isEqualTo(1 + RECONNECTS + 2)
+        assertThat(watch.registrations).isEqualTo(0)
+    }
+
+    @Test
+    fun `a finished broadcast stops at its start instead of being rejoined`() {
+        every { player.duration } returns 300_000L
+        listenerPressesPlay()
+        setState(Player.STATE_READY)
+
+        setState(Player.STATE_ENDED)
+        advance(BACKOFF_MS.sum())
+
+        verify { player.pause() }
+        verify { player.seekToDefaultPosition() }
+        assertThat(prepares).isEqualTo(1)
+        assertThat(watch.registrations).isEqualTo(0)
+    }
+
+    @Test
+    fun `an end nobody is listening to is left alone`() {
+        setState(Player.STATE_ENDED)
+        advance(BACKOFF_MS.sum())
+
+        assertThat(prepares).isEqualTo(0)
+        assertThat(stops).isEqualTo(0)
+    }
+
     private fun listenerPressesPlay() {
         playWhenReady = true
         recovery.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
@@ -286,6 +414,15 @@ class WearNetworkResumeTest {
         BACKOFF_MS.forEach { delayMs ->
             advance(delayMs)
             fail(error)
+        }
+    }
+
+    /** The server closes a live stream on the first try and on every reconnect. */
+    private fun endOnEveryTry() {
+        setState(Player.STATE_ENDED)
+        BACKOFF_MS.forEach { delayMs ->
+            advance(delayMs)
+            setState(Player.STATE_ENDED)
         }
     }
 

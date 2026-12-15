@@ -762,7 +762,7 @@ class RadioPlaybackService : MediaLibraryService() {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_READY -> {
-                        recovery.onRecovered()
+                        recovery.onReady()
                         resetNetworkResume()
                         stallCeiling.clear()
                         reportFailure(null)
@@ -1180,13 +1180,15 @@ class RadioPlaybackService : MediaLibraryService() {
      * The network is back while the listener was still waiting to hear this station: rejoin
      * live with a fresh reconnect budget. Shown as "Reconnecting…", like the budget's own
      * attempts, so it doesn't count as the listener's Retry.
+     *
+     * The player is idle after an error or a stall, but ended if the budget's last try was a
+     * live stream the server closed ([FinishedBroadcastPolicy.LIVE_END_FAILURE]); both rejoin.
      */
     private fun resumeAfterNetworkReturn() {
         val p = player ?: return
-        if (!p.playWhenReady || p.playbackState != Player.STATE_IDLE) return
+        if (!p.needsRejoin) return
         reportedFailure?.let { reportFailure(it, retrying = true) }
-        p.seekToDefaultPosition()
-        p.prepare()
+        p.rejoinLiveEdge()
     }
 
     /**
@@ -1207,8 +1209,11 @@ class RadioPlaybackService : MediaLibraryService() {
 
         when (FinishedBroadcastPolicy.onEnded(isCurrentItemFinite(p), loopFinishedBroadcasts)) {
             EndOfStreamAction.REJOIN -> {
+                // A station that hangs up right after every rejoin spends one budget, then
+                // gives up and waits for the network like a network error.
+                recovery.onLiveEnd()
                 Log.w(TAG, "Live stream ended unexpectedly (attempt ${recovery.attemptLabel})")
-                recover(StreamFailure.Transient)
+                recover(FinishedBroadcastPolicy.LIVE_END_FAILURE)
             }
 
             EndOfStreamAction.LOOP -> p.seekToDefaultPosition()
@@ -1287,9 +1292,7 @@ class RadioPlaybackService : MediaLibraryService() {
     private fun reconnectIfWanted() {
         val p = player ?: return
         if (!p.playWhenReady) return
-        if (p.playbackState != Player.STATE_IDLE) p.stop()
-        p.seekToDefaultPosition()
-        p.prepare()
+        p.rejoinLiveEdge()
     }
 
     /** Starts (or continues) timing a pause; see [PausedRelease]. */

@@ -88,6 +88,14 @@ Roughly 250 lines of Kotlin plus tests.
 > "Loop finished broadcasts" setting). The rejoin also stops the ended player before
 > re-preparing — `prepare()` alone is a no-op outside `STATE_IDLE`, so the original branch
 > scheduled a reconnect that never happened.
+>
+> Each rejoin reaches `STATE_READY` before it ends, which used to refund the whole budget, so
+> a station that hung up a few seconds after every rejoin was rejoined forever. A live end
+> within `ReconnectBudget.STABLE_PLAYBACK_MS` (30 s) of becoming ready now spends the same
+> budget (`StreamRecovery.onLiveEnd`). Once that is spent it gives up as
+> `FinishedBroadcastPolicy.LIVE_END_FAILURE` (`Transient`) and waits for the network like a
+> dropped connection (B4): it rejoins, from `STATE_ENDED`, if the network comes back, and does
+> nothing on a network that stayed up. The watch's `WearPlaybackRecovery` does the same.
 
 This was ShoutKit's hardest-won lesson (`DECISIONS.md`, 2026-07-24): AudioStreaming
 reports `.stopped` both for a requested stop and for its end-of-stream path, which a live

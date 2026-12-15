@@ -187,6 +187,32 @@ class NetworkResumeTest {
     }
 
     @Test
+    fun `a live stream that ended waits for a network that dropped`() {
+        // The server closed the stream on the budget's last try, and the Wi-Fi went with it.
+        watch.current = WIFI
+        assertThat(resume.onGaveUp(FinishedBroadcastPolicy.LIVE_END_FAILURE, playbackWanted = true))
+            .isEqualTo(NetworkResume.WINDOW_MS)
+
+        watch.goOffline()
+        watch.connect(WIFI)
+
+        assertThat(resumed).isEqualTo(1)
+    }
+
+    @Test
+    fun `a live stream that ended on a healthy network is not rejoined in a loop`() {
+        // The station keeps hanging up while the network stays up.
+        watch.current = WIFI
+        resume.onGaveUp(FinishedBroadcastPolicy.LIVE_END_FAILURE, playbackWanted = true)
+        now += NetworkResume.WINDOW_MS / 2
+        watch.connect(WIFI)
+
+        assertThat(resumed).isEqualTo(0)
+        assertThat(resume.isWaiting).isTrue()
+        assertThat(watch.registrations).isEqualTo(1)
+    }
+
+    @Test
     fun `the same network counts once it was lost and came back`() {
         watch.current = WIFI
         resume.onGaveUp(StreamFailure.NoNetwork, playbackWanted = true)
