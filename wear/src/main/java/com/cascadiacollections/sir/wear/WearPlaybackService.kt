@@ -24,7 +24,9 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.MediaStyleNotificationHelper
 import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.core.playback.RecoveryDecision
 import com.cascadiacollections.sir.core.playback.StreamConfig
+import com.cascadiacollections.sir.core.playback.StreamRecovery
 import com.cascadiacollections.sir.notificationcolors.NotificationAccentColor
 import com.cascadiacollections.sir.okhttp.streaming.StreamingHttpClientFactory
 import com.cascadiacollections.sir.wear.sync.WatchStationStore
@@ -35,7 +37,6 @@ private const val STREAM_URL = StreamConfig.DEFAULT_STREAM_URL
 private const val SESSION_ID = "sir_wear_session"
 private const val CHANNEL_ID = "wear_radio_playback"
 private const val NOTIFICATION_ID = 2001
-private const val MAX_RETRIES = 5
 
 /**
  * Standalone playback on the watch. Plays the SIR stream by default; [ACTION_PLAY_STATION]
@@ -47,7 +48,9 @@ class WearPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private val handler = Handler(Looper.getMainLooper())
-    private var retryCount = 0
+
+    // The phone's reconnect budget: 2 s, 4 s and 8 s, then give up until the next play.
+    private val recovery = StreamRecovery()
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -65,6 +68,7 @@ class WearPlaybackService : MediaSessionService() {
 
         val mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(httpDataSourceFactory)
+            .setLoadErrorHandlingPolicy(WearLoadErrorHandlingPolicy())
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
@@ -80,17 +84,17 @@ class WearPlaybackService : MediaSessionService() {
             .apply {
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_READY) retryCount = 0
+                        if (playbackState == Player.STATE_READY) recovery.onRecovered()
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
-                        Log.e(TAG, "Player error (attempt ${retryCount + 1}/$MAX_RETRIES)", error)
-                        if (retryCount < MAX_RETRIES) {
-                            val delayMs = (2_000L * (1 shl retryCount)).coerceAtMost(30_000L)
-                            handler.postDelayed({
-                                retryCount++
-                                prepare()
-                            }, delayMs)
+                        val failure = error.toWearStreamFailure()
+                        Log.e(TAG, "Player error (attempt ${recovery.attemptLabel}, $failure)", error)
+                        // The paused prepare in onCreate fails too when the stream is down;
+                        // only playback someone asked for is retried.
+                        val decision = recovery.onFailure(failure, playbackWanted = playWhenReady)
+                        if (decision is RecoveryDecision.Reconnect) {
+                            handler.postDelayed({ if (playWhenReady) prepare() }, decision.delayMs)
                         }
                     }
                 })
@@ -151,7 +155,7 @@ class WearPlaybackService : MediaSessionService() {
     private fun play(station: Station) {
         val player = mediaSession?.player ?: return
         handler.removeCallbacksAndMessages(null)
-        retryCount = 0
+        recovery.onRecovered()
         if (player.currentMediaItem?.mediaId != mediaItemFor(station).mediaId) {
             player.setMediaItem(mediaItemFor(station))
         }
