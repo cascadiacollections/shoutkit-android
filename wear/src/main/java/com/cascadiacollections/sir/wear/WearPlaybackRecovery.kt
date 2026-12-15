@@ -2,17 +2,22 @@ package com.cascadiacollections.sir.wear
 
 import android.os.Handler
 import android.util.Log
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import com.cascadiacollections.sir.core.playback.EndOfStreamAction
+import com.cascadiacollections.sir.core.playback.FinishedBroadcastPolicy
 import com.cascadiacollections.sir.core.playback.RecoveryDecision
 import com.cascadiacollections.sir.core.playback.ServiceNetworkResume
+import com.cascadiacollections.sir.core.playback.StreamFailure
 import com.cascadiacollections.sir.core.playback.StreamRecovery
 
 /**
  * Everything the watch does about a stream that drops, as a [Player.Listener] on the service's
  * player. The same policy as the phone's `RadioPlaybackService`, from `:core:playback`:
  * - [StreamRecovery]'s budget: 3 reconnects at 2 s, 4 s and 8 s, for retryable failures of
- *   playback someone asked for;
+ *   playback someone asked for, and for a live stream that ends (the server closed it), as
+ *   [FinishedBroadcastPolicy.LIVE_END_FAILURE];
  * - then [ServiceNetworkResume]: up to ten minutes waiting on the default network, resuming
  *   once a new validated network appears.
  *
@@ -30,7 +35,7 @@ internal class WearPlaybackRecovery(
 
     private val recovery = StreamRecovery()
     private val networkResume = networkResume(::resumeAfterNetworkReturn)
-    private val reconnect = Runnable { prepareOurselves() }
+    private val reconnect = Runnable { rejoin() }
 
     // Set while a prepare of ours (a reconnect or a resume) puts the player into buffering.
     // Any other buffering from idle is the listener pressing play: a Retry.
@@ -42,7 +47,7 @@ internal class WearPlaybackRecovery(
     override fun onPlaybackStateChanged(playbackState: Int) {
         when (playbackState) {
             Player.STATE_READY -> {
-                recovery.onRecovered()
+                recovery.onReady()
                 networkResume.reset()
             }
 
@@ -52,6 +57,8 @@ internal class WearPlaybackRecovery(
                 handler.removeCallbacks(reconnect)
                 networkResume.reset()
             }
+
+            Player.STATE_ENDED -> onEnded()
 
             else -> Unit
         }
@@ -68,6 +75,41 @@ internal class WearPlaybackRecovery(
     override fun onPlayerError(error: PlaybackException) {
         val failure = error.toWearStreamFailure()
         Log.e(TAG, "Player error (attempt ${recovery.attemptLabel}, $failure)", error)
+        recover(failure)
+    }
+
+    /**
+     * `STATE_ENDED`: a live stream whose server closed the connection, which arrives without an
+     * error, or a finite broadcast that finished. A live end goes through the same budget as an
+     * error, and then the same wait for the network, as on the phone. A finished broadcast
+     * stops at its start, paused, so play replays it (the watch has no "Loop finished
+     * broadcasts" setting).
+     */
+    private fun onEnded() {
+        if (!player.playWhenReady) return
+        when (FinishedBroadcastPolicy.onEnded(isCurrentItemFinite(), loopFinishedBroadcasts = false)) {
+            EndOfStreamAction.REJOIN -> {
+                recovery.onLiveEnd()
+                Log.w(TAG, "Live stream ended unexpectedly (attempt ${recovery.attemptLabel})")
+                recover(FinishedBroadcastPolicy.LIVE_END_FAILURE)
+            }
+
+            EndOfStreamAction.LOOP -> player.seekToDefaultPosition()
+
+            EndOfStreamAction.STOP -> {
+                player.pause()
+                player.seekToDefaultPosition()
+            }
+        }
+    }
+
+    private fun isCurrentItemFinite(): Boolean = !player.currentTimeline.isEmpty && FinishedBroadcastPolicy.isFinite(
+        isLive = player.isCurrentMediaItemLive,
+        isDynamic = player.isCurrentMediaItemDynamic,
+        durationMs = player.duration.takeIf { it != C.TIME_UNSET }
+    )
+
+    private fun recover(failure: StreamFailure) {
         // The paused prepare in the service's onCreate fails too when the stream is down;
         // only playback someone asked for is retried.
         when (val decision = recovery.onFailure(failure, playbackWanted = player.playWhenReady)) {
@@ -89,14 +131,23 @@ internal class WearPlaybackRecovery(
         networkResume.reset()
     }
 
+    /**
+     * The network is back. The player is idle after an error, or ended if the budget's last try
+     * was a live stream the server closed; a player already buffering or ready is left alone.
+     */
     private fun resumeAfterNetworkReturn() {
-        if (player.playbackState != Player.STATE_IDLE) return
-        player.seekToDefaultPosition()
-        prepareOurselves()
+        val state = player.playbackState
+        if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) rejoin()
     }
 
-    private fun prepareOurselves() {
+    /**
+     * Starts the stream again at the live edge, for playback the listener still wants. An ended
+     * player ignores `prepare()`, so it is stopped first.
+     */
+    private fun rejoin() {
         if (!player.playWhenReady) return
+        if (player.playbackState != Player.STATE_IDLE) player.stop()
+        player.seekToDefaultPosition()
         preparing = true
         player.prepare()
         // A player that was not idle does not report a state change; don't let the flag linger.

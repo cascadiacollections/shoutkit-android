@@ -45,4 +45,15 @@ class FinishedBroadcastPolicyTest {
         assertThat(FinishedBroadcastPolicy.repeatsCurrentItem(isFinite = false, loopFinishedBroadcasts = true))
             .isFalse()
     }
+
+    @Test
+    fun `a live end spends the reconnect budget like a dropped connection`() {
+        val recovery = StreamRecovery()
+        val decisions = List(ReconnectBudget.MAX_RECONNECTS + 1) {
+            recovery.onFailure(FinishedBroadcastPolicy.LIVE_END_FAILURE, playbackWanted = true)
+        }
+
+        assertThat(decisions.dropLast(1).all { it is RecoveryDecision.Reconnect }).isTrue()
+        assertThat(decisions.last()).isEqualTo(RecoveryDecision.Fail(FinishedBroadcastPolicy.LIVE_END_FAILURE))
+    }
 }

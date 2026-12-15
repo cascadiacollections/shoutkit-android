@@ -2,7 +2,10 @@ package com.cascadiacollections.sir.core.playback
 
 /** What to do when the player reaches the end of what it was playing. */
 enum class EndOfStreamAction {
-    /** A live stream has no end: the server dropped us. Rejoin through the reconnect budget. */
+    /**
+     * A live stream has no end: the server dropped us. Rejoin through the reconnect budget, as
+     * [FinishedBroadcastPolicy.LIVE_END_FAILURE].
+     */
     REJOIN,
 
     /** A finished broadcast with "Loop finished broadcasts" on: play it again from the start. */
@@ -49,4 +52,17 @@ object FinishedBroadcastPolicy {
      */
     fun repeatsCurrentItem(isFinite: Boolean, loopFinishedBroadcasts: Boolean): Boolean =
         isFinite && loopFinishedBroadcasts
+
+    /**
+     * What a live stream that ended counts as when it goes through the reconnect budget
+     * ([StreamRecovery]): [StreamFailure.Transient], like a dropped connection.
+     *
+     * The server closing a live stream looks the same whether the station hung up or the
+     * network went from under it (a Wi-Fi handover, a proxy or carrier closing the
+     * connection). So once the budget is spent, it waits for the network like a network error
+     * ([NetworkResume]). On a network that stayed up, that wait never resumes: the first
+     * network it hears about is the one that saw the stream end, so a station that keeps
+     * hanging up is not rejoined in a loop.
+     */
+    val LIVE_END_FAILURE: StreamFailure = StreamFailure.Transient
 }
