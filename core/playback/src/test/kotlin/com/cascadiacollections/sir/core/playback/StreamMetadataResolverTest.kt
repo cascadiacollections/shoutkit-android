@@ -40,6 +40,15 @@ class StreamMetadataResolverTest {
     }
 
     @Test
+    fun `wire soup in a split title field keeps the previous track`() {
+        val previous = StreamMetadata(trackTitle = "Song", artist = "Band")
+        val update = resolver.resolve(previous, RawStreamMetadata(title = "title=Next='x"))
+
+        assertThat(update.metadata.trackTitle).isEqualTo("Song")
+        assertThat(update.notifyChanged).isFalse()
+    }
+
+    @Test
     fun `blank title is not treated as a track`() {
         val previous = StreamMetadata(trackTitle = "Song")
         val update = resolver.resolve(previous, RawStreamMetadata(title = "   "))
