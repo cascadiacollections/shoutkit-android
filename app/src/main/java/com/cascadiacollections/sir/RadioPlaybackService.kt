@@ -153,6 +153,9 @@ class RadioPlaybackService : MediaLibraryService() {
     private val sleepTimerHandler = Handler(Looper.getMainLooper())
     private var sleepTimerRunnable: Runnable? = null
 
+    // When the running sleep timer is due, on SystemClock.elapsedRealtime; see resyncSleepTimer.
+    private var sleepTimerDeadlineMs = 0L
+
     // Equalizer
     private var equalizer: Equalizer? = null
     private var currentEqualizerPreset: EqualizerPreset = EqualizerPreset.NORMAL
@@ -726,6 +729,12 @@ class RadioPlaybackService : MediaLibraryService() {
                 )
             )
             .build()
+            // Managed from the start, not only once a controller binds (onGetSession). A
+            // headless start (a sir://play link, cold-start voice search) binds none, and
+            // Media3 posts the media notification, and so promotes the service to the
+            // foreground, only for sessions it manages. Without this the stream played from
+            // a cached process, which Android froze (silencing it) and then killed.
+            .also(::addSession)
         // No initial custom layout — updateCustomLayout() adds "Replay 30s"
         // once the buffer has enough data. Calling setCustomLayout with an
         // empty list crashes the legacy PlaybackStateCompat stub.
@@ -797,6 +806,7 @@ class RadioPlaybackService : MediaLibraryService() {
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) {
+                    resyncSleepTimer()
                     cancelPausedRelease()
                     // Released after a long pause, or failed while nobody was listening: the
                     // player is idle, so a play from any route (Bluetooth, Auto, a plain
@@ -1475,7 +1485,28 @@ class RadioPlaybackService : MediaLibraryService() {
             stopSelf()
         }
         sleepTimerRunnable = runnable
+        sleepTimerDeadlineMs = SystemClock.elapsedRealtime() + delayMs
         sleepTimerHandler.postDelayed(runnable, delayMs)
+    }
+
+    /**
+     * Puts a running sleep timer back on its deadline when playback starts. Handler delays
+     * don't advance in deep sleep, and a paused phone holds no wake lock, so a pause left the
+     * stop pending for later than the countdown (read from the wall-clock deadline) said:
+     * - a timer that ran out while paused would pause the next listen minutes after it
+     *   began, with no timer showing. It is over instead; pressing play is a new decision.
+     * - one still running would stop late by however long the phone slept.
+     */
+    private fun resyncSleepTimer() {
+        val runnable = sleepTimerRunnable ?: return
+        val remainingMs = sleepTimerDeadlineMs - SystemClock.elapsedRealtime()
+        if (remainingMs <= 0L) {
+            Log.d(TAG, "Sleep timer ran out while paused")
+            cancelSleepTimer()
+            return
+        }
+        sleepTimerHandler.removeCallbacks(runnable)
+        sleepTimerHandler.postDelayed(runnable, remainingMs)
     }
 
     private fun disarmSleepTimer() {

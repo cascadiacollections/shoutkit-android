@@ -1,6 +1,7 @@
 package com.cascadiacollections.sir.core.playback
 
 import android.media.AudioManager
+import android.net.ConnectivityManager
 import android.os.Handler
 import android.os.Looper
 import assertk.assertThat
@@ -107,6 +108,20 @@ class ServiceNetworkResumeTest {
         audioManager.mode = AudioManager.MODE_NORMAL
         shadowOf(audioManager).setIsMusicActive(true)
         assertThat(audioManager.isOtherAudioActive()).isTrue()
+    }
+
+    @Test
+    fun `the service wiring holds a default-network callback only while waiting`() {
+        val context = RuntimeEnvironment.getApplication()
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val wired = ServiceNetworkResume.create(context, handler, onResume = { resumed++ })
+
+        wired.waitForNetwork(StreamFailure.NoNetwork, playbackWanted = true)
+        assertThat(shadowOf(connectivity).networkCallbacks.size).isEqualTo(1)
+
+        wired.reset()
+        assertThat(shadowOf(connectivity).networkCallbacks.isEmpty()).isTrue()
+        assertThat(hasPendingTasks()).isFalse()
     }
 
     private fun advance(ms: Long) {

@@ -124,4 +124,30 @@ class IcyMetadataParserTest {
         assertThat(track.title).isEqualTo("Garfunkel - Mrs. Robinson")
         assertThat(track.artist).isEqualTo("Simon")
     }
+
+    @Test
+    fun `double-quoted classic fields are unwrapped too`() {
+        val track = IcyMetadataParser.parseTrack("StreamTitle=\"Air - La femme d'argent\";")
+
+        assertThat(track).isEqualTo(IcyTrack(title = "La femme d'argent", artist = "Air"))
+    }
+
+    @Test
+    fun `broadcaster fields with a blank title keep the artist only`() {
+        val track = IcyMetadataParser.parseTrack("title=\"  \",artist=\"Khruangbin\"")
+
+        assertThat(track).isEqualTo(IcyTrack(title = null, artist = "Khruangbin"))
+    }
+
+    @Test
+    fun `wire soup that lands on the artist side of the split is suppressed`() {
+        assertThat(IcyMetadataParser.parseTrack("Foo='bar - Song")).isEqualTo(IcyTrack.NONE)
+    }
+
+    @Test
+    fun `a key with characters no dialect uses is a title, not a field`() {
+        val track = IcyMetadataParser.parseTrack("AC/DC=Thunderstruck")
+
+        assertThat(track).isEqualTo(IcyTrack(title = "AC/DC=Thunderstruck"))
+    }
 }

@@ -6,10 +6,14 @@ import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isNotNull
+import assertk.assertions.isTrue
 import com.cascadiacollections.sir.core.playback.EqualizerPreset
+import java.time.Duration
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -19,6 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 /**
  * Lifecycle and onStartCommand tests for [RadioPlaybackService].
@@ -166,6 +171,50 @@ class RadioPlaybackServiceLifecycleTest {
         // id is never negative. It is not asserted positive because the emulated audio stack
         // has no real session to hand out.
         assertThat(exoPlayer!!.audioSessionId).isGreaterThanOrEqualTo(0)
+    }
+
+    @Test
+    fun `the session is managed before any controller binds`() {
+        // A headless start (a sir://play link, cold-start voice search) binds no controller.
+        // Media3 only posts the media notification, and so only promotes the service to the
+        // foreground, for sessions the service manages; without one the stream played from a
+        // cached process, which Android froze within seconds.
+        val session = service.onGetSession(io.mockk.mockk(relaxed = true))
+
+        assertThat(service.sessions).containsExactly(session)
+    }
+
+    @Test
+    fun `a sleep timer that ran out while paused does not stop the next listen`() {
+        setSleepTimer(minutes = 15)
+        // Paused past the deadline, the phone asleep: real time passes, handler time doesn't.
+        ShadowSystemClock.simulateDeepSleep(Duration.ofMinutes(20))
+
+        val player = requireNotNull(service.onGetSession(io.mockk.mockk(relaxed = true))).player
+        player.play()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(16))
+
+        assertThat(player.playWhenReady).isTrue()
+    }
+
+    @Test
+    fun `a sleep timer still running after a sleep stops on time`() {
+        setSleepTimer(minutes = 15)
+        ShadowSystemClock.simulateDeepSleep(Duration.ofMinutes(5))
+
+        val player = requireNotNull(service.onGetSession(io.mockk.mockk(relaxed = true))).player
+        player.play()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(10).plusSeconds(1))
+
+        assertThat(player.playWhenReady).isFalse()
+    }
+
+    private fun setSleepTimer(minutes: Int) {
+        val intent = Intent().apply {
+            action = RadioPlaybackService.ACTION_SET_SLEEP_TIMER
+            putExtra(RadioPlaybackService.EXTRA_SLEEP_TIMER_MINUTES, minutes)
+        }
+        service.onStartCommand(intent, 0, 1)
     }
 
     @Test
