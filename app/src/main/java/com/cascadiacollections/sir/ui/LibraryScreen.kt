@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -479,7 +480,7 @@ fun LibraryScreen(
  * list keys carry a restore count (see `restoreCounts` in [LibraryScreen]).
  */
 @Composable
-private fun SwipeToRemove(
+internal fun SwipeToRemove(
     enabled: Boolean,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
@@ -495,25 +496,37 @@ private fun SwipeToRemove(
         modifier = modifier,
         gesturesEnabled = enabled,
         backgroundContent = {
-            val fromStart = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.errorContainer)
-                    .padding(horizontal = 24.dp),
-                contentAlignment = if (fromStart) Alignment.CenterStart else Alignment.CenterEnd
-            ) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onErrorContainer
-                )
+            // The backdrop is only drawn while the row is off centre. At rest the row covers
+            // it, except at the row's rounded corners, where it showed as red slivers.
+            val direction = state.dismissDirection
+            if (direction != SwipeToDismissBoxValue.Settled) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(SWIPE_TO_REMOVE_BACKDROP_TAG)
+                        .background(MaterialTheme.colorScheme.errorContainer)
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = if (direction == SwipeToDismissBoxValue.StartToEnd) {
+                        Alignment.CenterStart
+                    } else {
+                        Alignment.CenterEnd
+                    }
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
             }
         }
     ) {
         content()
     }
 }
+
+/** Test tag on [SwipeToRemove]'s "delete" backdrop, which only exists mid-swipe. */
+internal const val SWIPE_TO_REMOVE_BACKDROP_TAG = "swipeToRemoveBackdrop"
 
 @Composable
 private fun TopTracksTimeframePicker(selected: TopTracksTimeframe, onSelect: (TopTracksTimeframe) -> Unit) {
