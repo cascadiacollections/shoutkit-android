@@ -215,6 +215,13 @@ lines here.
 > playing. It listens to `ConnectivityManager` only while waiting, resumes only on a network
 > that is new since the give-up (so a station that is down on a working network is never
 > retried in a loop), and resumes at most three times before audio plays again.
+>
+> The watch's `WearPlaybackService` uses the same policy through `ServiceNetworkResume` (shared
+> with the phone service in `:core:playback`). Its default network is usually the phone's
+> Bluetooth proxy, which stays connected and validated while the phone has no signal, so on
+> giving up the watch also asks the system to recheck that network
+> (`reportNetworkConnectivity(network, false)`). A failed probe drops `VALIDATED`, and the
+> probe that passes once the phone is back online counts as the network returning.
 
 Media3 retries load errors *inside* the media source via `DefaultLoadErrorHandlingPolicy`
 before ever surfacing `onPlayerError`; `RetryBackoff` then adds five more attempts around

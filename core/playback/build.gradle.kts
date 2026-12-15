@@ -12,4 +12,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.assertk)
+    // DefaultNetworkWatch and ServiceNetworkResume run on ConnectivityManager and a Handler.
+    testImplementation(libs.robolectric)
 }

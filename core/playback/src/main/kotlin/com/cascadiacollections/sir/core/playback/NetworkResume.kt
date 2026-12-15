@@ -4,8 +4,8 @@ package com.cascadiacollections.sir.core.playback
  * The device's default network, reduced to what [NetworkResume] needs: an opaque handle per
  * network, and a callback that is registered only while someone is waiting on it.
  *
- * `:app` implements it with `ConnectivityManager.registerDefaultNetworkCallback`; tests use
- * a fake, so the policy is exercised without a device.
+ * [DefaultNetworkWatch] implements it with `ConnectivityManager.registerDefaultNetworkCallback`;
+ * tests use a fake, so the policy is exercised without a device.
  */
 interface NetworkWatch {
 
@@ -26,6 +26,13 @@ interface NetworkWatch {
 
     /** Stops listening. Safe to call when not registered. */
     fun unregister()
+
+    /**
+     * Tells the system that [network] failed us, so it tests the network again. If that test
+     * fails, the network stops being validated ([Listener.onLost]) and validates again
+     * ([Listener.onValidated]) once internet access is back.
+     */
+    fun recheck(network: Long) = Unit
 }
 
 /**
@@ -58,6 +65,11 @@ interface NetworkWatch {
  * [onResume] runs at most once per give-up, after the watch is unregistered.
  *
  * [clock] is monotonic milliseconds (`elapsedRealtime` in the service).
+ *
+ * With [recheckOnGiveUp], giving up also asks the system to [NetworkWatch.recheck] the network
+ * that was up. The watch needs it: its default network is usually the phone's Bluetooth
+ * proxy, which stays connected and validated while the phone itself has no signal, so without
+ * a recheck that network would never be "new" when the phone's signal returns.
  */
 class NetworkResume(
     private val clock: () -> Long,
@@ -65,7 +77,8 @@ class NetworkResume(
     private val otherAudioActive: () -> Boolean,
     private val onResume: () -> Unit,
     private val windowMs: Long = WINDOW_MS,
-    private val maxResumes: Int = MAX_RESUMES
+    private val maxResumes: Int = MAX_RESUMES,
+    private val recheckOnGiveUp: Boolean = false
 ) {
     init {
         require(windowMs > 0) { "windowMs must be positive" }
@@ -105,6 +118,7 @@ class NetworkResume(
         gaveUpAtMs = clock()
         baseline = watch.validatedDefaultNetwork()
         watch.register(listener)
+        if (recheckOnGiveUp) baseline?.let(watch::recheck)
         return windowMs
     }
 

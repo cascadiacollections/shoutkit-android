@@ -1,19 +1,19 @@
-package com.cascadiacollections.sir
+package com.cascadiacollections.sir.core.playback
 
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
-import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.containsOnly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
-import com.cascadiacollections.sir.core.playback.NetworkWatch
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetwork
@@ -23,7 +23,7 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 @Config(sdk = [34])
 class DefaultNetworkWatchTest {
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val context: Context = RuntimeEnvironment.getApplication()
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val watch = DefaultNetworkWatch(context, Handler(Looper.getMainLooper()))
     private val events = mutableListOf<String>()
@@ -76,6 +76,20 @@ class DefaultNetworkWatchTest {
         assertThat(events).isEmpty()
     }
 
+    @Test
+    fun `a recheck reports the network as not working, so the system probes it again`() {
+        watch.recheck(network.networkHandle)
+
+        assertThat(shadowOf(connectivity).reportedNetworkConnectivity).containsOnly(network to false)
+    }
+
+    @Test
+    fun `a recheck of a handle that is not a network is ignored`() {
+        watch.recheck(INVALID_HANDLE)
+
+        assertThat(shadowOf(connectivity).reportedNetworkConnectivity).isEmpty()
+    }
+
     private fun capabilities(validated: Boolean): NetworkCapabilities = ShadowNetworkCapabilities.newInstance().also {
         val shadow = shadowOf(it)
         shadow.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -84,5 +98,6 @@ class DefaultNetworkWatchTest {
 
     private companion object {
         const val NET_ID = 42
+        const val INVALID_HANDLE = 7L
     }
 }

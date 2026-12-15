@@ -8,14 +8,11 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -24,9 +21,8 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.MediaStyleNotificationHelper
 import com.cascadiacollections.sir.core.model.Station
-import com.cascadiacollections.sir.core.playback.RecoveryDecision
+import com.cascadiacollections.sir.core.playback.ServiceNetworkResume
 import com.cascadiacollections.sir.core.playback.StreamConfig
-import com.cascadiacollections.sir.core.playback.StreamRecovery
 import com.cascadiacollections.sir.notificationcolors.NotificationAccentColor
 import com.cascadiacollections.sir.okhttp.streaming.StreamingHttpClientFactory
 import com.cascadiacollections.sir.wear.sync.WatchStationStore
@@ -49,8 +45,9 @@ class WearPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private val handler = Handler(Looper.getMainLooper())
 
-    // The phone's reconnect budget: 2 s, 4 s and 8 s, then give up until the next play.
-    private val recovery = StreamRecovery()
+    // The phone's reconnect budget (2 s, 4 s and 8 s), then up to ten minutes waiting for the
+    // network to come back. Set in onCreate.
+    private var recovery: WearPlaybackRecovery? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -79,25 +76,25 @@ class WearPlaybackService : MediaSessionService() {
                     .build(),
                 true
             )
+            // Headphones disconnecting pause playback, as on the phone. That also ends a wait
+            // for the network, so a stream heard in headphones never resumes on the speaker.
+            .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
             .apply {
-                addListener(object : Player.Listener {
-                    override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_READY) recovery.onRecovered()
-                    }
-
-                    override fun onPlayerError(error: PlaybackException) {
-                        val failure = error.toWearStreamFailure()
-                        Log.e(TAG, "Player error (attempt ${recovery.attemptLabel}, $failure)", error)
-                        // The paused prepare in onCreate fails too when the stream is down;
-                        // only playback someone asked for is retried.
-                        val decision = recovery.onFailure(failure, playbackWanted = playWhenReady)
-                        if (decision is RecoveryDecision.Reconnect) {
-                            handler.postDelayed({ if (playWhenReady) prepare() }, decision.delayMs)
-                        }
-                    }
-                })
+                val playbackRecovery = WearPlaybackRecovery(this, handler) { onResume ->
+                    // Recheck: the watch's network is usually the phone's Bluetooth proxy,
+                    // which stays validated while the phone has no signal (NetworkResume).
+                    ServiceNetworkResume.create(
+                        context = this@WearPlaybackService,
+                        handler = handler,
+                        onResume = onResume,
+                        recheckOnGiveUp = true,
+                        logTag = TAG
+                    )
+                }
+                recovery = playbackRecovery
+                addListener(playbackRecovery)
                 setMediaItem(mediaItemFor(defaultStation()))
                 prepare()
             }
@@ -138,6 +135,8 @@ class WearPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        // Unregisters the network callback, if one is waiting.
+        recovery?.reset()
         handler.removeCallbacksAndMessages(null)
         mediaSession?.run {
             player.release()
@@ -154,8 +153,7 @@ class WearPlaybackService : MediaSessionService() {
 
     private fun play(station: Station) {
         val player = mediaSession?.player ?: return
-        handler.removeCallbacksAndMessages(null)
-        recovery.onRecovered()
+        recovery?.reset()
         if (player.currentMediaItem?.mediaId != mediaItemFor(station).mediaId) {
             player.setMediaItem(mediaItemFor(station))
         }
@@ -164,7 +162,7 @@ class WearPlaybackService : MediaSessionService() {
     }
 
     private fun stopPlayback() {
-        handler.removeCallbacksAndMessages(null)
+        recovery?.reset()
         mediaSession?.player?.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
