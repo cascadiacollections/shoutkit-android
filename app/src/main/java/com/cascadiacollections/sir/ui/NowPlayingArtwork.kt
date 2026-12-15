@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
@@ -102,13 +104,19 @@ internal fun StationArtworkImage(station: Station?, stationName: String, size: D
     }
 }
 
-/** A generated placeholder: the station's initials on a colour derived from its identity. */
+/**
+ * A generated placeholder: the station's initials on a colour derived from its identity.
+ * Hidden from accessibility services, like the favicon it replaces.
+ */
 @Composable
 internal fun StationMonogramTile(monogram: StationMonogram, size: Dp, modifier: Modifier = Modifier) {
     BoxWithConstraints(
         modifier = modifier
             .size(size)
-            .background(Color.hsl(monogram.hue, MONOGRAM_SATURATION, MONOGRAM_LIGHTNESS)),
+            .background(Color.hsl(monogram.hue, MONOGRAM_SATURATION, MONOGRAM_LIGHTNESS))
+            // Decorative like the favicon it stands in for: the station's name is always
+            // beside it, and TalkBack read the initials ("C F, Christmas FM") ahead of it.
+            .clearAndSetSemantics { testTag = STATION_MONOGRAM_TAG },
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -130,6 +138,9 @@ private fun sizedRequest(url: String, size: Dp): ImageRequest {
         .size(px)
         .build()
 }
+
+/** Test tag on [StationMonogramTile], whose initials are hidden from the semantics tree. */
+internal const val STATION_MONOGRAM_TAG = "station_monogram"
 
 // Mid lightness keeps white initials readable on every hue.
 private const val MONOGRAM_SATURATION = 0.45f

@@ -1,5 +1,6 @@
 package com.cascadiacollections.sir.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ListItem
@@ -44,13 +45,7 @@ fun StationRow(
     playback: PlaybackStatus = PlaybackStatus.LIVE,
     trailing: @Composable (() -> Unit)? = null
 ) {
-    // A station just tapped is on its way, not paused.
-    val selectedLabel = when (playback) {
-        PlaybackStatus.LIVE -> R.string.station_now_playing
-        PlaybackStatus.CONNECTING -> R.string.status_connecting
-        PlaybackStatus.RECONNECTING -> R.string.stream_reconnecting
-        PlaybackStatus.FAILED, PlaybackStatus.IDLE -> R.string.station_paused
-    }
+    val selectedLabel = playback.stateLabelRes
     ListItem(
         modifier = modifier.combinedClickable(
             enabled = station.isPlayable,
@@ -86,6 +81,22 @@ fun StationRow(
         )
     }
 }
+
+/**
+ * What the selected station is doing, in a word or two: "Now playing", "Connecting…",
+ * "Reconnecting…", or "Paused" when nothing is sounding or on its way. The selected row's
+ * supporting line, and the state TalkBack reads on the play/pause buttons, whose own label
+ * names the action ("Pause") rather than the state.
+ */
+@get:StringRes
+internal val PlaybackStatus.stateLabelRes: Int
+    // A station just tapped is on its way, not paused.
+    get() = when (this) {
+        PlaybackStatus.LIVE -> R.string.station_now_playing
+        PlaybackStatus.CONNECTING -> R.string.status_connecting
+        PlaybackStatus.RECONNECTING -> R.string.stream_reconnecting
+        PlaybackStatus.FAILED, PlaybackStatus.IDLE -> R.string.station_paused
+    }
 
 @Composable
 @ReadOnlyComposable

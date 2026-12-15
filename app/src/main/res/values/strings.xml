@@ -263,6 +263,10 @@
     <string name="top_tracks_month">This Month</string>
     <string name="top_tracks_all_time">All Time</string>
     <string name="top_tracks_empty">No repeated tracks yet.</string>
+    <plurals name="top_track_play_count_description">
+        <item quantity="one">played %1$d time</item>
+        <item quantity="other">played %1$d times</item>
+    </plurals>
     <string name="recently_heard">Recently Heard</string>
     <string name="recently_heard_empty">No Tracks Yet</string>
     <string name="recently_heard_empty_description">Tracks you hear while listening appear here.</string>

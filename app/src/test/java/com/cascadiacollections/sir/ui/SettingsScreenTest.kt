@@ -2,6 +2,7 @@ package com.cascadiacollections.sir.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -76,8 +77,9 @@ class SettingsScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Bass").assertIsDisplayed()
-        composeRule.onNodeWithText("Treble").assertIsDisplayed()
+        // The band names label their sliders, so they are found as content descriptions.
+        composeRule.onNodeWithContentDescription("Bass").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Treble").assertIsDisplayed()
     }
 
     @Test

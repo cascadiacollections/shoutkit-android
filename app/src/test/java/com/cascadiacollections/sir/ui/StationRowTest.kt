@@ -3,6 +3,7 @@ package com.cascadiacollections.sir.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
@@ -35,7 +36,7 @@ class StationRowTest {
         }
 
         composeRule.onNodeWithText("Station A").assertIsDisplayed()
-        composeRule.onNodeWithText("SA").assertIsDisplayed()
+        composeRule.onNodeWithTag(STATION_MONOGRAM_TAG, useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -71,7 +72,7 @@ class StationRowTest {
             }
         }
 
-        composeRule.onNodeWithText("SA").assertIsDisplayed()
+        composeRule.onNodeWithTag(STATION_MONOGRAM_TAG, useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -83,7 +84,7 @@ class StationRowTest {
             }
         }
 
-        composeRule.onNodeWithText("SA").assertIsDisplayed()
+        composeRule.onNodeWithTag(STATION_MONOGRAM_TAG, useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -103,7 +104,7 @@ class StationRowTest {
             SirTheme { StationRow(station = stationWithoutArtwork, isPlaying = true, onPlay = {}) }
         }
 
-        composeRule.onNodeWithText("SA").assertIsDisplayed()
+        composeRule.onNodeWithTag(STATION_MONOGRAM_TAG, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Now playing").assertIsDisplayed()
     }
 

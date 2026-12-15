@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.cascadiacollections.sir.CastFeatureManager
 import com.cascadiacollections.sir.CastModuleState
 import com.cascadiacollections.sir.LiveAudioLevels
@@ -100,10 +102,9 @@ fun SirAppShell(
                         selected = tab == selectedTab,
                         onClick = { onSelectTab(tab) },
                         icon = {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = stringResource(tab.labelRes)
-                            )
+                            // The label below names the tab; describing the icon as well made
+                            // TalkBack say "Listen, Listen".
+                            Icon(imageVector = tab.icon, contentDescription = null)
                         },
                         label = { Text(stringResource(tab.labelRes)) },
                         navigationSuiteType = layoutType
@@ -118,7 +119,13 @@ fun SirAppShell(
             Scaffold(
                 topBar = {
                     TopAppBar(
-                        title = { Text(stringResource(selectedTab.labelRes)) },
+                        // Material's top app bar does not mark its title as a heading.
+                        title = {
+                            Text(
+                                text = stringResource(selectedTab.labelRes),
+                                modifier = Modifier.semantics { heading() }
+                            )
+                        },
                         actions = {
                             if (uiState.isPlaying && uiState.trackTitle != null) {
                                 IconButton(onClick = {

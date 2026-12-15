@@ -231,6 +231,9 @@
     <string name="top_tracks_month">本月</string>
     <string name="top_tracks_all_time">全部</string>
     <string name="top_tracks_empty">还没有重复播放的曲目。</string>
+    <plurals name="top_track_play_count_description">
+        <item quantity="other">播放 %1$d 次</item>
+    </plurals>
     <string name="recently_heard">最近听过</string>
     <string name="recently_heard_empty">暂无曲目</string>
     <string name="recently_heard_empty_description">收听时听到的曲目会显示在这里。</string>
