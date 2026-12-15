@@ -1,4 +1,4 @@
-package com.cascadiacollections.sir
+package com.cascadiacollections.sir.core.playback
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -8,16 +8,16 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import com.cascadiacollections.sir.core.playback.NetworkWatch
 
 /**
- * [NetworkWatch] over `ConnectivityManager.registerDefaultNetworkCallback`.
+ * [NetworkWatch] over `ConnectivityManager.registerDefaultNetworkCallback`, used by the
+ * phone's and the watch's playback services.
  *
  * Events reach the listener on [handler]'s thread (the service's main thread). A callback
  * that was unregistered while an event for it was in flight is ignored, so nothing arrives
  * after [unregister].
  */
-internal class DefaultNetworkWatch(context: Context, private val handler: Handler) : NetworkWatch {
+class DefaultNetworkWatch(context: Context, private val handler: Handler) : NetworkWatch {
 
     private val connectivity: ConnectivityManager? = context.getSystemService(ConnectivityManager::class.java)
     private var callback: ConnectivityManager.NetworkCallback? = null
@@ -66,6 +66,25 @@ internal class DefaultNetworkWatch(context: Context, private val handler: Handle
             connectivity?.unregisterNetworkCallback(registered)
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "Network callback was not registered", e)
+        }
+    }
+
+    /**
+     * `reportNetworkConnectivity(network, false)`: the system probes [network] again. If the
+     * probe fails, the network loses `NET_CAPABILITY_VALIDATED` (reported as [NetworkWatch.Listener.onLost]),
+     * and gains it back once a later probe passes. A probe that passes changes nothing.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    override fun recheck(network: Long) {
+        val cm = connectivity ?: return
+        // Network.fromNetworkHandle is API 28; the watch (API 30+) is the caller that needs it.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        try {
+            cm.reportNetworkConnectivity(Network.fromNetworkHandle(network), false)
+        } catch (e: RuntimeException) {
+            // An unknown handle (IllegalArgumentException), or a SecurityException without
+            // INTERNET. The resume still works when the network is lost or replaced.
+            Log.w(TAG, "Could not ask for the network to be rechecked", e)
         }
     }
 

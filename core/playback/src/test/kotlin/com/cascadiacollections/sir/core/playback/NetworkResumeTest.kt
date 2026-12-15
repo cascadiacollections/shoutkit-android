@@ -1,6 +1,8 @@
 package com.cascadiacollections.sir.core.playback
 
 import assertk.assertThat
+import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNull
@@ -15,6 +17,7 @@ class NetworkResumeTest {
         var listener: NetworkWatch.Listener? = null
         var registrations = 0
         var unregistrations = 0
+        val rechecks = mutableListOf<Long>()
 
         val isRegistered: Boolean get() = listener != null
 
@@ -32,6 +35,15 @@ class NetworkResumeTest {
             if (listener == null) return
             listener = null
             unregistrations++
+        }
+
+        override fun recheck(network: Long) {
+            rechecks += network
+        }
+
+        /** The network stays connected but fails a probe: the platform drops VALIDATED. */
+        fun loseValidation() {
+            current?.let { listener?.onLost(it) }
         }
 
         fun goOffline() {
@@ -219,7 +231,78 @@ class NetworkResumeTest {
         assertThat(resumed).isEqualTo(NetworkResume.MAX_RESUMES + 1)
     }
 
+    @Test
+    fun `asks for no recheck unless told to`() {
+        watch.current = WIFI
+        resume.onGaveUp(StreamFailure.NoNetwork, playbackWanted = true)
+
+        assertThat(watch.rechecks).isEmpty()
+    }
+
+    @Test
+    fun `a proxied network that stays up is rechecked, and resumes once it validates again`() {
+        // The watch: its network is the phone's Bluetooth proxy, which stays connected while
+        // the phone has no signal. The recheck makes the platform probe it; the probe fails
+        // (no VALIDATED), and the next passing probe brings it back as validated.
+        val watchResume = NetworkResume(
+            clock = { now },
+            watch = watch,
+            otherAudioActive = { otherAudio },
+            onResume = { resumed++ },
+            recheckOnGiveUp = true
+        )
+        watch.current = BLUETOOTH_PROXY
+
+        watchResume.onGaveUp(StreamFailure.NoNetwork, playbackWanted = true)
+        assertThat(watch.rechecks).containsExactly(BLUETOOTH_PROXY)
+        assertThat(resumed).isEqualTo(0)
+
+        watch.loseValidation()
+        watch.connect(BLUETOOTH_PROXY)
+
+        assertThat(resumed).isEqualTo(1)
+        assertThat(watch.isRegistered).isFalse()
+    }
+
+    @Test
+    fun `a recheck that passes leaves a station that is down alone`() {
+        val watchResume = NetworkResume(
+            clock = { now },
+            watch = watch,
+            otherAudioActive = { otherAudio },
+            onResume = { resumed++ },
+            recheckOnGiveUp = true
+        )
+        watch.current = BLUETOOTH_PROXY
+
+        watchResume.onGaveUp(StreamFailure.Transient, playbackWanted = true)
+        // The probe passes: the platform reports the same validated network again.
+        watch.connect(BLUETOOTH_PROXY)
+
+        assertThat(resumed).isEqualTo(0)
+        assertThat(watchResume.isWaiting).isTrue()
+    }
+
+    @Test
+    fun `nothing to recheck while offline, and nothing for a dead station`() {
+        val watchResume = NetworkResume(
+            clock = { now },
+            watch = watch,
+            otherAudioActive = { otherAudio },
+            onResume = { resumed++ },
+            recheckOnGiveUp = true
+        )
+
+        watchResume.onGaveUp(StreamFailure.NoNetwork, playbackWanted = true)
+        watchResume.reset()
+        watch.current = BLUETOOTH_PROXY
+        watchResume.onGaveUp(StreamFailure.StationUnavailable(404), playbackWanted = true)
+
+        assertThat(watch.rechecks).isEmpty()
+    }
+
     private companion object {
+        const val BLUETOOTH_PROXY = 102L
         const val WIFI = 100L
         const val CELLULAR = 101L
     }

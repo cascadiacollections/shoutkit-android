@@ -64,12 +64,12 @@ import com.cascadiacollections.sir.core.playback.EndOfStreamAction
 import com.cascadiacollections.sir.core.playback.EqualizerCurves
 import com.cascadiacollections.sir.core.playback.EqualizerPreset
 import com.cascadiacollections.sir.core.playback.FinishedBroadcastPolicy
-import com.cascadiacollections.sir.core.playback.NetworkResume
 import com.cascadiacollections.sir.core.playback.PausedRelease
 import com.cascadiacollections.sir.core.playback.PlaybackBufferConfig
 import com.cascadiacollections.sir.core.playback.PlaybackLocks
 import com.cascadiacollections.sir.core.playback.RawStreamMetadata
 import com.cascadiacollections.sir.core.playback.RecoveryDecision
+import com.cascadiacollections.sir.core.playback.ServiceNetworkResume
 import com.cascadiacollections.sir.core.playback.SleepTimerRestore
 import com.cascadiacollections.sir.core.playback.StallCeiling
 import com.cascadiacollections.sir.core.playback.StreamConfig
@@ -127,14 +127,8 @@ class RadioPlaybackService : MediaLibraryService() {
     // Once the reconnect budget gives up on a dropped connection, waits (up to ten minutes)
     // for the network to come back and resumes. Listens to the network only while waiting.
     private val networkResume by lazy {
-        NetworkResume(
-            clock = SystemClock::elapsedRealtime,
-            watch = DefaultNetworkWatch(this, sleepTimerHandler),
-            otherAudioActive = ::isOtherAudioActive,
-            onResume = ::resumeAfterNetworkReturn
-        )
+        ServiceNetworkResume.create(this, sleepTimerHandler, onResume = ::resumeAfterNetworkReturn, logTag = TAG)
     }
-    private var networkResumeExpiry: Runnable? = null
 
     // Settings → Playback → "Loop finished broadcasts" (finite media only; live streams rejoin).
     private var loopFinishedBroadcasts = false
@@ -1165,34 +1159,10 @@ class RadioPlaybackService : MediaLibraryService() {
      * on screen meanwhile.
      */
     private fun waitForNetwork(failure: StreamFailure) {
-        cancelNetworkResumeExpiry()
-        val windowMs = networkResume.onGaveUp(failure, playbackWanted = player?.playWhenReady == true) ?: return
-        Log.i(TAG, "Waiting up to ${windowMs / MS_PER_MINUTE} minutes for the network")
-        scheduleNetworkResumeExpiry(windowMs)
-    }
-
-    private fun scheduleNetworkResumeExpiry(delayMs: Long) {
-        val runnable = Runnable {
-            networkResumeExpiry = null
-            if (!networkResume.isWaiting) return@Runnable
-            val remainingMs = networkResume.onExpiryCheck()
-            if (remainingMs != null) {
-                scheduleNetworkResumeExpiry(remainingMs)
-            } else {
-                Log.i(TAG, "Stopped waiting for the network")
-            }
-        }
-        networkResumeExpiry = runnable
-        sleepTimerHandler.postDelayed(runnable, delayMs)
-    }
-
-    private fun cancelNetworkResumeExpiry() {
-        networkResumeExpiry?.let { sleepTimerHandler.removeCallbacks(it) }
-        networkResumeExpiry = null
+        networkResume.waitForNetwork(failure, playbackWanted = player?.playWhenReady == true)
     }
 
     private fun resetNetworkResume() {
-        cancelNetworkResumeExpiry()
         networkResume.reset()
     }
 
@@ -1202,22 +1172,12 @@ class RadioPlaybackService : MediaLibraryService() {
      * attempts, so it doesn't count as the listener's Retry.
      */
     private fun resumeAfterNetworkReturn() {
-        cancelNetworkResumeExpiry()
         val p = player ?: return
         if (!p.playWhenReady || p.playbackState != Player.STATE_IDLE) return
-        Log.i(TAG, "Network is back: resuming")
         reportedFailure?.let { reportFailure(it, retrying = true) }
         p.seekToDefaultPosition()
         p.prepare()
     }
-
-    /**
-     * Whether resuming now would talk over something: another app playing media, or a call.
-     * Our own player is idle while waiting, so any music playing is someone else's, and
-     * ExoPlayer would take audio focus from it the moment it started.
-     */
-    private fun isOtherAudioActive(): Boolean =
-        audioManager.mode != AudioManager.MODE_NORMAL || audioManager.isMusicActive
 
     /**
      * `STATE_ENDED`: either a live stream whose server closed the connection, or a finite
