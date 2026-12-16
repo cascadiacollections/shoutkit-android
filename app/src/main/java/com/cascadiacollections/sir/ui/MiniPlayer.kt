@@ -134,7 +134,7 @@ fun MiniPlayer(
                     )
                 }
                 // The label names the action ("Pause"); the state says what is happening now.
-                val playbackState = stringResource(state.status.stateLabelRes)
+                val playbackState = stringResource(state.transportStateRes)
                 IconButton(
                     onClick = onToggle,
                     enabled = !isIdle,

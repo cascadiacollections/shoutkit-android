@@ -85,7 +85,7 @@
     <string name="station_now_playing">Now playing</string>
     <string name="station_paused">Paused</string>
     <string name="play_station">Play station</string>
-    <string name="play_default_stream">Back to SIR stream</string>
+    <string name="play_default_stream">Back to default stream</string>
     <string name="clear_recent_stations">Clear history</string>
     <string name="remove_from_recents">Remove from Recently Played</string>
     <string name="unknown_track">Unknown Track</string>

@@ -16,7 +16,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.cascadiacollections.sir.PlaybackStatus
 import com.cascadiacollections.sir.R
+import com.cascadiacollections.sir.RadioUiState
 import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.displayedFailure
+import com.cascadiacollections.sir.status
 
 /**
  * A single station row, shared by the browse and library tabs.
@@ -85,8 +88,8 @@ fun StationRow(
 /**
  * What the selected station is doing, in a word or two: "Now playing", "Connecting…",
  * "Reconnecting…", or "Paused" when nothing is sounding or on its way. The selected row's
- * supporting line, and the state TalkBack reads on the play/pause buttons, whose own label
- * names the action ("Pause") rather than the state.
+ * supporting line, and (through [transportStateRes]) the state TalkBack reads on the
+ * play/pause buttons, whose own label names the action ("Pause") rather than the state.
  */
 @get:StringRes
 internal val PlaybackStatus.stateLabelRes: Int
@@ -96,6 +99,20 @@ internal val PlaybackStatus.stateLabelRes: Int
         PlaybackStatus.CONNECTING -> R.string.status_connecting
         PlaybackStatus.RECONNECTING -> R.string.stream_reconnecting
         PlaybackStatus.FAILED, PlaybackStatus.IDLE -> R.string.station_paused
+    }
+
+/**
+ * The state TalkBack reads on the play/pause buttons: [stateLabelRes], except after a failure,
+ * where it is the failure's short text ("Stream error", "No connection") that the status badge
+ * and mini player show, so "Retry" is not paired with "Paused".
+ */
+@get:StringRes
+internal val RadioUiState.transportStateRes: Int
+    get() = when (status) {
+        PlaybackStatus.FAILED ->
+            displayedFailure?.displayMessageRes(short = true) ?: R.string.failure_stream_error_short
+
+        else -> status.stateLabelRes
     }
 
 @Composable

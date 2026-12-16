@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,6 +34,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSliderState
@@ -426,6 +429,9 @@ fun SettingsContent(
 
 private val EQUALIZER_LABEL_MIN_WIDTH = 72.dp
 
+/** The equalizer sliders' touch target height: the 48 dp minimum (the thumb is 44 dp). */
+private val EQUALIZER_SLIDER_TARGET_HEIGHT = 48.dp
+
 private val EQUALIZER_BAND_LABEL_RES = listOf(
     R.string.equalizer_band_bass,
     R.string.equalizer_band_low_mid,
@@ -484,6 +490,7 @@ private fun EqualizerBandSliders(
                 )
                 val sliderState = rememberSliderState(value = gain, trackRange = -1f..1f)
                 sliderState.value = gain
+                val interactionSource = remember { MutableInteractionSource() }
                 Slider(
                     state = sliderState,
                     onValueChange = { updated ->
@@ -492,7 +499,20 @@ private fun EqualizerBandSliders(
                     onValueChangeFinished = { onGainsSettled(latestGains) },
                     modifier = Modifier
                         .weight(1f)
-                        .semantics { contentDescription = label }
+                        .semantics { contentDescription = label },
+                    interactionSource = interactionSource,
+                    thumb = {
+                        // Slider already reserves 48 dp of layout, but its accessibility node and
+                        // touch area are only as tall as the 44 dp thumb. The default thumb in a
+                        // 48 dp slot brings them to the minimum target, with the thumb, the
+                        // track and the row height unchanged.
+                        Box(
+                            modifier = Modifier.height(EQUALIZER_SLIDER_TARGET_HEIGHT),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            SliderDefaults.Thumb(interactionSource = interactionSource)
+                        }
+                    }
                 )
             }
         }
