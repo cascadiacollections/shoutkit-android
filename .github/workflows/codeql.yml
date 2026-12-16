@@ -1,5 +1,11 @@
 name: "CodeQL"
 
+# Advanced setup, replacing CodeQL default setup. Default setup's autobuild can't analyze
+# Kotlin 2.5.0 (see the override step below), and it builds every variant, release included
+# (~24 min), where debug builds are enough to extract all main Kotlin and Java sources.
+# Uploads from this workflow are rejected while default setup is on, so default setup must
+# be turned off in Settings > Code security when this workflow is enabled.
+
 on:
   push:
     branches: [ "main" ]
@@ -7,27 +13,23 @@ on:
     branches: [ "main" ]
   schedule:
     - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  analyze:
-    name: Analyze (${{ matrix.language }})
+  actions:
+    name: Analyze (actions)
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
     permissions:
-      security-events: write
-      packages: read
-      actions: read
       contents: read
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - language: java-kotlin
-            build-mode: none
+      security-events: write
 
     steps:
       - name: Checkout repository
@@ -38,10 +40,103 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
+          languages: actions
+          build-mode: none
+          queries: security-extended
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          category: "/language:${{matrix.language}}"
+          category: "/language:actions"
+
+  java-kotlin:
+    name: Analyze (java-kotlin)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up mise
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install: true
+          cache: true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Install Android SDK platform
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -d "${ANDROID_HOME}/platforms/android-37.1" ]; then
+            yes | $SDKMANAGER "platforms;android-37.1"
+          fi
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: java-kotlin
+          build-mode: manual
+          queries: security-extended
+
+      # The CodeQL Kotlin extractor (CLI 2.27.7, current as of 2026-12-16) aborts with
+      # "Kotlin version 2.5.0 is too recent. CodeQL currently supports versions below 2.4.30".
+      # Support for 2.5.0 was merged upstream and then held back (github/codeql#23167).
+      # The app keeps building with the catalog's Kotlin 2.5.x. This step rewrites only this
+      # job's checkout to 2.4.21, the compiler main used until #370, so CodeQL can extract it.
+      # TODO: delete this step once a CodeQL bundle extracts the catalog's Kotlin version.
+      - name: Compile CodeQL analysis with Kotlin 2.4.21
+        run: |
+          set -euo pipefail
+          file=gradle/libs.versions.toml
+          if ! grep -qE '^kotlin = "2\.5\.[0-9]+"$' "$file"; then
+            echo "::error::Expected kotlin = \"2.5.x\" in $file so this job can override it for CodeQL."
+            echo "Update the override, or remove this step once CodeQL supports the catalog's Kotlin."
+            grep '^kotlin = ' "$file" || true
+            exit 1
+          fi
+          sed -i -E 's/^kotlin = "2\.5\.[0-9]+"$/kotlin = "2.4.21"/' "$file"
+          grep -q '^kotlin = "2.4.21"$' "$file"
+          # Sources use `val _ = ...` (unnamed local variables), stable in 2.5 but opt-in on
+          # 2.4. Enable it for the app's own Kotlin compile tasks only (build-logic is an
+          # included build, so it has a parent, and doesn't need it). 2.4 warns about the
+          # opt-in, and the root build.gradle.kts makes warnings errors, so turn that off
+          # here; Android CI still enforces it on the real 2.5 build. projectsEvaluated
+          # registers this after build.gradle.kts's own configureEach, so it runs last.
+          cat > "$RUNNER_TEMP/codeql-kotlin-2.4.gradle" <<'GRADLE'
+          if (gradle.parent == null) {
+              gradle.projectsEvaluated {
+                  allprojects {
+                      tasks.configureEach { task ->
+                          if (task.class.name.startsWith('org.jetbrains.kotlin.gradle.tasks.')
+                                  && task.hasProperty('compilerOptions')) {
+                              task.compilerOptions.freeCompilerArgs.add('-XXLanguage:+UnnamedLocalVariables')
+                              task.compilerOptions.allWarningsAsErrors.set(false)
+                          }
+                      }
+                  }
+              }
+          }
+          GRADLE
+
+      # Debug builds of every module and flavor (play needs no Firebase config) cover all main
+      # sources, wear and play included. Every compile task runs, so the extractor sees all
+      # sources rather than cache hits.
+      - name: Build debug for CodeQL
+        run: >-
+          ./gradlew assembleDebug --no-daemon --no-build-cache --no-configuration-cache --rerun-tasks
+          --init-script "$RUNNER_TEMP/codeql-kotlin-2.4.gradle"
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "/language:java-kotlin"
