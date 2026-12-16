@@ -67,11 +67,13 @@ import com.cascadiacollections.sir.core.playback.FinishedBroadcastPolicy
 import com.cascadiacollections.sir.core.playback.PausedRelease
 import com.cascadiacollections.sir.core.playback.PlaybackBufferConfig
 import com.cascadiacollections.sir.core.playback.PlaybackLocks
+import com.cascadiacollections.sir.core.playback.PlaylistResolution
 import com.cascadiacollections.sir.core.playback.RawStreamMetadata
 import com.cascadiacollections.sir.core.playback.RecoveryDecision
 import com.cascadiacollections.sir.core.playback.ServiceNetworkResume
 import com.cascadiacollections.sir.core.playback.SleepTimerRestore
 import com.cascadiacollections.sir.core.playback.StallCeiling
+import com.cascadiacollections.sir.core.playback.StreamCandidates
 import com.cascadiacollections.sir.core.playback.StreamConfig
 import com.cascadiacollections.sir.core.playback.StreamEndpoint
 import com.cascadiacollections.sir.core.playback.StreamEndpoints
@@ -81,6 +83,7 @@ import com.cascadiacollections.sir.core.playback.StreamMetadataResolver
 import com.cascadiacollections.sir.core.playback.StreamRecovery
 import com.cascadiacollections.sir.core.playback.StreamSource
 import com.cascadiacollections.sir.core.playback.StreamSourceResolver
+import com.cascadiacollections.sir.core.playback.StreamUrlKind
 import com.cascadiacollections.sir.notificationcolors.NotificationAccentColor
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -194,12 +197,20 @@ class RadioPlaybackService : MediaLibraryService() {
 
     // Current stream URL (may be a directory station or a debug override). This is the
     // station's own URL, used to tell whether a selection actually changed; what the
-    // player opens is currentEndpoint, which differs when the URL is a .pls/.m3u playlist.
+    // player opens is currentEndpoint, which differs when the URL is a playlist.
     private var currentStreamUrl: String = DEFAULT_STREAM_URL
 
-    // What the player is actually pointed at for currentStreamUrl. Kept for the life of
-    // the selection, so reconnects re-prepare the same item and never re-fetch the playlist.
+    // What the player is actually pointed at for currentStreamUrl: one of candidates. Kept
+    // for the life of the selection, so reconnects re-prepare it and never re-fetch the playlist.
     private var currentEndpoint: StreamEndpoint = StreamEndpoint(DEFAULT_STREAM_URL)
+
+    // Every stream currentStreamUrl resolved to (a playlist's entries), tried in order until
+    // one plays; a single entry for a plain stream URL.
+    private var candidates: StreamCandidates = StreamCandidates.of(currentEndpoint)
+
+    // The station URL whose failure was last checked for being an unnamed playlist, so a
+    // station is probed at most once per selection.
+    private var probedStreamUrl: String? = null
 
     // The most recent source anything asked to adopt. A playlist fetch suspends, so an
     // older request can finish after a newer one; it must not win.
@@ -207,15 +218,19 @@ class RadioPlaybackService : MediaLibraryService() {
 
     // In-flight or finished playlist resolution, keyed by the URL it is for, so the
     // selection collector and onAddMediaItems resolving the same station share one fetch.
-    private var endpointResolution: Pair<String, Deferred<StreamEndpoint>>? = null
+    private var endpointResolution: Pair<String, Deferred<List<StreamEndpoint>>>? = null
 
     private val playlistFetcher by lazy {
         StationPlaylistFetcher(StreamingHttpClientProvider.client, USER_AGENT)
     }
 
-    // Follows a .pls/.m3u station URL to its stream. A seam so tests can hold the fetch open.
+    // Follows a playlist station URL to its streams. A seam so tests can hold the fetch open.
     @VisibleForTesting
-    internal var resolvePlaylist: suspend (String) -> StreamEndpoint = { playlistFetcher.resolve(it) }
+    internal var resolvePlaylist: suspend (String) -> List<StreamEndpoint> = { playlistFetcher.resolve(it) }
+
+    // Reads a station URL that failed to play as audio as a playlist; see probeForPlaylist.
+    @VisibleForTesting
+    internal var probePlaylist: suspend (String) -> PlaylistResolution = { playlistFetcher.resolution(it) }
 
     // Display title for the current stream; null falls back to the bundled station name
     private var currentStationTitle: String? = null
@@ -763,6 +778,7 @@ class RadioPlaybackService : MediaLibraryService() {
                 when (playbackState) {
                     Player.STATE_READY -> {
                         recovery.onReady()
+                        candidates.onReady()
                         resetNetworkResume()
                         stallCeiling.clear()
                         reportFailure(null)
@@ -854,7 +870,7 @@ class RadioPlaybackService : MediaLibraryService() {
                 stallCeiling.clear()
                 val failure = error.toStreamFailure()
                 Log.e(TAG, "Player error (attempt ${recovery.attemptLabel}, $failure)", error)
-                recover(failure)
+                failOver(failure)
             }
         })
 
@@ -1137,6 +1153,82 @@ class RadioPlaybackService : MediaLibraryService() {
     }
 
     /**
+     * A stream failed: before anything of this station has played, the next entry of its
+     * playlist is tried first, without spending the reconnect budget ([StreamCandidates]). A
+     * plain URL that the player could not read as audio is checked once for being a playlist
+     * served without a playlist name ([probeForPlaylist]). Otherwise, and once every entry
+     * failed, the reconnect budget decides, starting again from the first entry.
+     */
+    private fun failOver(failure: StreamFailure) {
+        if (player?.playWhenReady == true) {
+            candidates.next()?.let { next ->
+                Log.w(TAG, "Stream ${currentEndpoint.url} failed ($failure); trying ${next.url}")
+                pointPlayerAt(next, prepare = true)
+                return
+            }
+            if (shouldProbeForPlaylist(failure)) {
+                probeForPlaylist(failure)
+                return
+            }
+        }
+        // Every entry failed: the reconnect (or the listener's Retry) starts from the first.
+        if (candidates.current != currentEndpoint) pointPlayerAt(candidates.current, prepare = false)
+        recover(failure)
+    }
+
+    /** Gives the player [endpoint] in place of the current entry, keeping the station. */
+    private fun pointPlayerAt(endpoint: StreamEndpoint, prepare: Boolean) {
+        currentEndpoint = endpoint
+        timeShift.reset()
+        val p = player ?: return
+        p.setMediaItem(buildMediaItem())
+        if (prepare) p.prepare()
+    }
+
+    /**
+     * A station URL with no playlist name that the player could not read as audio (a body it
+     * does not recognise, or a Content-Type it refuses) may still be a playlist, such as
+     * `/listen` served as `audio/x-scpls`, or HLS under a plain name. The browser extension
+     * checks every such URL's Content-Type before playing; here that costs nothing until the
+     * player has failed, and then it is checked once.
+     */
+    private fun shouldProbeForPlaylist(failure: StreamFailure): Boolean {
+        val unreadable = failure == StreamFailure.Unplayable ||
+            (failure is StreamFailure.StationUnavailable && failure.responseCode == null)
+        return unreadable &&
+            !candidates.hasPlayed &&
+            candidates.endpoints.size == 1 &&
+            probedStreamUrl != currentStreamUrl &&
+            currentEndpoint == StreamEndpoint(currentStreamUrl) &&
+            StreamEndpoints.classify(currentStreamUrl) == StreamUrlKind.DIRECT
+    }
+
+    /**
+     * Reads the current station URL as a playlist. If it is one, its streams (or the URL
+     * as HLS) are tried as if the station had named it; if not, [failure] goes to the
+     * reconnect budget as usual. "Reconnecting…" shows meanwhile.
+     */
+    private fun probeForPlaylist(failure: StreamFailure) {
+        val url = currentStreamUrl
+        probedStreamUrl = url
+        reportFailure(failure, retrying = true)
+        serviceScope.launch {
+            val resolution = probePlaylist(url)
+            // A new station, or a pause, while the check ran: it no longer matters.
+            if (url != currentStreamUrl || player?.playWhenReady != true) return@launch
+            when (resolution) {
+                is PlaylistResolution.Streams, PlaylistResolution.Hls -> {
+                    Log.w(TAG, "Stream $url is a playlist: $resolution")
+                    candidates = StreamCandidates(StreamEndpoints.fromResolution(url, resolution))
+                    pointPlayerAt(candidates.current, prepare = true)
+                }
+
+                PlaylistResolution.NotPlaylist, is PlaylistResolution.Failed -> recover(failure)
+            }
+        }
+    }
+
+    /**
      * Spends the reconnect budget on [failure], or doesn't.
      *
      * Only playback someone asked for is recovered or reported. A cold launch prepares the
@@ -1263,7 +1355,7 @@ class RadioPlaybackService : MediaLibraryService() {
         Log.w(TAG, "Stream stalled past the ceiling (attempt ${recovery.attemptLabel})")
         cancelReconnect()
         player?.stop()
-        recover(StreamFailure.Stalled)
+        failOver(StreamFailure.Stalled)
     }
 
     private fun scheduleReconnect(delayMs: Long) {
@@ -1684,10 +1776,12 @@ class RadioPlaybackService : MediaLibraryService() {
         currentStationId = source.stationId
         requestedStreamUrl = source.url
         if (source.url == currentStreamUrl) return null
-        val endpoint = endpointFor(source)
+        val endpoints = endpointsFor(source)
         if (source.url == currentStreamUrl || source.url != requestedStreamUrl) return null
         currentStreamUrl = source.url
-        currentEndpoint = endpoint
+        candidates = StreamCandidates(endpoints)
+        currentEndpoint = candidates.current
+        probedStreamUrl = null
         // Only the current station's resolution is worth keeping: picking another
         // station and coming back is a new selection and fetches the playlist again.
         if (endpointResolution?.first != source.url) endpointResolution = null
@@ -1702,11 +1796,11 @@ class RadioPlaybackService : MediaLibraryService() {
     }
 
     /**
-     * The endpoint to open for [source], fetching its playlist when it is one. Concurrent
+     * The streams to try for [source], fetching its playlist when it is one. Concurrent
      * callers for the same URL share one fetch; failures fall back to the URL itself.
      */
-    private suspend fun endpointFor(source: StreamSource): StreamEndpoint {
-        StreamEndpoints.withoutFetch(source.url, source.isHls)?.let { return it }
+    private suspend fun endpointsFor(source: StreamSource): List<StreamEndpoint> {
+        StreamEndpoints.withoutFetch(source.url, source.isHls)?.let { return listOf(it) }
         val pending = endpointResolution?.takeIf { it.first == source.url }?.second
             ?: serviceScope.async { resolvePlaylist(source.url) }
                 .also { endpointResolution = source.url to it }

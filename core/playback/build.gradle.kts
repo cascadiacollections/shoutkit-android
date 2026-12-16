@@ -9,6 +9,9 @@ android {
 
 dependencies {
     implementation(libs.androidx.annotation)
+    // Playlist entries are parsed and resolved with HttpUrl; OkHttpPlaylistSource fetches them.
+    api(platform(libs.okhttp.bom))
+    api(libs.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.assertk)

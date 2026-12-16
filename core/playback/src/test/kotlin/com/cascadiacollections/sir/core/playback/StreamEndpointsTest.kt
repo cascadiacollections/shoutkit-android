@@ -54,34 +54,36 @@ class StreamEndpointsTest {
     }
 
     @Test
-    fun `playlist entry becomes the endpoint`() {
-        val endpoint = StreamEndpoints.fromPlaylist(
-            "http://example.com/listen.pls",
-            "[playlist]\nFile1=http://example.com:8000/stream\n"
-        )
-
-        assertThat(endpoint).isEqualTo(StreamEndpoint("http://example.com:8000/stream"))
+    fun `every playlist format is fetched first`() {
+        for (name in listOf("a.xspf", "a.ASX", "a.wax", "a.wvx", "a.pls", "a.m3u")) {
+            assertThat(StreamEndpoints.classify("https://example.com/$name"), name).isEqualTo(StreamUrlKind.PLAYLIST)
+        }
+        assertThat(StreamEndpoints.classify("https://example.com/xspf")).isEqualTo(StreamUrlKind.DIRECT)
     }
 
     @Test
-    fun `playlist entry pointing at hls is opened as hls`() {
-        val endpoint = StreamEndpoints.fromPlaylist("http://example.com/x.m3u", "https://cdn.example.com/a.m3u8\n")
-
-        assertThat(endpoint).isEqualTo(StreamEndpoint("https://cdn.example.com/a.m3u8", isHls = true))
+    fun `a resolved playlist offers its streams in order`() {
+        val streams = listOf(StreamEndpoint("http://a.example/1"), StreamEndpoint("https://b.example/2.m3u8", true))
+        assertThat(StreamEndpoints.fromResolution(PLS, PlaylistResolution.Streams(streams))).isEqualTo(streams)
     }
 
     @Test
     fun `hls body keeps the original url as hls`() {
-        val endpoint = StreamEndpoints.fromPlaylist("https://example.com/x.m3u", "#EXTM3U\n#EXT-X-VERSION:3\n")
-
-        assertThat(endpoint).isEqualTo(StreamEndpoint("https://example.com/x.m3u", isHls = true))
+        assertThat(StreamEndpoints.fromResolution(PLS, PlaylistResolution.Hls))
+            .isEqualTo(listOf(StreamEndpoint(PLS, isHls = true)))
     }
 
     @Test
-    fun `failed or empty fetch falls back to the original url`() {
-        assertThat(StreamEndpoints.fromPlaylist("http://example.com/listen.pls", null))
-            .isEqualTo(StreamEndpoint("http://example.com/listen.pls"))
-        assertThat(StreamEndpoints.fromPlaylist("http://example.com/listen.m3u", "garbage"))
-            .isEqualTo(StreamEndpoint("http://example.com/listen.m3u"))
+    fun `failed or empty resolution falls back to the original url`() {
+        for (failure in PlaylistFailure.entries) {
+            assertThat(StreamEndpoints.fromResolution(PLS, PlaylistResolution.Failed(failure)))
+                .isEqualTo(listOf(StreamEndpoint(PLS)))
+        }
+        assertThat(StreamEndpoints.fromResolution(PLS, PlaylistResolution.NotPlaylist))
+            .isEqualTo(listOf(StreamEndpoint(PLS)))
+    }
+
+    private companion object {
+        const val PLS = "http://example.com/listen.pls"
     }
 }
