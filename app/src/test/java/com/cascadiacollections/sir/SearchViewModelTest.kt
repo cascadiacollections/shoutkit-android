@@ -30,7 +30,7 @@ class SearchViewModelTest {
     private val directory = FakeDirectory()
 
     private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
-        SearchViewModel(directory, savedState = saved).also(coroutineRule::registerViewModel)
+        SearchViewModel(directory, saved).also(coroutineRule::registerViewModel)
 
     private fun test(block: suspend TestScope.() -> Unit) = runTest(coroutineRule.testDispatcher) {
         block()
@@ -408,8 +408,7 @@ class SearchViewModelTest {
     }
 
     /** What a new process gets back: the saved values only, in a new handle. */
-    private fun SavedStateHandle.survivingProcessDeath() =
-        SavedStateHandle(keys().associateWith { get<Any?>(it) })
+    private fun SavedStateHandle.survivingProcessDeath() = SavedStateHandle(keys().associateWith { get<Any?>(it) })
 
     private class FakeDirectory : RadioDirectory {
         val calls = mutableListOf<String>()

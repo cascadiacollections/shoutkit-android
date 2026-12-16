@@ -1061,20 +1061,11 @@ class RadioPlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Handles a metadata update (ICY tags) from the player.
-     *
-     * An update belongs to the stream that produced it: the player's current item, whose
-     * media id is that station's URL (see [buildMediaItem]). It is dropped unless that is
-     * still the station asked for. While a newly picked station's `.pls`/`.m3u` playlist
-     * is fetched, the old stream keeps playing and can still announce a track, but
-     * [currentStationId] and [currentStationTitle] already name the new station, so the
-     * old stream's song was saved to Recently Heard under the new one.
-     */
-    /**
      * Timed metadata from the stream: an ICY block's StreamTitle, or the ID3 title and
      * artist frames of an HLS stream. An entry with neither (an ID3 PRIV frame, an empty
      * StreamTitle) is ignored rather than read as "no track".
      */
+    @OptIn(UnstableApi::class)
     private fun onTimedMetadata(metadata: Metadata) {
         val reported = MediaMetadata.Builder().populateFromMetadata(metadata).build()
         if (reported.title == null && reported.artist == null) return
@@ -1087,6 +1078,16 @@ class RadioPlaybackService : MediaLibraryService() {
         )
     }
 
+    /**
+     * Handles a metadata update (ICY tags) from the player.
+     *
+     * An update belongs to the stream that produced it: the player's current item, whose
+     * media id is that station's URL (see [buildMediaItem]). It is dropped unless that is
+     * still the station asked for. While a newly picked station's `.pls`/`.m3u` playlist
+     * is fetched, the old stream keeps playing and can still announce a track, but
+     * [currentStationId] and [currentStationTitle] already name the new station, so the
+     * old stream's song was saved to Recently Heard under the new one.
+     */
     @VisibleForTesting
     internal fun onStreamMetadata(mediaMetadata: MediaMetadata) {
         val source = player?.currentMediaItem?.mediaId

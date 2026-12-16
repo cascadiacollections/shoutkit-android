@@ -103,8 +103,8 @@ data class SearchUiState(
 @OptIn(FlowPreview::class)
 class SearchViewModel(
     private val directory: RadioDirectory,
-    private val shelfStore: RecentShelfStore? = null,
-    private val savedState: SavedStateHandle = SavedStateHandle()
+    private val savedState: SavedStateHandle,
+    private val shelfStore: RecentShelfStore? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -173,6 +173,7 @@ class SearchViewModel(
         val query = savedState.get<String>(KEY_QUERY).orEmpty()
         when {
             genre != null -> selectGenre(Tag(genre))
+
             query.isNotBlank() -> {
                 _uiState.update { it.copy(query = query) }
                 rerun()
@@ -471,7 +472,7 @@ class SearchViewModel(
         ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
             @Suppress("UNCHECKED_CAST")
-            return SearchViewModel(directory, shelfStore, extras.createSavedStateHandle()) as T
+            return SearchViewModel(directory, extras.createSavedStateHandle(), shelfStore) as T
         }
     }
 

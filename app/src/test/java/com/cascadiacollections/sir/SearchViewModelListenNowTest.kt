@@ -1,5 +1,6 @@
 package com.cascadiacollections.sir
 
+import androidx.lifecycle.SavedStateHandle
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.containsOnly
@@ -45,7 +46,7 @@ class SearchViewModelListenNowTest {
     )
 
     private fun viewModel(dir: RadioDirectory = directory) =
-        SearchViewModel(dir, store).also(coroutineRule::registerViewModel)
+        SearchViewModel(dir, SavedStateHandle(), store).also(coroutineRule::registerViewModel)
 
     private fun test(block: suspend TestScope.() -> Unit) = runTest(coroutineRule.testDispatcher) {
         block()
