@@ -1,8 +1,11 @@
 package com.cascadiacollections.sir
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
 import com.cascadiacollections.sir.core.directory.DiscoveryUpdate
 import com.cascadiacollections.sir.core.directory.RadioDirectory
 import com.cascadiacollections.sir.core.directory.StationSearchFilters
@@ -98,8 +101,11 @@ data class SearchUiState(
  * Saving and playing stay on [RadioBrowserViewModel], which the library tab shares.
  */
 @OptIn(FlowPreview::class)
-class SearchViewModel(private val directory: RadioDirectory, private val shelfStore: RecentShelfStore? = null) :
-    ViewModel() {
+class SearchViewModel(
+    private val directory: RadioDirectory,
+    private val savedState: SavedStateHandle,
+    private val shelfStore: RecentShelfStore? = null
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
 
@@ -146,6 +152,42 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
         loadPopularStations()
         loadGenres()
         shelfStore?.let(::observeShelf)
+        restoreSearch()
+        viewModelScope.launch { _uiState.collect(::saveSearch) }
+    }
+
+    /**
+     * A rotation keeps this view model, but when the system ends the process while the app
+     * is in the background, only the saved state comes back: the genre or text being browsed
+     * and its filters are asked again, so Browse doesn't come back empty.
+     */
+    private fun restoreSearch() {
+        val filters = StationSearchFilters(
+            bitrateMinKbps = savedState[KEY_MIN_KBPS],
+            bitrateMaxKbps = savedState[KEY_MAX_KBPS],
+            tag = savedState[KEY_FILTER_TAG],
+            countryCode = savedState[KEY_COUNTRY]
+        )
+        if (filters.isActive) _uiState.update { it.copy(filters = filters) }
+        val genre = savedState.get<String>(KEY_GENRE)
+        val query = savedState.get<String>(KEY_QUERY).orEmpty()
+        when {
+            genre != null -> selectGenre(Tag(genre))
+
+            query.isNotBlank() -> {
+                _uiState.update { it.copy(query = query) }
+                rerun()
+            }
+        }
+    }
+
+    private fun saveSearch(state: SearchUiState) {
+        savedState[KEY_QUERY] = state.query
+        savedState[KEY_GENRE] = state.selectedGenre?.name
+        savedState[KEY_MIN_KBPS] = state.filters.bitrateMinKbps
+        savedState[KEY_MAX_KBPS] = state.filters.bitrateMaxKbps
+        savedState[KEY_FILTER_TAG] = state.filters.tag
+        savedState[KEY_COUNTRY] = state.filters.countryCode
     }
 
     /**
@@ -428,9 +470,9 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
     /** [ViewModelProvider.Factory] constructing [SearchViewModel] with explicit dependencies. */
     class Factory(private val directory: RadioDirectory, private val shelfStore: RecentShelfStore? = null) :
         ViewModelProvider.Factory {
-        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
             @Suppress("UNCHECKED_CAST")
-            return SearchViewModel(directory, shelfStore) as T
+            return SearchViewModel(directory, extras.createSavedStateHandle(), shelfStore) as T
         }
     }
 
@@ -443,5 +485,12 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
 
         /** ShoutKit's Listen Now grid size. */
         const val POPULAR_LIMIT: Int = 24
+
+        private const val KEY_QUERY = "search.query"
+        private const val KEY_GENRE = "search.genre"
+        private const val KEY_MIN_KBPS = "search.minKbps"
+        private const val KEY_MAX_KBPS = "search.maxKbps"
+        private const val KEY_FILTER_TAG = "search.filterTag"
+        private const val KEY_COUNTRY = "search.country"
     }
 }

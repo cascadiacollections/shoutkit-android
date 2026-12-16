@@ -26,6 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Metadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -875,8 +876,18 @@ class RadioPlaybackService : MediaLibraryService() {
                 }
             }
 
+            // Media3 gives the item's own metadata precedence over the stream's
+            // (`ExoPlayerImpl.buildUpdatedMediaMetadata`), and every item here is titled
+            // with its station, so a StreamTitle never shows up in `mediaMetadata`: track
+            // titles come from the timed metadata itself. What is left to read here is the
+            // station's own name (icy-name), which no item sets. Reading the title here as
+            // well would read back the track this service published to the item.
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
-                onStreamMetadata(mediaMetadata)
+                onStreamMetadata(MediaMetadata.Builder().setStation(mediaMetadata.station).build())
+            }
+
+            override fun onMetadata(metadata: Metadata) {
+                onTimedMetadata(metadata)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -1047,6 +1058,24 @@ class RadioPlaybackService : MediaLibraryService() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         isRunning = false
         super.onDestroy()
+    }
+
+    /**
+     * Timed metadata from the stream: an ICY block's StreamTitle, or the ID3 title and
+     * artist frames of an HLS stream. An entry with neither (an ID3 PRIV frame, an empty
+     * StreamTitle) is ignored rather than read as "no track".
+     */
+    @OptIn(UnstableApi::class)
+    private fun onTimedMetadata(metadata: Metadata) {
+        val reported = MediaMetadata.Builder().populateFromMetadata(metadata).build()
+        if (reported.title == null && reported.artist == null) return
+        onStreamMetadata(
+            MediaMetadata.Builder()
+                .setTitle(reported.title)
+                .setArtist(reported.artist)
+                .setStation(player?.mediaMetadata?.station)
+                .build()
+        )
     }
 
     /**

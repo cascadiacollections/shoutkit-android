@@ -3,11 +3,15 @@ package com.cascadiacollections.sir
 import android.os.Bundle
 import android.os.Looper
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Metadata
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.metadata.MetadataOutput
+import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.isEmpty
+import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.HeardTrack
@@ -86,9 +90,50 @@ class RadioPlaybackServiceMetadataTest {
         assertThat(heard().filter { it.title == "Old Song" && it.stationId == newStation.id }).isEmpty()
     }
 
+    @Test
+    fun `a track the stream announces reaches the session and Recently Heard`() {
+        val (_, player) = startService()
+        runBlocking { settings.selectStation(oldStation) }
+        awaitTrue("station playing") { player.currentMediaItem?.mediaId == oldStation.url }
+
+        streamAnnounces(player, "Some Artist - Some Song")
+
+        awaitTrue("track shown") {
+            player.mediaMetadata.title == "Some Song" && player.mediaMetadata.artist == "Some Artist"
+        }
+        awaitTrue("track recorded") { heard().any { it.title == "Some Song" && it.stationId == oldStation.id } }
+    }
+
+    @Test
+    fun `a title with a dash of its own is not read again from the published track`() {
+        val (_, player) = startService()
+        runBlocking { settings.selectStation(oldStation) }
+        awaitTrue("station playing") { player.currentMediaItem?.mediaId == oldStation.url }
+
+        streamAnnounces(player, "Some Artist - Some Song - Live")
+        awaitTrue("track shown") { player.mediaMetadata.artist == "Some Artist" }
+        repeat(SETTLE_PASSES) { idleMain() }
+
+        assertThat(player.mediaMetadata.title.toString()).isEqualTo("Some Song - Live")
+        assertThat(player.mediaMetadata.artist.toString()).isEqualTo("Some Artist")
+    }
+
     // --- helpers ---
 
     private fun icy(title: String) = MediaMetadata.Builder().setTitle(title).build()
+
+    /**
+     * What Media3's MetadataRenderer does with a timed ICY block: hand it to the player's
+     * own MetadataOutput, which merges it into `mediaMetadata` and tells the listeners.
+     * Robolectric decodes no audio, so the renderer never gets that far by itself.
+     */
+    private fun streamAnnounces(player: Player, streamTitle: String) {
+        val output = player.javaClass.getDeclaredField("componentListener")
+            .apply { isAccessible = true }
+            .get(player) as MetadataOutput
+        output.onMetadata(Metadata(IcyInfo("StreamTitle='$streamTitle';".toByteArray(), streamTitle, null)))
+        idleMain()
+    }
 
     private fun heard(): List<HeardTrack> = runBlocking { history.tracks.first() }
 
@@ -119,5 +164,6 @@ class RadioPlaybackServiceMetadataTest {
     private companion object {
         const val AWAIT_ATTEMPTS = 200
         const val AWAIT_STEP_MS = 10L
+        const val SETTLE_PASSES = 20
     }
 }
