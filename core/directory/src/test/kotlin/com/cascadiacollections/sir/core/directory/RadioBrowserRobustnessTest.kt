@@ -194,7 +194,8 @@ class RadioBrowserRobustnessTest {
                             // Ends eventually, so a client that reads it all fails rather than hangs.
                             if (bytesServed >= 3 * RadioBrowserDirectory.MAX_BODY_BYTES) return -1
                             val n = minOf(byteCount, 8_192L)
-                            sink.writeUtf8(if (bytesServed == 0L) "[" + " ".repeat(n.toInt() - 1) else " ".repeat(n.toInt()))
+                            val chunk = " ".repeat(n.toInt())
+                            sink.writeUtf8(if (bytesServed == 0L) "[" + chunk.drop(1) else chunk)
                             bytesServed += n
                             return n
                         }
@@ -229,7 +230,11 @@ class RadioBrowserRobustnessTest {
         // mirrors than attempts, failover used to stop before reaching it.
         val dead = (1..4).map { "https://dead$it.example" }
         val transport = FakeTransport { url ->
-            if (url.host == "all.example") Reply.Http(body = "[" + record() + "]") else Reply.Fail(UnknownHostException())
+            if (url.host == "all.example") {
+                Reply.Http(body = "[" + record() + "]")
+            } else {
+                Reply.Fail(UnknownHostException())
+            }
         }
 
         val stations = directory(transport, mirrors = dead + "https://all.example").topStations(10).getOrThrow()

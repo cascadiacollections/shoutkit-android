@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,12 +48,12 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -406,22 +407,11 @@ private class ShelfContext(
  * neighbouring card, since the held one is about to disappear.
  */
 @Composable
-private fun Shelf(
-    title: String,
-    stations: List<Station>,
-    context: ShelfContext,
-    holdRemovesCard: Boolean = false
-) {
+private fun Shelf(title: String, stations: List<Station>, context: ShelfContext, holdRemovesCard: Boolean = false) {
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
-    var focusedKey by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(stations) {
-        val index = focusedKey?.let { key -> stations.indexOfFirst { it.shelfKey == key } } ?: -1
-        if (index < 0) return@LaunchedEffect
-        // Once this change has been laid out: is the focused card still on screen?
-        withFrameNanos { }
-        if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.scrollToItem(index)
-    }
+    val focus = remember { ShelfFocus() }
+    LaunchedEffect(stations) { focus.keepInView(stations, listState) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         LazyRow(
@@ -442,16 +432,33 @@ private fun Shelf(
                         if (holdRemovesCard) focusManager.moveFocusOffRemovedCard()
                         context.onToggleSave(station)
                     },
-                    onFocusChanged = { focused ->
-                        if (focused) {
-                            focusedKey = station.shelfKey
-                        } else if (focusedKey == station.shelfKey) {
-                            focusedKey = null
-                        }
-                    }
+                    onFocusChanged = { focused -> focus.onCardFocusChanged(station.shelfKey, focused) }
                 )
             }
         }
+    }
+}
+
+/** Which card of a shelf has focus, so a shelf that reorders can keep it on screen. */
+private class ShelfFocus {
+    private var focusedKey: String? = null
+
+    fun onCardFocusChanged(key: String, focused: Boolean) {
+        if (focused) {
+            focusedKey = key
+        } else if (focusedKey == key) {
+            focusedKey = null
+        }
+    }
+
+    /** Scrolls the focused card back into view if [stations] moved it off screen. */
+    suspend fun keepInView(stations: List<Station>, listState: LazyListState) {
+        val key = focusedKey ?: return
+        val index = stations.indexOfFirst { it.shelfKey == key }
+        if (index < 0) return
+        // Once this change has been laid out: is the focused card still on screen?
+        withFrameNanos { }
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.scrollToItem(index)
     }
 }
 
@@ -569,9 +576,9 @@ private class OkHold {
         if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) return false
         return when (event.type) {
             KeyEventType.KeyDown -> {
-                if (!isDown && event.nativeKeyEvent.repeatCount > 0) return true
-                isDown = true
-                false
+                val foreignRepeat = !isDown && event.nativeKeyEvent.repeatCount > 0
+                if (!foreignRepeat) isDown = true
+                foreignRepeat
             }
 
             KeyEventType.KeyUp -> {

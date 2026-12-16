@@ -22,6 +22,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /**
  * [RadioDirectory] backed by the public radio-browser.info API.
@@ -210,12 +211,7 @@ class RadioBrowserDirectory(
             // search kept issuing requests after the user left the screen.
             ensureActive()
 
-            // The last attempt goes to the last mirror, which DiscoveringMirrorProvider keeps
-            // for the round-robin host. Otherwise a discovered list longer than the attempt
-            // budget never reached it, however stale the list was.
-            val lastResort = attempt == attempts - 1 && mirrors.size > attempts
-            val mirror = if (lastResort) mirrors.last() else mirrors[attempt % mirrors.size]
-            val url = buildUrl(mirror.newBuilder()).build()
+            val url = buildUrl(mirrorFor(attempt, attempts, mirrors).newBuilder()).build()
             val result = runCatching { parse(fetch(url)) }
             result.onSuccess { return@withContext Result.success(it) }
 
@@ -233,6 +229,15 @@ class RadioBrowserDirectory(
 
         Result.failure(lastFailure ?: IOException("No usable radio-browser mirror"))
     }
+
+    /**
+     * The mirror for zero-based [attempt] of [attempts]: the next one in order, except that
+     * the last attempt goes to the last mirror, which DiscoveringMirrorProvider keeps for the
+     * round-robin host. Otherwise a discovered list longer than the attempt budget never
+     * reached it, however stale the list was.
+     */
+    private fun mirrorFor(attempt: Int, attempts: Int, mirrors: List<HttpUrl>): HttpUrl =
+        if (attempt == attempts - 1 && mirrors.size > attempts) mirrors.last() else mirrors[attempt % mirrors.size]
 
     /**
      * The JSON array [body], one record at a time. A record that does not decode (a wrong
@@ -279,17 +284,23 @@ class RadioBrowserDirectory(
 
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw HttpStatusException(response.code)
-            // Answers are tens of kilobytes. A mirror streaming without end would otherwise
-            // be read into memory whole, so a body past the cap fails over unread.
-            if (response.body.source().request(MAX_BODY_BYTES + 1)) {
-                throw IOException("radio-browser returned more than $MAX_BODY_BYTES bytes")
-            }
-            val body = response.body.string()
+            val body = response.cappedBody()
             // "No results" is `[]`, not an empty body. A blank body is a malfunctioning
             // mirror, so fail over rather than reporting — and caching — no results.
             if (body.isBlank()) throw IOException("radio-browser returned an empty body")
             return body
         }
+    }
+
+    /**
+     * The body as text. Answers are tens of kilobytes; a mirror streaming without end would
+     * otherwise be read into memory whole, so a body past [MAX_BODY_BYTES] fails over unread.
+     */
+    private fun Response.cappedBody(): String {
+        if (body.source().request(MAX_BODY_BYTES + 1)) {
+            throw IOException("radio-browser returned more than $MAX_BODY_BYTES bytes")
+        }
+        return body.string()
     }
 
     private fun HttpUrl.Builder.addPopularityOrder(): HttpUrl.Builder =
