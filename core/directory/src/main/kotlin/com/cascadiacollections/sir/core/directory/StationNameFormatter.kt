@@ -43,8 +43,13 @@ object StationNameFormatter {
     private const val HTTPS_PORT = 443
 }
 
-/** Applies directory clean-up to a station decoded from the API. */
+/**
+ * Applies directory clean-up to a station decoded from the API. Stream URLs are trimmed:
+ * a padded `url_resolved` is still the one playback prefers, and would be played padded.
+ */
 internal fun Station.normalizedFromDirectory(): Station = copy(
     name = StationNameFormatter.normalize(name),
+    url = url.trim(),
+    urlResolved = urlResolved.trim(),
     favicon = StationNameFormatter.normalizeFavicon(favicon)
 )

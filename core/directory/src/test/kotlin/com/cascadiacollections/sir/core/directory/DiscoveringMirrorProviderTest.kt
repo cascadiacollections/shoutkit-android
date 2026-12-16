@@ -179,4 +179,43 @@ class DiscoveringMirrorProviderTest {
 
         assertThat(provider.mirrors()).containsExactly("https://fallback.example", all)
     }
+
+    @Test
+    fun `a clock set back does not keep a discovered list fresh for the whole jump`() = runTest {
+        var now = 1_000_000L
+        val source = CountingSource { listOf("a.example") }
+        val provider = DiscoveringMirrorProvider(source, ttlMillis = 1_000, clock = { now }, shuffle = { it })
+
+        provider.mirrors()
+        // The clock goes back a day (a manual change, a time correction): the list's age
+        // is unknown, so it is discovered again rather than trusted for another day.
+        now -= 24 * 60 * 60 * 1000L
+        provider.mirrors()
+
+        assertThat(source.calls).isEqualTo(2)
+    }
+
+    @Test
+    fun `one null name does not throw away the rest of the server list`() {
+        val transport = FakeTransport {
+            Reply.Http(body = """[{"ip":"1.2.3.4","name":null},{"ip":"5.6.7.8","name":"de2.api.radio-browser.info"}]""")
+        }
+
+        val names = RadioBrowserServerListSource(transport.client).serverNames()
+
+        assertThat(names).containsExactly("", "de2.api.radio-browser.info")
+        // Blank names are dropped where they are turned into mirrors.
+        assertThat(FallbackServerListSource(RadioBrowserServerListSource(transport.client)).serverNames())
+            .containsExactly("de2.api.radio-browser.info")
+    }
+
+    @Test
+    fun `the fallback list holds only hosts that still resolve plus the round-robin host`() {
+        // at1 and nl1 stopped resolving in December 2026; a dead name cost each failover a try.
+        assertThat(RotatingMirrorProvider.DEFAULT_MIRRORS).containsExactly(
+            "https://de1.api.radio-browser.info",
+            "https://de2.api.radio-browser.info",
+            all
+        )
+    }
 }

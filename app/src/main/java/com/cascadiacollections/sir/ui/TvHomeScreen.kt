@@ -1,5 +1,6 @@
 package com.cascadiacollections.sir.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
@@ -15,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,13 +44,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -58,6 +64,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +76,7 @@ import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.RadioUiState
 import com.cascadiacollections.sir.TransportAction
 import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.displayedFailure
 import com.cascadiacollections.sir.genreLabel
 import com.cascadiacollections.sir.status
 import com.cascadiacollections.sir.trackLine
@@ -131,6 +140,7 @@ fun TvHomeScreen(
     val savedIds = remember(saved) { saved.mapTo(HashSet()) { it.id } }
     val shelf = ShelfContext(
         currentId = radio.station?.id,
+        currentStateRes = playbackStateRes(radio.status, radio.displayedFailure),
         savedIds = savedIds,
         onSelect = onStationSelected,
         onToggleSave = onToggleSave
@@ -160,7 +170,8 @@ fun TvHomeScreen(
                 if (saved.isEmpty()) {
                     ShelfMessage(title, stringResource(R.string.tv_hold_to_save))
                 } else {
-                    Shelf(title, saved, shelf)
+                    // Holding OK on a card here removes it from this very shelf.
+                    Shelf(title, saved, shelf, holdRemovesCard = true)
                 }
             }
             if (recents.isNotEmpty()) {
@@ -228,6 +239,17 @@ private fun NowPlayingBanner(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            // What went wrong, as the phone's Listen screen says it under the track line.
+            val failure = radio.displayedFailure
+            if (failure != null && radio.status == PlaybackStatus.FAILED) {
+                Text(
+                    stringResource(failure.displayMessageRes(short = false)),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             // The same 24-band meter as the phone's Now Playing, sized for the ten-foot screen
             // as the tvOS banner's is. Only once a station is chosen, and not when the system
             // removes animations.
@@ -258,7 +280,16 @@ private fun TransportRow(
 
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 8.dp)) {
         val action = radio.transportAction
-        Button(onClick = onTogglePlayback, modifier = Modifier.focusRequester(playFocus).focusScale()) {
+        // The label names the action ("Retry"); the state says what is happening, as on the
+        // phone's play buttons ("No connection").
+        val playbackState = stringResource(radio.transportStateRes)
+        Button(
+            onClick = onTogglePlayback,
+            modifier = Modifier
+                .focusRequester(playFocus)
+                .focusScale()
+                .semantics { stateDescription = playbackState }
+        ) {
             Icon(
                 when (action) {
                     TransportAction.PAUSE -> Icons.Default.Pause
@@ -362,46 +393,107 @@ private fun SearchRow(search: TvSearch, shelf: ShelfContext, onSearch: (String) 
 /** What every shelf needs to draw and act on its cards. */
 private class ShelfContext(
     val currentId: String?,
+    /** What playback is doing, for the current station's card, as the phone's rows say it. */
+    @param:StringRes val currentStateRes: Int,
     val savedIds: Set<String>,
     val onSelect: (Station) -> Unit,
     val onToggleSave: (Station) -> Unit
 )
 
+/**
+ * A titled row of [StationCard]s. Focus stays somewhere visible as the row changes under it:
+ * a focused card that moves (Recent puts the station just played first) is scrolled back
+ * into view, and with [holdRemovesCard] (My Stations) holding OK first hands focus to a
+ * neighbouring card, since the held one is about to disappear.
+ */
 @Composable
-private fun Shelf(title: String, stations: List<Station>, context: ShelfContext) {
+private fun Shelf(title: String, stations: List<Station>, context: ShelfContext, holdRemovesCard: Boolean = false) {
+    val listState = rememberLazyListState()
+    val focusManager = LocalFocusManager.current
+    val focus = remember { ShelfFocus() }
+    LaunchedEffect(stations) { focus.keepInView(stations, listState) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         LazyRow(
+            state = listState,
             horizontalArrangement = Arrangement.spacedBy(24.dp),
             // Room for the focused card to scale without clipping at the edges.
             contentPadding = PaddingValues(vertical = 12.dp, horizontal = 8.dp)
         ) {
-            items(stations, key = { it.id.ifBlank { it.url } }) { station ->
+            items(stations, key = { it.shelfKey }) { station ->
+                val isCurrent = station.id == context.currentId
                 StationCard(
                     station = station,
-                    isCurrent = station.id == context.currentId,
+                    isCurrent = isCurrent,
+                    stateLabel = if (isCurrent) stringResource(context.currentStateRes) else null,
                     isSaved = station.id in context.savedIds,
                     onClick = { context.onSelect(station) },
-                    onLongClick = { context.onToggleSave(station) }
+                    onLongClick = {
+                        if (holdRemovesCard) focusManager.moveFocusOffRemovedCard()
+                        context.onToggleSave(station)
+                    },
+                    onFocusChanged = { focused -> focus.onCardFocusChanged(station.shelfKey, focused) }
                 )
             }
         }
     }
 }
 
+/** Which card of a shelf has focus, so a shelf that reorders can keep it on screen. */
+private class ShelfFocus {
+    private var focusedKey: String? = null
+
+    fun onCardFocusChanged(key: String, focused: Boolean) {
+        if (focused) {
+            focusedKey = key
+        } else if (focusedKey == key) {
+            focusedKey = null
+        }
+    }
+
+    /** Scrolls the focused card back into view if [stations] moved it off screen. */
+    suspend fun keepInView(stations: List<Station>, listState: LazyListState) {
+        val key = focusedKey ?: return
+        val index = stations.indexOfFirst { it.shelfKey == key }
+        if (index < 0) return
+        // Once this change has been laid out: is the focused card still on screen?
+        withFrameNanos { }
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.scrollToItem(index)
+    }
+}
+
+/** A card's identity on a shelf: its id, or its URL for a station without one. */
+private val Station.shelfKey: String get() = id.ifBlank { url }
+
+/**
+ * Before a held card leaves its shelf: the next card takes focus, else the previous one,
+ * else (it was the only card) the shelf below or the search field above. Otherwise focus
+ * went with the removed card and the remote was left pointing at nothing.
+ */
+private fun FocusManager.moveFocusOffRemovedCard() {
+    val _ = moveFocus(FocusDirection.Right) ||
+        moveFocus(FocusDirection.Left) ||
+        moveFocus(FocusDirection.Down) ||
+        moveFocus(FocusDirection.Up)
+}
+
 /**
  * A station as a focusable card. OK plays it; holding OK saves it to My Stations or
  * removes it, the remote's stand-in for the phone's long-press menu. A saved station
- * carries a heart so the result of holding OK is visible on the card itself.
+ * carries a heart so the result of holding OK is visible on the card itself. The current
+ * station's card reads [stateLabel] under its name instead of the genre, as the phone's
+ * selected row does: "Now playing", "Connecting…", or what failed ("No connection").
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StationCard(
     station: Station,
     isCurrent: Boolean,
+    stateLabel: String?,
     isSaved: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    onFocusChanged: (Boolean) -> Unit = {}
 ) {
     var focused by remember { mutableStateOf(false) }
     val saveLabel = stringResource(if (isSaved) R.string.remove_station else R.string.save_station)
@@ -416,11 +508,15 @@ private fun StationCard(
         },
         modifier = Modifier
             .width(CARD_WIDTH)
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                if (it.isFocused != focused) onFocusChanged(it.isFocused)
+                focused = it.isFocused
+            }
             .scale(if (focused) FOCUSED_SCALE else 1f)
             .onPreviewKeyEvent(hold::onKey)
             .combinedClickable(
                 role = Role.Button,
+                onClickLabel = stringResource(R.string.play_station),
                 onLongClickLabel = saveLabel,
                 onLongClick = {
                     hold.onLongClick()
@@ -444,11 +540,12 @@ private fun StationCard(
             Text(
                 station.name,
                 style = MaterialTheme.typography.titleMedium,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else Color.Unspecified,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                station.genreLabel().orEmpty(),
+                stateLabel ?: station.genreLabel().orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -462,6 +559,10 @@ private fun StationCard(
  * Stops a held OK from also counting as a press. A remote's hold reaches the card as a
  * long click and then, when the button comes up, as a click as well, so saving a station
  * would also start playing it. This swallows the release that ends a hold.
+ *
+ * It also swallows the key repeats of a hold that began on another card. A held button
+ * keeps sending repeats, and once a hold on My Stations moved focus to the next card,
+ * those repeats started a new hold there, which removed that card too, and so on.
  */
 private class OkHold {
     private var isDown = false
@@ -475,8 +576,9 @@ private class OkHold {
         if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) return false
         return when (event.type) {
             KeyEventType.KeyDown -> {
-                isDown = true
-                false
+                val foreignRepeat = !isDown && event.nativeKeyEvent.repeatCount > 0
+                if (!foreignRepeat) isDown = true
+                foreignRepeat
             }
 
             KeyEventType.KeyUp -> {

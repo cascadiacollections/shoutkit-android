@@ -73,7 +73,7 @@ class CachingRadioDirectory(
         if (!forceRefresh) {
             mutex.withLock {
                 val entry = tagEntries[key]
-                if (entry != null && clock() - entry.storedAt <= tagTtlMillis) return Result.success(entry.tags)
+                if (entry != null && isFresh(entry.storedAt, tagTtlMillis)) return Result.success(entry.tags)
             }
         }
         return delegate.topTags(key, forceRefresh).onSuccess { tags ->
@@ -118,13 +118,20 @@ class CachingRadioDirectory(
 
     private suspend fun read(key: String): List<Station>? = mutex.withLock {
         val entry = entries[key] ?: return@withLock null
-        if (clock() - entry.storedAt > ttlMillis) {
+        if (!isFresh(entry.storedAt, ttlMillis)) {
             entries.remove(key)
             null
         } else {
             entry.stations
         }
     }
+
+    /**
+     * Within [ttl] of [storedAt]. A clock that moved backwards (a manual time change, a
+     * network time correction) makes the age negative; that is stale, as in
+     * [SnapshotRadioDirectory], or an entry would stay fresh for the whole jump.
+     */
+    private fun isFresh(storedAt: Long, ttl: Long): Boolean = (clock() - storedAt) in 0..ttl
 
     private suspend fun write(key: String, stations: List<Station>) = mutex.withLock {
         entries[key] = Entry(stations, clock())

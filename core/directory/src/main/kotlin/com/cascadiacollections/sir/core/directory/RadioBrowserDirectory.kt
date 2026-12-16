@@ -12,13 +12,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /**
  * [RadioDirectory] backed by the public radio-browser.info API.
@@ -28,7 +32,8 @@ import okhttp3.Request
  * `/json/url/{stationuuid}` report for every user click ([reportClick]).
  *
  * Each call makes at most [retryPolicy]`.maxAttempts` requests, each on the next mirror
- * with exponential backoff between them, all inside [failoverBudgetMs].
+ * with exponential backoff between them, all inside [failoverBudgetMs]. The last attempt
+ * always goes to the provider's last mirror, its last resort.
  */
 class RadioBrowserDirectory(
     private val httpClient: OkHttpClient,
@@ -42,7 +47,11 @@ class RadioBrowserDirectory(
     private val retryPolicy: RetryPolicy = RetryPolicy.DEFAULT
 ) : RadioDirectory {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    // coerceInputValues: a `null` where a field has a default reads as that default.
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     @Serializable
     private data class WireTag(val name: String = "", @SerialName("stationcount") val stationCount: Int = 0)
@@ -83,8 +92,12 @@ class RadioBrowserDirectory(
         }
     }
 
+    /**
+     * Only a radio-browser UUID is looked up, as in [getStations]: anything else names no
+     * radio-browser station, and as a path segment `..` would climb to the station list.
+     */
     override suspend fun getStation(id: String): Result<Station?> {
-        if (id.isBlank()) return Result.success(null)
+        if (!StationIds.isRadioBrowserUuid(id)) return Result.success(null)
         return fetchStations(1, StationSearchFilters.NONE, hideBroken = false) { base ->
             base.addPathSegments("json/stations/byuuid").addPathSegment(id)
         }.map { it.firstOrNull() }
@@ -120,7 +133,7 @@ class RadioBrowserDirectory(
                     .addQueryParameter("limit", clamped.toString())
             },
             parse = { body ->
-                json.decodeFromString<List<WireTag>>(body).mapNotNull { wire ->
+                decodeRecords(body, WireTag.serializer()).mapNotNull { wire ->
                     wire.name.trim().takeIf { it.isNotEmpty() }?.let { Tag(it, wire.stationCount) }
                 }
             }
@@ -159,9 +172,13 @@ class RadioBrowserDirectory(
                     .apply { if (hideBroken) addQueryParameter("hidebroken", "true") }
             },
             parse = { body ->
-                val stations = json.decodeFromString<List<Station>>(body)
-                    .filter { it.isPlayable }
+                val stations = decodeRecords(body, Station.serializer())
                     .map { it.normalizedFromDirectory() }
+                    .filter { it.isPlayable }
+                    // A listing has no use for a record with no id or no name (radio-browser
+                    // has entries named only spaces): it would be a blank card or row. A
+                    // lookup keeps a nameless station the user already chose.
+                    .filter { !hideBroken || (it.id.isNotBlank() && it.name.isNotBlank()) }
                 // Mirrors do not all honour every filter parameter, so re-apply locally.
                 filters.applyTo(stations).take(clampedLimit)
             }
@@ -194,7 +211,7 @@ class RadioBrowserDirectory(
             // search kept issuing requests after the user left the screen.
             ensureActive()
 
-            val url = buildUrl(mirrors[attempt % mirrors.size].newBuilder()).build()
+            val url = buildUrl(mirrorFor(attempt, attempts, mirrors).newBuilder()).build()
             val result = runCatching { parse(fetch(url)) }
             result.onSuccess { return@withContext Result.success(it) }
 
@@ -211,6 +228,38 @@ class RadioBrowserDirectory(
         }
 
         Result.failure(lastFailure ?: IOException("No usable radio-browser mirror"))
+    }
+
+    /**
+     * The mirror for zero-based [attempt] of [attempts]: the next one in order, except that
+     * the last attempt goes to the last mirror, which DiscoveringMirrorProvider keeps for the
+     * round-robin host. Otherwise a discovered list longer than the attempt budget never
+     * reached it, however stale the list was.
+     */
+    private fun mirrorFor(attempt: Int, attempts: Int, mirrors: List<HttpUrl>): HttpUrl =
+        if (attempt == attempts - 1 && mirrors.size > attempts) mirrors.last() else mirrors[attempt % mirrors.size]
+
+    /**
+     * The JSON array [body], one record at a time. A record that does not decode (a wrong
+     * type, a number out of range) is skipped rather than failing every other station on
+     * the page. A body that is not JSON at all, such as a proxy's HTML page served with
+     * 200, is the mirror's fault, so it is an [IOException] and fails over. JSON that is
+     * not an array is the request's, and fails as a [SerializationException].
+     */
+    private fun <T> decodeRecords(body: String, serializer: KSerializer<T>): List<T> {
+        val start = body.trimStart('\uFEFF', ' ', '\t', '\r', '\n').firstOrNull()
+        if (start != '[' && start != '{') throw IOException("radio-browser returned a body that is not JSON")
+        val records = json.parseToJsonElement(body) as? JsonArray
+            ?: throw SerializationException("radio-browser returned JSON that is not an array")
+        return records.mapNotNull { record ->
+            try {
+                json.decodeFromJsonElement(serializer, record)
+            } catch (_: SerializationException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
     }
 
     private fun Throwable?.isRetryable(): Boolean = when (this) {
@@ -235,12 +284,23 @@ class RadioBrowserDirectory(
 
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw HttpStatusException(response.code)
-            val body = response.body.string()
+            val body = response.cappedBody()
             // "No results" is `[]`, not an empty body. A blank body is a malfunctioning
             // mirror, so fail over rather than reporting — and caching — no results.
             if (body.isBlank()) throw IOException("radio-browser returned an empty body")
             return body
         }
+    }
+
+    /**
+     * The body as text. Answers are tens of kilobytes; a mirror streaming without end would
+     * otherwise be read into memory whole, so a body past [MAX_BODY_BYTES] fails over unread.
+     */
+    private fun Response.cappedBody(): String {
+        if (body.source().request(MAX_BODY_BYTES + 1)) {
+            throw IOException("radio-browser returned more than $MAX_BODY_BYTES bytes")
+        }
+        return body.string()
     }
 
     private fun HttpUrl.Builder.addPopularityOrder(): HttpUrl.Builder =
@@ -253,8 +313,23 @@ class RadioBrowserDirectory(
         /**
          * radio-browser asks for a speaking agent identifying the app; it also
          * rate-limits by agent, so this must not be shared with other clients.
+         * The app sends [userAgent] with its own version instead.
          */
-        const val DEFAULT_USER_AGENT: String = "SIR-Android/1.0 (+https://github.com/cascadiacollections/sir-android)"
+        const val DEFAULT_USER_AGENT: String = "SIR-Android/1.0 (+https://github.com/cascadiacollections/shoutkit-android)"
+
+        /** The agent for app version [versionName], e.g. `SIR-Android/1.4.0 (+https://...)`. */
+        fun userAgent(versionName: String): String {
+            // A header value must be ASCII, and a product version is a single token.
+            val version = versionName.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in ".-_+" }
+                .ifEmpty { "0" }
+            return DEFAULT_USER_AGENT.replaceFirst("/1.0 ", "/$version ")
+        }
+
+        /**
+         * Ceiling on one response body. The largest answer, a full page of 100 stations,
+         * is a few hundred kilobytes.
+         */
+        const val MAX_BODY_BYTES: Long = 4L * 1024 * 1024
 
         /**
          * Roughly one and a half attempts at the 20s `callTimeout` the directory client
