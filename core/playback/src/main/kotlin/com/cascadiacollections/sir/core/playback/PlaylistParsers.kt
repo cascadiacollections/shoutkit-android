@@ -22,7 +22,7 @@ object PlaylistParsers {
     private val trackList = Regex("""<trackList[\s>]""", RegexOption.IGNORE_CASE)
     private val locationOpen = Regex("""<location(?:\s[^>]{0,200})?>""", RegexOption.IGNORE_CASE)
     private val locationClose = Regex("""</location\s*>""", RegexOption.IGNORE_CASE)
-    private val asxRef = Regex("""<(?:ref|entryref)\s([^>]{0,2000})>""", RegexOption.IGNORE_CASE)
+    private val asxTagStart = Regex("""<(?:ref|entryref)\s""", RegexOption.IGNORE_CASE)
     private val hrefAttribute =
         Regex("""(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", RegexOption.IGNORE_CASE)
     private val sniffPls = Regex("""^\[playlist]""", RegexOption.IGNORE_CASE)
@@ -67,12 +67,31 @@ object PlaylistParsers {
         return urls
     }
 
-    /** `<ref href>` and `<entryref href>` in document order; ASX names are not case-sensitive. */
-    fun parseAsx(text: String): List<String> = asxRef.findAll(stripXmlComments(text)).mapNotNull { tag ->
-        val href = hrefAttribute.find(tag.groupValues[1]) ?: return@mapNotNull null
-        val raw = href.groups[1]?.value ?: href.groups[2]?.value ?: href.groups[3]?.value.orEmpty()
-        decodeXmlText(raw).trim().ifEmpty { null }
-    }.toList()
+    /**
+     * `<ref href>` and `<entryref href>` in document order; ASX names are not case-sensitive.
+     *
+     * The extension's `<(?:ref|entryref)\s([^>]{0,2000})>` would rescan up to 2000 characters
+     * from every `<ref ` in a body of nothing but `<ref ` (a second on a CI runner). Here each
+     * tag start is found once and the next `>` is found once and reused, so the scan is linear,
+     * with the same matches: a tag ends at the first `>`, at most 2000 characters on, and a tag
+     * start inside a matched tag is skipped.
+     */
+    fun parseAsx(text: String): List<String> {
+        val body = stripXmlComments(text)
+        val urls = mutableListOf<String>()
+        var nextClose = -1
+        var consumed = 0
+        for (start in asxTagStart.findAll(body)) {
+            val attributes = start.range.last + 1
+            if (nextClose < attributes) nextClose = body.indexOf('>', attributes).takeIf { it != -1 } ?: body.length
+            val closed = nextClose < body.length && nextClose - attributes <= MAX_ASX_ATTRIBUTES
+            if (closed && start.range.first >= consumed) {
+                consumed = nextClose + 1
+                hrefOf(body.substring(attributes, nextClose))?.let(urls::add)
+            }
+        }
+        return urls
+    }
 
     /**
      * XML's five predefined entities and numeric references. Anything else, including entities
@@ -117,6 +136,12 @@ object PlaylistParsers {
         return if (valid) String(Character.toChars(code)) else null
     }
 
+    private fun hrefOf(attributes: String): String? {
+        val href = hrefAttribute.find(attributes) ?: return null
+        val raw = href.groups[1]?.value ?: href.groups[2]?.value ?: href.groups[3]?.value.orEmpty()
+        return decodeXmlText(raw).trim().ifEmpty { null }
+    }
+
     private fun lines(text: String): List<String> = text.removePrefix(BOM).split(lineBreak)
 
     /** Drops `<!-- … -->` so a commented-out entry is not played. Linear; an unclosed one ends the text. */
@@ -139,6 +164,7 @@ object PlaylistParsers {
 
     private const val BOM = "\uFEFF"
     private const val SNIFF_CHARS = 1024
+    private const val MAX_ASX_ATTRIBUTES = 2000
     private const val COMMENT_OPEN = "<!--"
     private const val COMMENT_CLOSE = "-->"
     private val SURROGATES = 0xD800..0xDFFF

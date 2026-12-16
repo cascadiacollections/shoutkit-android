@@ -167,6 +167,18 @@ class StreamPlaylistsTest {
     }
 
     @Test
+    fun `reads ASX tags as the extension's expression does`() {
+        // A tag start inside a matched tag is not a tag; a tag whose attributes run past
+        // 2000 characters is skipped, and the next one is still read.
+        val nested = "<ref href=\"https://outer.example/y\" title=\"<ref href=https://inner.example/x\">"
+        assertThat(PlaylistParsers.parseAsx(nested)).containsExactly("https://outer.example/y")
+        val long = "<ref href=\"https://a.example/1\" " + "x".repeat(2100) + ">" +
+            "<REF HREF=https://b.example/2>"
+        assertThat(PlaylistParsers.parseAsx(long)).containsExactly("https://b.example/2")
+        assertThat(PlaylistParsers.parseAsx("<ref href=\"https://a.example/unclosed\"")).isEmpty()
+    }
+
+    @Test
     fun `keeps only http(s) entries`() {
         assertThat(StreamPlaylists.entries(fixture("windows-media.asx"), "http://wm.example.com/x.asx").urls)
             .containsExactly(
