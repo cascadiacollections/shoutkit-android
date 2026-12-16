@@ -11,10 +11,13 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Metadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -36,7 +39,10 @@ import com.cascadiacollections.sir.core.playback.StreamCandidates
 import com.cascadiacollections.sir.core.playback.StreamConfig
 import com.cascadiacollections.sir.core.playback.StreamEndpoint
 import com.cascadiacollections.sir.core.playback.StreamEndpoints
+import com.cascadiacollections.sir.core.playback.StreamMetadata
+import com.cascadiacollections.sir.core.playback.StreamMetadataResolver
 import com.cascadiacollections.sir.core.playback.StreamUrlKind
+import com.cascadiacollections.sir.core.playback.TimedStreamMetadata
 import com.cascadiacollections.sir.notificationcolors.NotificationAccentColor
 import com.cascadiacollections.sir.okhttp.streaming.StreamingHttpClientFactory
 import com.cascadiacollections.sir.wear.sync.WatchStationStore
@@ -89,6 +95,14 @@ class WearPlaybackService : MediaSessionService() {
     // The streams of the station on the player, tried in order until one plays.
     private var candidates: StreamCandidates = StreamCandidates.of(StreamEndpoint(STREAM_URL))
     private var currentStation: Station? = null
+
+    // The track the stream on the player last announced, as published to its item. Reset
+    // with every item the service sets, since a fresh item carries no track.
+    private val metadataResolver = StreamMetadataResolver(
+        staticTitles = StreamConfig.DEFAULT_STREAM_STATIC_TITLES,
+        staticArtists = StreamConfig.DEFAULT_STREAM_STATIC_ARTISTS
+    )
+    private var streamMetadata = StreamMetadata()
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -163,6 +177,11 @@ class WearPlaybackService : MediaSessionService() {
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_READY) candidates.onReady()
                     }
+
+                    // Tracks come from the timed metadata, never from onMediaMetadataChanged,
+                    // which reports the item's own title: the station, then the track this
+                    // service published (TimedStreamMetadata).
+                    override fun onMetadata(metadata: Metadata) = onTimedMetadata(metadata)
                 })
                 setMediaItem(mediaItemFor(defaultStation()))
                 prepare()
@@ -250,9 +269,39 @@ class WearPlaybackService : MediaSessionService() {
         val player = mediaSession?.player ?: return
         currentStation = station
         candidates = StreamCandidates(endpoints)
-        player.setMediaItem(WearStations.mediaItem(station, getString(R.string.stream_description), candidates.current))
+        setItem(player, WearStations.mediaItem(station, getString(R.string.stream_description), candidates.current))
         player.prepare()
         player.play()
+    }
+
+    /** Puts [item] on [player]. A fresh item shows no track, so the last one is forgotten. */
+    private fun setItem(player: Player, item: MediaItem) {
+        streamMetadata = StreamMetadata()
+        player.setMediaItem(item)
+    }
+
+    /**
+     * The stream announced something: an ICY `StreamTitle`, or HLS ID3 frames. A real track
+     * (split into artist and title, placeholders and station plugs dropped, as on the phone)
+     * is published to the current item, which is how the watch app, the media notification
+     * and the tile see it.
+     */
+    @VisibleForTesting
+    @OptIn(UnstableApi::class)
+    internal fun onTimedMetadata(metadata: Metadata) {
+        val player = mediaSession?.player
+        val item = player?.currentMediaItem
+        val reported = MediaMetadata.Builder().populateFromMetadata(metadata).build()
+        val raw = TimedStreamMetadata.read(reported.title, reported.artist)
+        if (player == null || item == null || raw == null) return
+        val stationName = (item.mediaMetadata.station ?: item.mediaMetadata.title)?.toString()
+        val update = metadataResolver.resolve(streamMetadata, raw, stationName)
+        streamMetadata = update.metadata
+        if (update.notifyChanged) {
+            Log.d(TAG, "Track: ${update.metadata.artist} - ${update.metadata.trackTitle}")
+            val published = WearStations.withTrack(item, update.metadata, getString(R.string.stream_description))
+            player.replaceMediaItem(player.currentMediaItemIndex, published)
+        }
     }
 
     /**
@@ -268,12 +317,12 @@ class WearPlaybackService : MediaSessionService() {
         val next = candidates.next()
         if (next != null) {
             Log.w(TAG, "Stream failed; trying ${LogRedaction.url(next.url)}")
-            player.setMediaItem(WearStations.mediaItem(station, description, next))
+            setItem(player, WearStations.mediaItem(station, description, next))
             player.prepare()
         } else {
             val first = WearStations.mediaItem(station, description, candidates.current)
             if (player.currentMediaItem?.localConfiguration?.uri != first.localConfiguration?.uri) {
-                player.setMediaItem(first)
+                setItem(player, first)
             }
         }
         return next != null

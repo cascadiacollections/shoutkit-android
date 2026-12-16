@@ -17,6 +17,15 @@ object StreamConfig {
         "https://broadcast.shoutcheap.com/proxy/willradio/stream"
 
     /**
+     * What the default stream announces as its `StreamTitle` when no track is on: a
+     * placeholder, never a track ([StreamMetadataResolver]'s `staticTitles`).
+     */
+    val DEFAULT_STREAM_STATIC_TITLES: Set<String> = setOf("Will Radio Stream", "SIR")
+
+    /** The default stream's placeholder artist ([StreamMetadataResolver]'s `staticArtists`). */
+    val DEFAULT_STREAM_STATIC_ARTISTS: Set<String> = setOf("Live Internet Radio")
+
+    /**
      * Manual debug preset streams for stream override testing. These are user-selected
      * presets and are never used as an automatic playback fallback.
      * Curated from https://github.com/mikepierce/internet-radio-streams.

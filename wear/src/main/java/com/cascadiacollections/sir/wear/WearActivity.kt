@@ -141,10 +141,10 @@ class WearActivity : ComponentActivity() {
             fun sync(player: Player) {
                 isPlaying = player.isPlaying
                 isBuffering = player.playbackState == Player.STATE_BUFFERING
-                // The item's title is the station; the merged metadata title is the ICY
-                // track once one arrives.
-                stationName = player.currentMediaItem?.mediaMetadata?.title?.toString()
-                trackTitle = player.mediaMetadata.title?.toString()?.takeIf { it != stationName }
+                // The service publishes the stream's track to the item (WearStations.withTrack).
+                val nowPlaying = WearNowPlaying.from(player.mediaMetadata)
+                stationName = nowPlaying.station
+                trackTitle = nowPlaying.trackLine
                 currentStationId = player.currentMediaItem?.mediaId
             }
             future.addListener({
