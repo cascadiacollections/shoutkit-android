@@ -15,7 +15,7 @@ object CuratedStations {
     /** The station this app ships around; always first in curated results. */
     val SIR: Station = Station(
         id = "sir-default",
-        name = "SIR Radio",
+        name = "Shoutkit Radio",
         url = "https://broadcast.shoutcheap.com/proxy/willradio/stream",
         bitrate = 128,
         codec = "MP3",

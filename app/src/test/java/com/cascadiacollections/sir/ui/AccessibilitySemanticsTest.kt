@@ -1,8 +1,11 @@
 package com.cascadiacollections.sir.ui
 
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -23,18 +26,23 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.doesNotContain
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
+import assertk.assertions.isTrue
 import com.cascadiacollections.sir.CastFeatureManager
 import com.cascadiacollections.sir.CastModuleState
+import com.cascadiacollections.sir.PlaybackStatus
 import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.RadioBrowserUiState
 import com.cascadiacollections.sir.RadioBrowserViewModel
 import com.cascadiacollections.sir.RadioUiState
+import com.cascadiacollections.sir.SearchPhase
+import com.cascadiacollections.sir.SearchUiState
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.playback.StreamFailure
@@ -247,5 +255,155 @@ class AccessibilitySemanticsTest {
     fun `the Chinese default-stream button does not name the old brand either`() {
         val label = RuntimeEnvironment.getApplication().getString(R.string.play_default_stream)
         assertThat(label).isEqualTo("返回默认直播流")
+    }
+
+    @Test
+    fun `a failed station's row says what went wrong, not Paused`() {
+        var failure: StreamFailure? by mutableStateOf(StreamFailure.NoNetwork)
+        composeRule.setContent {
+            SirTheme {
+                StationRow(
+                    station = station,
+                    isPlaying = true,
+                    onPlay = {},
+                    playback = PlaybackStatus.FAILED,
+                    failure = failure
+                )
+            }
+        }
+
+        composeRule.onNode(hasClickAction()).assert(hasText("No connection"))
+        composeRule.onAllNodesWithText("Paused").assertCountEquals(0)
+
+        // A bare player error with no classification reads as the generic error.
+        failure = null
+        composeRule.onNode(hasClickAction()).assert(hasText("Stream error"))
+    }
+
+    @Test
+    fun `a selected Browse result says what went wrong after a failure`() {
+        composeRule.setContent {
+            SirTheme {
+                BrowseContent(
+                    state = SearchUiState(query = "station", phase = SearchPhase.Results(listOf(station))),
+                    savedStationIds = emptySet(),
+                    selectedStationId = "kexp",
+                    onQueryChange = {},
+                    onSubmit = {},
+                    onSelectGenre = {},
+                    onFiltersChange = {},
+                    onRetry = {},
+                    onPlay = {},
+                    onToggleSaved = { _, _ -> },
+                    playbackStatus = PlaybackStatus.FAILED,
+                    playbackFailure = StreamFailure.StationUnavailable(responseCode = 404)
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Unavailable").assertExists()
+        composeRule.onAllNodesWithText("Paused").assertCountEquals(0)
+    }
+
+    @Test
+    fun `Library's selected row says what went wrong after a failure`() {
+        val viewModel = mockk<RadioBrowserViewModel>(relaxed = true) {
+            every { uiState } returns MutableStateFlow(
+                RadioBrowserUiState(recentStations = listOf(station), selectedStationId = "kexp")
+            )
+        }
+        composeRule.setContent {
+            SirTheme {
+                LibraryScreen(
+                    settingsRepository = SettingsRepository(RuntimeEnvironment.getApplication()),
+                    playbackStatus = PlaybackStatus.FAILED,
+                    playbackFailure = StreamFailure.Stalled,
+                    viewModel = viewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Stream stalled").performScrollTo()
+        composeRule.onAllNodesWithText("Paused").assertCountEquals(0)
+    }
+
+    @Test
+    fun `the debug stream override's default preset does not name the old brand`() {
+        val castManager = mockk<CastFeatureManager>(relaxed = true) {
+            every { moduleState } returns MutableStateFlow(CastModuleState.Unavailable)
+        }
+        composeRule.setContent {
+            SirTheme {
+                SettingsContent(
+                    settingsRepository = SettingsRepository(RuntimeEnvironment.getApplication()),
+                    castFeatureManager = castManager
+                )
+            }
+        }
+
+        // Debug builds only; unit tests run against the debug variant.
+        composeRule.onNodeWithText("Default stream").performScrollTo()
+        composeRule.onAllNodes(hasText("SIR", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun `the Chinese default preset does not name the old brand either`() {
+        val label = RuntimeEnvironment.getApplication().getString(R.string.stream_override_default)
+        assertThat(label).isEqualTo("默认直播流")
+    }
+
+    @Test
+    fun `each equalizer slider reads where it sits as a percentage, not the raw gain`() {
+        composeRule.setContent {
+            SirTheme {
+                EqualizerBandSliders(
+                    gains = listOf(0f, 0.5f, -1f, 1f, 0.137f),
+                    onGainsChange = {},
+                    onGainsSettled = {}
+                )
+            }
+        }
+
+        mapOf("Bass" to "50%", "Low-Mid" to "75%", "Mid" to "0%", "High-Mid" to "100%", "Treble" to "57%")
+            .forEach { (band, state) ->
+                composeRule.onNodeWithContentDescription(band).assert(hasStateDescription(state))
+            }
+    }
+
+    @Test
+    fun `TalkBack's swipes on an equalizer slider step by 5 percent and save the new value`() {
+        var gains by mutableStateOf(listOf(0f, 0f, 0f, 0f, 0.137f))
+        val settled = mutableListOf<List<Float>>()
+        lateinit var view: View
+        composeRule.setContent {
+            view = LocalView.current
+            SirTheme {
+                EqualizerBandSliders(
+                    gains = gains,
+                    onGainsChange = { gains = it },
+                    onGainsSettled = { settled += it }
+                )
+            }
+        }
+
+        // Through the platform node, as TalkBack sees it: the state, and its swipe up.
+        val provider = view.accessibilityNodeProvider
+        val bass = composeRule.onNodeWithContentDescription("Bass").fetchSemanticsNode().id
+        assertThat(provider.createAccessibilityNodeInfo(bass)?.stateDescription?.toString()).isEqualTo("50%")
+        assertThat(provider.performAction(bass, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)).isTrue()
+        composeRule.waitForIdle()
+
+        assertThat(gains[0]).isEqualTo(0.1f)
+        // The saved gains are the new ones, not the ones from before the swipe.
+        assertThat(settled.last()).isEqualTo(listOf(0.1f, 0f, 0f, 0f, 0.137f))
+        composeRule.onNodeWithContentDescription("Bass").assert(hasStateDescription("55%"))
+        assertThat(provider.createAccessibilityNodeInfo(bass)?.stateDescription?.toString()).isEqualTo("55%")
+
+        // From a dragged-to value, a step lands back on the 5 % grid, so flat is reachable.
+        composeRule.onNodeWithContentDescription("Treble")
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertThat(it(0.137f - 0.1f)).isTrue() }
+        assertThat(gains[4]).isEqualTo(0f)
+        composeRule.onNodeWithContentDescription("Treble").assert(hasStateDescription("50%"))
     }
 }

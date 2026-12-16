@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name" translatable="false">SIR</string>
-    <string name="station_name" translatable="false">SIR</string>
+    <string name="app_name" translatable="false">Shoutkit</string>
+    <string name="station_name" translatable="false">Shoutkit</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="live">Live</string>

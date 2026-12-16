@@ -49,6 +49,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -56,6 +57,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -69,6 +72,8 @@ import com.cascadiacollections.sir.core.playback.EqualizerCurves
 import com.cascadiacollections.sir.core.playback.EqualizerPreset
 import com.cascadiacollections.sir.core.playback.SleepTimerDuration
 import com.cascadiacollections.sir.core.playback.StreamConfig
+import java.text.NumberFormat
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -432,6 +437,25 @@ private val EQUALIZER_LABEL_MIN_WIDTH = 72.dp
 /** The equalizer sliders' touch target height: the 48 dp minimum (the thumb is 44 dp). */
 private val EQUALIZER_SLIDER_TARGET_HEIGHT = 48.dp
 
+/**
+ * Accessibility steps per unit of gain: a swipe moves a slider 0.1, a twentieth of its -1..1
+ * track (5 %), the step Compose already takes for a continuous slider.
+ */
+private const val EQUALIZER_ACCESSIBILITY_STEPS_PER_UNIT = 10
+
+/** Where [gain] (-1..1, 0 = flat) sits along an equalizer slider's track, 0..1: flat is 0.5. */
+internal fun equalizerTrackFraction(gain: Float): Float = ((gain + 1f) / 2f).coerceIn(0f, 1f)
+
+/**
+ * [target] on the grid accessibility steps move along (0.1, 5 % of the track), within -1..1.
+ * A swipe from a dragged-to value such as 0.137 then lands on 0.2, so swipes can bring a band
+ * back to exactly flat.
+ */
+internal fun snapEqualizerGain(target: Float): Float {
+    val steps = (target * EQUALIZER_ACCESSIBILITY_STEPS_PER_UNIT).roundToInt()
+    return (steps.toFloat() / EQUALIZER_ACCESSIBILITY_STEPS_PER_UNIT).coerceIn(-1f, 1f)
+}
+
 private val EQUALIZER_BAND_LABEL_RES = listOf(
     R.string.equalizer_band_bass,
     R.string.equalizer_band_low_mid,
@@ -449,7 +473,7 @@ private val EQUALIZER_BAND_LABEL_RES = listOf(
  * via [onGainsSettled] (for a single persisted write instead of one per drag tick).
  */
 @Composable
-private fun EqualizerBandSliders(
+internal fun EqualizerBandSliders(
     gains: List<Float>,
     onGainsChange: (List<Float>) -> Unit,
     onGainsSettled: (List<Float>) -> Unit,
@@ -460,6 +484,8 @@ private fun EqualizerBandSliders(
     // this pointed at the current gains regardless, so the settled value can't be one
     // tick stale relative to what onValueChange last reported.
     val latestGains by rememberUpdatedState(gains)
+    val locale = LocalConfiguration.current.locales[0]
+    val percent = remember(locale) { NumberFormat.getPercentInstance(locale) }
 
     Column(modifier = modifier) {
         val labels = gains.indices.map { index ->
@@ -499,7 +525,27 @@ private fun EqualizerBandSliders(
                     onValueChangeFinished = { onGainsSettled(latestGains) },
                     modifier = Modifier
                         .weight(1f)
-                        .semantics { contentDescription = label },
+                        .semantics {
+                            contentDescription = label
+                            // Slider's own state is the raw gain ("0.0"). The sliders show no
+                            // number, so say where the thumb sits along the track as a
+                            // percentage (flat is 50 %), Compose's default for progress.
+                            stateDescription = percent.format(equalizerTrackFraction(gain))
+                            // TalkBack's swipes come here: one step is 0.1 (5 %), snapped to that
+                            // grid. Slider's own action would settle the gains from before the
+                            // change, so this reports the new gains to both callbacks itself.
+                            setProgress { target ->
+                                val current = latestGains
+                                val snapped = snapEqualizerGain(target)
+                                if (index !in current.indices || snapped == current[index]) {
+                                    return@setProgress false
+                                }
+                                val updated = current.toMutableList().apply { this[index] = snapped }
+                                onGainsChange(updated)
+                                onGainsSettled(updated)
+                                true
+                            }
+                        },
                     interactionSource = interactionSource,
                     thumb = {
                         // Slider already reserves 48 dp of layout, but its accessibility node and

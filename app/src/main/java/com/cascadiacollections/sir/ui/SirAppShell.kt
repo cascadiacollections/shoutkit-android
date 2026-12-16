@@ -45,6 +45,7 @@ import com.cascadiacollections.sir.RadioUiState
 import com.cascadiacollections.sir.core.persistence.HeardTrack
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.playback.SleepTimerDuration
+import com.cascadiacollections.sir.displayedFailure
 import com.cascadiacollections.sir.status
 import com.cascadiacollections.sir.ui.icons.History
 import kotlinx.coroutines.launch
@@ -211,12 +212,14 @@ fun SirAppShell(
                     SirTab.BROWSE -> BrowseScreen(
                         settingsRepository = settingsRepository,
                         playbackStatus = uiState.status,
+                        playbackFailure = uiState.displayedFailure,
                         modifier = contentModifier
                     )
 
                     SirTab.LIBRARY -> LibraryScreen(
                         settingsRepository = settingsRepository,
                         playbackStatus = uiState.status,
+                        playbackFailure = uiState.displayedFailure,
                         onOpenRecentlyHeard = { showRecentlyHeard = true },
                         modifier = contentModifier
                     )

@@ -42,7 +42,7 @@ class WearPlayerUiTest {
     @Test
     fun `idle state shows station name`() {
         setContent()
-        composeRule.onNodeWithText("SIR").assertIsDisplayed()
+        composeRule.onNodeWithText("Shoutkit").assertIsDisplayed()
     }
 
     @Test

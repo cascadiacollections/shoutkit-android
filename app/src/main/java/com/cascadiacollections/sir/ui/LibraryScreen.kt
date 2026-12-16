@@ -84,6 +84,7 @@ import com.cascadiacollections.sir.core.persistence.StationCollections
 import com.cascadiacollections.sir.core.persistence.TopTracks
 import com.cascadiacollections.sir.core.persistence.TopTracksTimeframe
 import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
+import com.cascadiacollections.sir.core.playback.StreamFailure
 import com.cascadiacollections.sir.ui.icons.Backup
 import com.cascadiacollections.sir.ui.icons.DragHandle
 import com.cascadiacollections.sir.ui.icons.FileDownload
@@ -108,6 +109,7 @@ fun LibraryScreen(
     settingsRepository: SettingsRepository,
     modifier: Modifier = Modifier,
     playbackStatus: PlaybackStatus = PlaybackStatus.LIVE,
+    playbackFailure: StreamFailure? = null,
     onOpenRecentlyHeard: () -> Unit = {},
     viewModel: RadioBrowserViewModel = viewModel(
         factory = RadioBrowserViewModel.Factory(
@@ -320,6 +322,7 @@ fun LibraryScreen(
                                     station = station,
                                     isPlaying = station.id == uiState.selectedStationId,
                                     playback = playbackStatus,
+                                    failure = playbackFailure,
                                     onPlay = { viewModel.playStation(station) },
                                     onLongClick = if (reordering) null else ({ editingStation = station }),
                                     modifier = Modifier.semantics {
@@ -388,6 +391,7 @@ fun LibraryScreen(
                             station = station,
                             isPlaying = station.id == uiState.selectedStationId,
                             playback = playbackStatus,
+                            failure = playbackFailure,
                             onPlay = { viewModel.playStation(station) },
                             modifier = Modifier.semantics {
                                 customActions = listOf(
