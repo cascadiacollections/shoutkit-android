@@ -1,6 +1,16 @@
 package com.cascadiacollections.sir.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -12,9 +22,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import com.cascadiacollections.sir.RadioUiState
 import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.core.playback.StreamFailure
 import com.cascadiacollections.sir.ui.theme.SirTheme
 import org.junit.Rule
 import org.junit.Test
@@ -195,6 +207,67 @@ class TvHomeScreenTest {
         setContent(radio = RadioUiState(isConnected = true, station = current), saved = listOf(current))
 
         composeRule.onNodeWithText("Remove station").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the current station's card says it is playing, as the phone's row does`() {
+        val current = station("k", "KEXP", tags = "indie")
+        setContent(
+            radio = RadioUiState(isConnected = true, isPlaying = true, isPlayRequested = true, station = current),
+            popular = TvPopular.Loaded(listOf(current, station("o", "Other", tags = "jazz")))
+        )
+
+        composeRule.onNode(hasText("KEXP") and hasClickAction()).assert(hasText("Now playing"))
+        composeRule.onNode(hasText("Other") and hasClickAction()).assert(hasText("Jazz"))
+    }
+
+    @Test
+    fun `after a failure the banner, the Play button and the current card say what failed`() {
+        val current = station("k", "KEXP", tags = "indie")
+        setContent(
+            radio = RadioUiState(
+                isConnected = true,
+                isPlayRequested = true,
+                station = current,
+                failure = StreamFailure.NoNetwork
+            ),
+            popular = TvPopular.Loaded(listOf(current))
+        )
+
+        composeRule.onNodeWithText("No internet connection. Check your network and try again.").assertIsDisplayed()
+        composeRule.onNode(hasText("Retry") and hasClickAction())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "No connection"))
+        composeRule.onNode(hasText("KEXP") and hasClickAction()).assert(hasText("No connection"))
+    }
+
+    @Test
+    fun `the Play button states what playback is doing`() {
+        setContent(radio = RadioUiState(isConnected = true, isPlaying = true, isPlayRequested = true))
+
+        composeRule.onNode(hasText("Pause") and hasClickAction())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Now playing"))
+        composeRule.onAllNodesWithText("No internet connection. Check your network and try again.")
+            .assertCountEquals(0)
+    }
+
+    @Test
+    fun `cards are announced by name and genre, and say what OK and holding OK do`() {
+        setContent(
+            popular = TvPopular.Loaded(listOf(station("p", "Pop One", tags = "jazz"))),
+            saved = listOf(station("f", "Fave One"))
+        )
+
+        val pop = composeRule.onNode(hasText("Pop One") and hasClickAction()).fetchSemanticsNode().config
+        assertThat(pop[SemanticsProperties.Text].map { it.text }).containsExactly("Pop One", "Jazz")
+        assertThat(pop[SemanticsProperties.Role]).isEqualTo(Role.Button)
+        assertThat(pop[SemanticsActions.OnClick].label).isEqualTo("Play station")
+        assertThat(pop[SemanticsActions.OnLongClick].label).isEqualTo("Save station")
+        // The artwork is decorative: the name is already the card's text.
+        assertThat(pop.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).isEmpty()
+
+        val fave = composeRule.onNode(hasText("Fave One") and hasClickAction()).fetchSemanticsNode().config
+        assertThat(fave[SemanticsActions.OnLongClick].label).isEqualTo("Remove station")
+        assertThat(fave[SemanticsProperties.ContentDescription]).containsExactly("Saved to favorites")
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextCount(text: String): Int =
