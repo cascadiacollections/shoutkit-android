@@ -179,6 +179,9 @@ class RadioBrowserDirectory(
                     // has entries named only spaces): it would be a blank card or row. A
                     // lookup keeps a nameless station the user already chose.
                     .filter { !hideBroken || (it.id.isNotBlank() && it.name.isNotBlank()) }
+                    // A mirror can list a station twice; one row each, or a keyed list
+                    // (Android TV's shelves) throws on the repeated key.
+                    .distinctBy { it.id.ifBlank { it.url } }
                 // Mirrors do not all honour every filter parameter, so re-apply locally.
                 filters.applyTo(stations).take(clampedLimit)
             }

@@ -60,4 +60,20 @@ class TvSearchStateTest {
         assertThat(requests).containsExactly("kexp", "kexp")
         assertThat(state.result).isEqualTo(TvSearch.Loaded(listOf(station)))
     }
+
+    @Test
+    fun `coming back retries a failed search, and leaves a loaded one alone`() {
+        setContent()
+        submit("kexp")
+        assertThat(state.result).isEqualTo(TvSearch.Failed)
+
+        online = true
+        composeRule.runOnIdle { state.retryFailed() }
+        composeRule.waitForIdle()
+        assertThat(state.result).isEqualTo(TvSearch.Loaded(listOf(station)))
+
+        composeRule.runOnIdle { state.retryFailed() }
+        composeRule.waitForIdle()
+        assertThat(requests).containsExactly("kexp", "kexp")
+    }
 }

@@ -1,6 +1,8 @@
 package com.cascadiacollections.sir
 
 import assertk.assertThat
+import assertk.assertions.contains
+import assertk.assertions.doesNotContain
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isLessThanOrEqualTo
@@ -25,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * [StationPlaylistFetcher] resolves playlist station URLs before playback. Every
@@ -185,6 +188,17 @@ class StationPlaylistFetcherTest {
         val asx = "<ASX version=\"3.0\"><ENTRY><REF HREF=\"https://a.example/y\"/></ENTRY></ASX>"
         assertThat(fetcher { textResponse(it, asx, type = "video/x-ms-asf") }.resolveFirst(ASX_URL))
             .isEqualTo(StreamEndpoint("https://a.example/y"))
+    }
+
+    @Test
+    fun `the resolution is logged by host and port, without the tokens`() = runTest {
+        ShadowLog.clear()
+        val pls = "[playlist]\nFile1=https://a.example/live.mp3?token=ENTRY-SECRET\n"
+        fetcher { textResponse(it, pls) }.resolve("https://radio.example/station.pls?token=LIST-SECRET")
+
+        val logged = ShadowLog.getLogsForTag("StationPlaylistFetcher").joinToString { it.msg }
+        assertThat(logged).contains("https://a.example:443")
+        assertThat(logged).doesNotContain("SECRET")
     }
 
     private companion object {

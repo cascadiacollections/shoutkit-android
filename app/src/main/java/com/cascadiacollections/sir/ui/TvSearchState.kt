@@ -16,7 +16,9 @@ internal class TvSearchState(
     /** The answer to the last search submitted; [TvSearch.Idle] until the first. */
     val result: TvSearch,
     /** Runs a search for the given text. */
-    val submit: (String) -> Unit
+    val submit: (String) -> Unit,
+    /** Runs the last search again if it failed (back in the foreground, or back online). */
+    val retryFailed: () -> Unit = {}
 )
 
 /**
@@ -48,5 +50,8 @@ internal fun rememberTvSearchState(search: suspend (String) -> Result<List<Stati
             submissions += 1
         }
     }
-    return TvSearchState(result, submit)
+    val retryFailed: () -> Unit = {
+        if (result == TvSearch.Failed) submit(submitted)
+    }
+    return TvSearchState(result, submit, retryFailed)
 }

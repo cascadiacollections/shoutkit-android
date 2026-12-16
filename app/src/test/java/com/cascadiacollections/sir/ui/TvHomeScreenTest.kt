@@ -112,6 +112,20 @@ class TvHomeScreenTest {
     }
 
     @Test
+    fun `a station the directory lists twice gets one card, not a crash`() {
+        setContent(
+            popular = TvPopular.Loaded(
+                listOf(station("p", "Pop One"), station("q", "Pop Two"), station("p", "Pop One"))
+            ),
+            search = TvSearch.Loaded(listOf(station("s", "Found"), station("s", "Found")))
+        )
+
+        composeRule.onAllNodesWithText("Pop One").assertCountEquals(1)
+        composeRule.onAllNodesWithText("Found").assertCountEquals(1)
+        composeRule.onNodeWithText("Pop Two").assertIsDisplayed()
+    }
+
+    @Test
     fun `no recents hides the shelf`() {
         setContent(popular = TvPopular.Loaded(listOf(station("p"))))
 

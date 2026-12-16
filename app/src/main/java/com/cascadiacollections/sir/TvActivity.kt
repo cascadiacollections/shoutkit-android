@@ -20,6 +20,7 @@ import com.cascadiacollections.sir.core.model.StationQuery
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.persistence.StationCollections
 import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
+import com.cascadiacollections.sir.ui.RetryOnReturn
 import com.cascadiacollections.sir.ui.TvHomeScreen
 import com.cascadiacollections.sir.ui.TvPopular
 import com.cascadiacollections.sir.ui.rememberTvSearchState
@@ -73,9 +74,13 @@ class TvActivity : ComponentActivity() {
                         onFailure = { TvPopular.Failed }
                     )
                 }
-
                 val search = rememberTvSearchState { query ->
                     AppDirectory.instance.search(StationQuery(query, SEARCH_LIMIT))
+                }
+                // Back in the foreground or back online: a failed shelf or search loads again.
+                RetryOnReturn {
+                    if (popular == TvPopular.Failed) popularAttempt++
+                    search.retryFailed()
                 }
 
                 TvHomeScreen(
@@ -88,9 +93,7 @@ class TvActivity : ComponentActivity() {
                         if (station.id == radioState.station?.id) {
                             radio.togglePlayback()
                         } else {
-                            browser.playStation(
-                                station
-                            )
+                            browser.playStation(station)
                         }
                     },
                     onTogglePlayback = radio::togglePlayback,

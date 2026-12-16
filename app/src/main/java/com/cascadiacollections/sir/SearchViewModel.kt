@@ -127,6 +127,13 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
     /** The trimmed text of the last name request, so whitespace-only edits are ignored. */
     private var lastNameText: String? = null
 
+    /**
+     * Whether [SearchUiState.genres] holds the directory's list rather than the curated one.
+     * Declared before init, which starts the first genre load: initializers run in order.
+     */
+    private var hasLiveGenres = false
+    private var genreJob: Job? = null
+
     init {
         viewModelScope.launch {
             requests.receiveAsFlow()
@@ -161,6 +168,7 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
                         update.tags.isNotEmpty()
                     ) {
                         genreUpdates++
+                        hasLiveGenres = true
                         _uiState.update { it.copy(genres = update.tags) }
                     }
                 }
@@ -215,7 +223,10 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
             }
             val stations = directory.topStations(POPULAR_LIMIT, forceRefresh = true)
             tags.await().onSuccess { genres ->
-                if (genres.isNotEmpty()) _uiState.update { it.copy(genres = genres) }
+                if (genres.isNotEmpty()) {
+                    hasLiveGenres = true
+                    _uiState.update { it.copy(genres = genres) }
+                }
             }
             ensureActive()
             // A superseded load's flags are cleared here, since its own final write never ran.
@@ -298,6 +309,18 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
 
     /** Repeats the current request, in the same mode (name or genre). */
     fun retry() = rerun()
+
+    /**
+     * Back in the foreground, or back online: repeats whatever is still failed (a search or
+     * genre browse, the popular stations, the live genre list), as ShoutKit does. Anything
+     * that loaded is left alone, and playback is never touched.
+     */
+    fun retryFailed() {
+        val state = _uiState.value
+        if (state.phase == SearchPhase.Failed) rerun()
+        if (state.popularLoadFailed && !state.isLoadingPopular && !state.isRefreshing) loadPopularStations()
+        if (!hasLiveGenres && genreJob?.isActive != true) loadGenres()
+    }
 
     private fun rerun() {
         val state = _uiState.value
@@ -389,10 +412,11 @@ class SearchViewModel(private val directory: RadioDirectory, private val shelfSt
 
     /** Replaces the curated genres with the live list; a failure keeps the curated ones. */
     private fun loadGenres() {
-        viewModelScope.launch {
+        genreJob = viewModelScope.launch {
             val updatesBefore = genreUpdates
             directory.topTags().onSuccess { tags ->
                 if (tags.isNotEmpty() && genreUpdates == updatesBefore) {
+                    hasLiveGenres = true
                     _uiState.update {
                         it.copy(genres = tags)
                     }

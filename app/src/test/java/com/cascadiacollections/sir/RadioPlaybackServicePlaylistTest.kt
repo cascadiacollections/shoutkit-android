@@ -8,11 +8,20 @@ import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.doesNotContain
+import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.playback.StreamEndpoint
+import java.io.Closeable
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.time.Duration
+import java.util.Collections
+import kotlin.concurrent.thread
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -23,6 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * A station whose playlist lists several streams: [RadioPlaybackService] tries them in order
@@ -40,7 +50,10 @@ class RadioPlaybackServicePlaylistTest {
     private val station = Station(id = "pls", name = "Playlist FM", url = "https://example.invalid/listen.pls")
 
     @Before
-    fun reset() = runBlocking { settings.clearSelectedStation() }
+    fun reset() = runBlocking {
+        settings.clearSelectedStation()
+        ShadowLog.clear()
+    }
 
     @After
     fun tearDown() {
@@ -68,6 +81,105 @@ class RadioPlaybackServicePlaylistTest {
         awaitTrue("both entries tried", advanceClock = true) { opened.size >= 3 }
         assertThat(opened.take(3)).containsExactly(FIRST, SECOND, FIRST)
         assertThat(player.currentMediaItem?.mediaId == station.url, "still the same station").isTrue()
+
+        // The entries carry tokens: logs name their host and port only.
+        assertThat(loggedText()).doesNotContain(TOKEN)
+    }
+
+    @Test
+    fun `the station saved, selected and remembered is the playlist link, not an entry`() {
+        val (service, player) = startService()
+        service.resolvePlaylist = { listOf(StreamEndpoint(FIRST), StreamEndpoint(SECOND)) }
+
+        runBlocking { settings.selectStation(station) }
+        awaitTrue("station adopted") { player.currentMediaItem?.mediaId == station.url }
+        player.play()
+        awaitTrue("fell over to the second entry", advanceClock = true) {
+            player.currentMediaItem?.localConfiguration?.uri?.toString() == SECOND
+        }
+        runBlocking { settings.favoriteSelectedStation() }
+
+        runBlocking {
+            assertThat(settings.selectedStation.first()?.url).isEqualTo(station.url)
+            assertThat(settings.savedStations.first().map { it.url }).containsExactly(station.url)
+            assertThat(settings.recentStations.first().map { it.url }).containsExactly(station.url)
+        }
+        assertThat(player.currentMediaItem?.mediaId).isEqualTo(station.url)
+    }
+
+    @Test
+    fun `an entry that never answers gives way to the next at the stall ceiling`() = HangingServer().use { server ->
+        val (service, player) = startService()
+        service.resolvePlaylist = { listOf(StreamEndpoint(server.url), StreamEndpoint(SECOND)) }
+        val opened = openedUris(player)
+
+        runBlocking { settings.selectStation(station) }
+        awaitTrue("station adopted") { player.currentMediaItem?.mediaId == station.url }
+        player.play()
+        awaitTrue("connected to the hanging entry") { server.connections > 0 }
+
+        advance(STALL_SECONDS - 2)
+        assertThat(opened.toList(), "still waiting on the first entry").containsExactly(server.url)
+        advance(3)
+        assertThat(opened.take(2)).containsExactly(server.url, SECOND)
+    }
+
+    @Test
+    fun `a stream handed over while buffering gets its own stall time`() = HangingServer().use { server ->
+        val (_, player) = startService()
+        runBlocking { settings.selectStation(station.copy(url = server.url)) }
+        awaitTrue("station adopted") { player.currentMediaItem?.mediaId == server.url }
+        player.play()
+        awaitTrue("buffering the first stream") {
+            player.playbackState == Player.STATE_BUFFERING && server.connections > 0
+        }
+        advance(STALL_SECONDS - 10)
+
+        // What Media3 does with an item from onAddMediaItems (a station picked in the car).
+        player.setMediaItem(MediaItem.Builder().setMediaId(server.otherUrl).setUri(server.otherUrl).build())
+        advance(15)
+        assertThat(player.playbackState, "still within the new stream's own 30 s").isEqualTo(Player.STATE_BUFFERING)
+        advance(STALL_SECONDS - 15 + 1)
+        assertThat(player.playbackState, "stalled 30 s after its hand-off").isEqualTo(Player.STATE_IDLE)
+    }
+
+    private fun openedUris(player: Player): MutableList<String> {
+        val opened = Collections.synchronizedList(mutableListOf<String>())
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                mediaItem?.localConfiguration?.uri?.toString()?.let(opened::add)
+            }
+        })
+        return opened
+    }
+
+    /** Moves the fake clock on by [seconds], a second at a time, letting the player's thread keep up. */
+    private fun advance(seconds: Int) = repeat(seconds) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        Thread.sleep(AWAIT_STEP_MS)
+        idleMain()
+    }
+
+    private fun loggedText(): String = ShadowLog.getLogs().joinToString("\n") { "${it.msg} ${it.throwable}" }
+
+    /** Accepts connections on 127.0.0.1 and never answers them: a stream that never starts. */
+    private class HangingServer : Closeable {
+        private val socket = ServerSocket(0, BACKLOG, InetAddress.getLoopbackAddress())
+        private val held = Collections.synchronizedList(mutableListOf<Socket>())
+        private val acceptor = thread(isDaemon = true) {
+            // Ends when close() closes the socket under accept().
+            val _ = runCatching { while (true) held += socket.accept() }
+        }
+
+        val url = "http://127.0.0.1:${socket.localPort}/live.mp3?token=$TOKEN"
+        val otherUrl = "http://127.0.0.1:${socket.localPort}/other.mp3?token=$TOKEN"
+        val connections: Int get() = held.size
+
+        override fun close() {
+            socket.close()
+            held.forEach { connection -> val _ = runCatching { connection.close() } }
+            acceptor.join(JOIN_MS)
+        }
     }
 
     private fun startService(): Pair<RadioPlaybackService, Player> {
@@ -99,8 +211,12 @@ class RadioPlaybackServicePlaylistTest {
     }
 
     private companion object {
-        const val FIRST = "http://127.0.0.1:1/first.mp3"
-        const val SECOND = "http://127.0.0.1:1/second.mp3"
+        const val TOKEN = "SECRET-TOKEN"
+        const val FIRST = "http://127.0.0.1:1/first.mp3?token=$TOKEN"
+        const val SECOND = "http://127.0.0.1:1/second.mp3?token=$TOKEN"
+        const val STALL_SECONDS = 30
+        const val BACKLOG = 8
+        const val JOIN_MS = 1_000L
         const val AWAIT_ATTEMPTS = 300
         const val AWAIT_STEP_MS = 10L
         const val CLOCK_STEP_MS = 20L
