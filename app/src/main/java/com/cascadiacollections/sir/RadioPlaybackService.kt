@@ -64,6 +64,7 @@ import com.cascadiacollections.sir.core.playback.EndOfStreamAction
 import com.cascadiacollections.sir.core.playback.EqualizerCurves
 import com.cascadiacollections.sir.core.playback.EqualizerPreset
 import com.cascadiacollections.sir.core.playback.FinishedBroadcastPolicy
+import com.cascadiacollections.sir.core.playback.LogRedaction
 import com.cascadiacollections.sir.core.playback.PausedRelease
 import com.cascadiacollections.sir.core.playback.PlaybackBufferConfig
 import com.cascadiacollections.sir.core.playback.PlaybackLocks
@@ -815,6 +816,18 @@ class RadioPlaybackService : MediaLibraryService() {
                 }
             }
 
+            // The stall ceiling times each stream from its hand-off to the player. A new item
+            // given to a player that is already buffering (a station picked in the car while
+            // the last one hung) reports no new STATE_BUFFERING, so it would otherwise inherit
+            // whatever was left of the previous stream's thirty seconds.
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
+                    player?.playbackState == Player.STATE_BUFFERING
+                ) {
+                    armStallCeiling()
+                }
+            }
+
             // Whether the item is finite (and so may loop) is only known once its timeline is.
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 applyRepeatMode()
@@ -1050,7 +1063,8 @@ class RadioPlaybackService : MediaLibraryService() {
     internal fun onStreamMetadata(mediaMetadata: MediaMetadata) {
         val source = player?.currentMediaItem?.mediaId
         if (source != requestedStreamUrl) {
-            Log.d(TAG, "Dropped metadata from $source; $requestedStreamUrl is selected")
+            val selected = LogRedaction.url(requestedStreamUrl)
+            Log.d(TAG, "Dropped metadata from ${source?.let(LogRedaction::url)}; $selected is selected")
             return
         }
         // ICY metadata from internet radio stream
@@ -1162,7 +1176,8 @@ class RadioPlaybackService : MediaLibraryService() {
     private fun failOver(failure: StreamFailure) {
         if (player?.playWhenReady == true) {
             candidates.next()?.let { next ->
-                Log.w(TAG, "Stream ${currentEndpoint.url} failed ($failure); trying ${next.url}")
+                val failed = LogRedaction.url(currentEndpoint.url)
+                Log.w(TAG, "Stream $failed failed ($failure); trying ${LogRedaction.url(next.url)}")
                 pointPlayerAt(next, prepare = true)
                 return
             }
@@ -1218,7 +1233,7 @@ class RadioPlaybackService : MediaLibraryService() {
             if (url != currentStreamUrl || player?.playWhenReady != true) return@launch
             when (resolution) {
                 is PlaylistResolution.Streams, PlaylistResolution.Hls -> {
-                    Log.w(TAG, "Stream $url is a playlist: $resolution")
+                    Log.w(TAG, "Stream ${LogRedaction.url(url)} is a playlist")
                     candidates = StreamCandidates(StreamEndpoints.fromResolution(url, resolution))
                     pointPlayerAt(candidates.current, prepare = true)
                 }
@@ -1836,7 +1851,7 @@ class RadioPlaybackService : MediaLibraryService() {
             cancelPausedRelease()
             schedulePausedRelease()
         }
-        Log.d(TAG, "Stream source changed to ${source.title ?: source.url}")
+        Log.d(TAG, "Stream source changed to ${source.title ?: LogRedaction.url(source.url)}")
     }
 
     private fun releaseEqualizer() {

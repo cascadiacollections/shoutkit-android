@@ -27,6 +27,8 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.MediaStyleNotificationHelper
 import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.core.playback.IcyMetaInt
+import com.cascadiacollections.sir.core.playback.LogRedaction
 import com.cascadiacollections.sir.core.playback.OkHttpPlaylistSource
 import com.cascadiacollections.sir.core.playback.PlaylistResolver
 import com.cascadiacollections.sir.core.playback.ServiceNetworkResume
@@ -113,7 +115,8 @@ class WearPlaybackService : MediaSessionService() {
             }
         )
 
-        val okHttpClient = StreamingHttpClientFactory.newBuilder().build()
+        // Media3 reads icy-metaint leniently; drop a header the other clients would refuse.
+        val okHttpClient = StreamingHttpClientFactory.newBuilder().addInterceptor(IcyMetaInt.HeaderFilter).build()
         playlistResolver = PlaylistResolver(OkHttpPlaylistSource(okHttpClient, USER_AGENT))
 
         val httpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
@@ -264,7 +267,7 @@ class WearPlaybackService : MediaSessionService() {
         val description = getString(R.string.stream_description)
         val next = candidates.next()
         if (next != null) {
-            Log.w(TAG, "Stream failed; trying ${next.url}")
+            Log.w(TAG, "Stream failed; trying ${LogRedaction.url(next.url)}")
             player.setMediaItem(WearStations.mediaItem(station, description, next))
             player.prepare()
         } else {

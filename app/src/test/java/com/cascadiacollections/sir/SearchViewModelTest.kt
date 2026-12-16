@@ -254,6 +254,71 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun `coming back repeats a failed name search, and only a failed one`() = test {
+        directory.searchResult = { Result.failure(RuntimeException("offline")) }
+        val vm = viewModel()
+        vm.onQueryChange("bbc")
+        settle()
+        assertThat(vm.uiState.value.phase).isEqualTo(SearchPhase.Failed)
+
+        directory.searchResult = { Result.success(listOf(station(it))) }
+        vm.retryFailed()
+        runCurrent()
+        assertThat(vm.uiState.value.phase).isEqualTo(SearchPhase.Results(listOf(station("bbc"))))
+
+        vm.retryFailed()
+        runCurrent()
+        assertThat(directory.calls).containsExactly("name:bbc", "name:bbc")
+    }
+
+    @Test
+    fun `coming back repeats a failed genre browse`() = test {
+        directory.tagResult = { Result.failure(RuntimeException("offline")) }
+        val vm = viewModel()
+        vm.selectGenre(Tag("jazz"))
+        runCurrent()
+        assertThat(vm.uiState.value.phase).isEqualTo(SearchPhase.Failed)
+
+        directory.tagResult = { Result.success(listOf(station("tag $it"))) }
+        vm.retryFailed()
+        runCurrent()
+
+        assertThat(vm.uiState.value.selectedGenre).isEqualTo(Tag("jazz"))
+        assertThat(vm.uiState.value.phase).isEqualTo(SearchPhase.Results(listOf(station("tag jazz"))))
+    }
+
+    @Test
+    fun `coming back loads the live genres a failure left curated, once`() = test {
+        directory.topTagsResult = Result.failure(RuntimeException("offline"))
+        val vm = viewModel()
+        runCurrent()
+        assertThat(vm.uiState.value.genres).isEqualTo(Tag.CURATED)
+
+        directory.topTagsResult = Result.success(listOf(Tag("synthwave", 12)))
+        vm.retryFailed()
+        runCurrent()
+        assertThat(vm.uiState.value.genres).containsExactly(Tag("synthwave", 12))
+
+        directory.topTagsResult = Result.failure(RuntimeException("not asked again"))
+        vm.retryFailed()
+        runCurrent()
+        assertThat(vm.uiState.value.genres).containsExactly(Tag("synthwave", 12))
+        assertThat(directory.topTagsCalls).isEqualTo(2)
+    }
+
+    @Test
+    fun `coming back with nothing failed asks the directory nothing`() = test {
+        val vm = viewModel()
+        vm.onQueryChange("bbc")
+        settle()
+        vm.retryFailed()
+        runCurrent()
+
+        assertThat(directory.calls).containsExactly("name:bbc")
+        assertThat(directory.topTagsCalls).isEqualTo(1)
+    }
+
+    @Test
     fun `a superseded search never publishes its results`() = test {
         val gate = CompletableDeferred<Unit>()
         directory.gates["slow"] = gate
@@ -341,7 +406,12 @@ class SearchViewModelTest {
 
         override suspend fun getStation(id: String): Result<Station?> = Result.success(null)
 
-        override suspend fun topTags(limit: Int): Result<List<Tag>> = topTagsResult
+        var topTagsCalls = 0
+
+        override suspend fun topTags(limit: Int): Result<List<Tag>> {
+            topTagsCalls++
+            return topTagsResult
+        }
     }
 
     private companion object {

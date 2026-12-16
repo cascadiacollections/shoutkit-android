@@ -398,4 +398,29 @@ class RadioBrowserDirectoryTest {
     }
 
     // endregion
+
+    // region duplicates
+
+    @Test
+    fun `a listing names each station once, in its first position`() = runTest {
+        val other = "11111111-2222-3333-4444-555555555555"
+        val body = "[" + listOf(
+            stationJson(),
+            stationJson(id = other, name = "Other"),
+            stationJson(name = "Jazz FM again")
+        ).joinToString(",") + "]"
+        val transport = FakeTransport { Reply.Http(body = body) }
+        val dir = directory(transport)
+
+        for (stations in listOf(
+            dir.topStations(10).getOrThrow(),
+            dir.search(StationQuery("jazz")).getOrThrow(),
+            dir.stationsByTag("jazz", 10).getOrThrow()
+        )) {
+            assertThat(stations.map { it.id }).containsExactly(uuid, other)
+            assertThat(stations.first().name).isEqualTo("Jazz FM")
+        }
+    }
+
+    // endregion
 }

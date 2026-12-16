@@ -407,7 +407,14 @@ private class ShelfContext(
  * neighbouring card, since the held one is about to disappear.
  */
 @Composable
-private fun Shelf(title: String, stations: List<Station>, context: ShelfContext, holdRemovesCard: Boolean = false) {
+private fun Shelf(
+    title: String,
+    shelfStations: List<Station>,
+    context: ShelfContext,
+    holdRemovesCard: Boolean = false
+) {
+    // One card per station: cards are keyed by station, and a repeated key throws.
+    val stations = remember(shelfStations) { shelfStations.distinctBy { it.shelfKey } }
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
     val focus = remember { ShelfFocus() }

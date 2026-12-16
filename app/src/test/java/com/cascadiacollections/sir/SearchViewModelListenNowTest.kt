@@ -134,6 +134,24 @@ class SearchViewModelListenNowTest {
     }
 
     @Test
+    fun `coming back reloads popular stations that failed`() = test {
+        network.top = Result.failure(IOException("offline"))
+        val vm = viewModel(CachingRadioDirectory(network, clock = { 0L }))
+        runCurrent()
+        assertThat(vm.uiState.value.showsDirectoryUnavailable).isTrue()
+
+        network.top = Result.success(listOf(station("live")))
+        vm.retryFailed()
+        runCurrent()
+
+        assertThat(vm.uiState.value.showsDirectoryUnavailable).isFalse()
+        assertThat(vm.uiState.value.popularStations).containsExactly(station("live"))
+        vm.retryFailed()
+        runCurrent()
+        assertThat(network.topLimits).hasSize(2)
+    }
+
+    @Test
     fun `the shelf shows the newest five recents`() = test {
         store.recents.value = (1..7).map { station("r$it") }
         val vm = viewModel()

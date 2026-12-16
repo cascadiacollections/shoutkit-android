@@ -147,6 +147,8 @@ fun BrowseScreen(
     val resources = LocalResources.current
     val browserState by viewModel.uiState.collectAsState()
     val searchState by searchViewModel.uiState.collectAsState()
+    // Back in the foreground or back online: a failed search, genre or popular list loads again.
+    RetryOnReturn(searchViewModel::retryFailed)
     val savedIds = remember(browserState.savedStations) {
         browserState.savedStations.mapTo(HashSet()) { it.id }
     }
