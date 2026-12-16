@@ -1,5 +1,6 @@
 package com.cascadiacollections.sir
 
+import androidx.lifecycle.SavedStateHandle
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
@@ -28,7 +29,8 @@ class SearchViewModelTest {
 
     private val directory = FakeDirectory()
 
-    private fun viewModel() = SearchViewModel(directory).also(coroutineRule::registerViewModel)
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
+        SearchViewModel(directory, savedState = saved).also(coroutineRule::registerViewModel)
 
     private fun test(block: suspend TestScope.() -> Unit) = runTest(coroutineRule.testDispatcher) {
         block()
@@ -351,6 +353,63 @@ class SearchViewModelTest {
 
         assertThat(vm.uiState.value.phase).isEqualTo(SearchPhase.Idle)
     }
+
+    @Test
+    fun `a browsed genre and its filters come back after process death`() = test {
+        val saved = SavedStateHandle()
+        val before = viewModel(saved)
+        before.setFilters(StationSearchFilters(bitrateMinKbps = 128))
+        before.selectGenre(Tag("jazz"))
+        runCurrent()
+        directory.calls.clear()
+
+        val after = viewModel(saved.survivingProcessDeath())
+        runCurrent()
+
+        val state = after.uiState.value
+        assertThat(state.selectedGenre?.name).isEqualTo("jazz")
+        assertThat(state.query).isEqualTo("Jazz")
+        assertThat(state.filters).isEqualTo(StationSearchFilters(bitrateMinKbps = 128))
+        assertThat(directory.calls).containsExactly("tag:jazz")
+        assertThat(state.phase).isEqualTo(SearchPhase.Results(listOf(station("tag jazz"))))
+    }
+
+    @Test
+    fun `typed text comes back after process death and is searched again`() = test {
+        val saved = SavedStateHandle()
+        val before = viewModel(saved)
+        before.onQueryChange("talk")
+        settle()
+        directory.calls.clear()
+
+        val after = viewModel(saved.survivingProcessDeath())
+        runCurrent()
+
+        assertThat(after.uiState.value.query).isEqualTo("talk")
+        assertThat(directory.calls).containsExactly("name:talk")
+        assertThat(after.uiState.value.phase).isEqualTo(SearchPhase.Results(listOf(station("talk"))))
+    }
+
+    @Test
+    fun `a cleared search comes back idle`() = test {
+        val saved = SavedStateHandle()
+        val before = viewModel(saved)
+        before.selectGenre(Tag("jazz"))
+        runCurrent()
+        before.onQueryChange("")
+        runCurrent()
+        directory.calls.clear()
+
+        val after = viewModel(saved.survivingProcessDeath())
+        runCurrent()
+
+        assertThat(after.uiState.value.phase).isEqualTo(SearchPhase.Idle)
+        assertThat(directory.calls).isEmpty()
+    }
+
+    /** What a new process gets back: the saved values only, in a new handle. */
+    private fun SavedStateHandle.survivingProcessDeath() =
+        SavedStateHandle(keys().associateWith { get<Any?>(it) })
 
     private class FakeDirectory : RadioDirectory {
         val calls = mutableListOf<String>()
