@@ -67,7 +67,7 @@ class StreamPlaylistsFuzzTest {
 
     private companion object {
         const val BASE = "https://pl.example/dir/list.m3u"
-        const val BOM = "﻿"
+        const val BOM = "\uFEFF"
         const val MAX_BODY = 512
         val ROUTES = listOf(
             "https://pl.example/top.pls",

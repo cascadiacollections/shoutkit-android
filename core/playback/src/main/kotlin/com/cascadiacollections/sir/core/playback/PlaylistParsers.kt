@@ -137,7 +137,7 @@ object PlaylistParsers {
         return cdata.matchEntire(trimmed)?.groupValues?.get(1) ?: decodeXmlText(trimmed)
     }
 
-    private const val BOM = "﻿"
+    private const val BOM = "\uFEFF"
     private const val SNIFF_CHARS = 1024
     private const val COMMENT_OPEN = "<!--"
     private const val COMMENT_CLOSE = "-->"

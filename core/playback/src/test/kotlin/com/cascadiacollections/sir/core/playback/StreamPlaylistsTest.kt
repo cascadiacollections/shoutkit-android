@@ -59,7 +59,7 @@ class StreamPlaylistsTest {
     @Test
     fun `reads the format from the body, not the name`() {
         assertThat(PlaylistParsers.sniffFormat("[playlist]\nFile1=x")).isEqualTo(PlaylistFormat.PLS)
-        assertThat(PlaylistParsers.sniffFormat("﻿  #EXTM3U\n")).isEqualTo(PlaylistFormat.M3U)
+        assertThat(PlaylistParsers.sniffFormat("\uFEFF  #EXTM3U\n")).isEqualTo(PlaylistFormat.M3U)
         assertThat(PlaylistParsers.sniffFormat("<asx version=\"3.0\">")).isEqualTo(PlaylistFormat.ASX)
         assertThat(PlaylistParsers.sniffFormat("<?xml?><playlist>")).isEqualTo(PlaylistFormat.XSPF)
         assertThat(PlaylistParsers.sniffFormat("File1=http://x")).isEqualTo(PlaylistFormat.PLS)
