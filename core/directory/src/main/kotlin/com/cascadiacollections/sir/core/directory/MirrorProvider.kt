@@ -50,13 +50,12 @@ class RotatingMirrorProvider(
          * Known radio-browser.info mirrors, used only when live discovery fails. The
          * API guidance is to never hard-code a single server, so this is a fallback
          * list, and `all.api.radio-browser.info` is kept on it because it resolves to
-         * whichever mirrors are currently healthy.
+         * whichever mirrors are currently healthy. (`at1` and `nl1` were dropped in
+         * December 2026: their names no longer resolve.)
          */
         val DEFAULT_MIRRORS: List<String> = listOf(
             "https://de1.api.radio-browser.info",
             "https://de2.api.radio-browser.info",
-            "https://at1.api.radio-browser.info",
-            "https://nl1.api.radio-browser.info",
             ALL_MIRRORS_HOST
         )
     }
@@ -136,7 +135,11 @@ class RadioBrowserServerListSource(
         .callTimeout(discoveryTimeoutMs, TimeUnit.MILLISECONDS)
         .build()
 
-    private val json = Json { ignoreUnknownKeys = true }
+    // coerceInputValues: one `"name": null` entry reads as no name, not a malformed list.
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     @Serializable
     private data class ServerEntry(val name: String = "")
@@ -186,7 +189,7 @@ class DiscoveringMirrorProvider(
         require(fallback.isNotEmpty()) { "At least one fallback mirror is required" }
     }
 
-    private class Snapshot(val mirrors: List<String>, val expiresAt: Long)
+    private class Snapshot(val mirrors: List<String>, val storedAt: Long, val expiresAt: Long)
 
     private val mutex = Mutex()
     private var snapshot: Snapshot? = null
@@ -194,7 +197,8 @@ class DiscoveringMirrorProvider(
     override suspend fun mirrors(): List<String> {
         val current = mutex.withLock {
             val cached = snapshot
-            if (cached != null && clock() < cached.expiresAt) {
+            // A clock set back must not keep a list fresh for the whole jump.
+            if (cached != null && clock() in cached.storedAt until cached.expiresAt) {
                 cached.mirrors
             } else {
                 discover().also { snapshot = it }.mirrors
@@ -208,10 +212,11 @@ class DiscoveringMirrorProvider(
             .getOrDefault(emptyList())
             .mapNotNull(::toBaseUrl)
             .distinct()
+        val now = clock()
         return if (discovered.isNotEmpty()) {
-            Snapshot(discovered, clock() + ttlMillis)
+            Snapshot(discovered, now, now + ttlMillis)
         } else {
-            Snapshot(fallback, clock() + failureRetryMillis)
+            Snapshot(fallback, now, now + failureRetryMillis)
         }
     }
 

@@ -88,7 +88,7 @@ class RadioBrowserDirectoryTest {
 
         val agent = transport.requests.single().header("User-Agent").orEmpty()
         assertThat(agent).isEqualTo(RadioBrowserDirectory.DEFAULT_USER_AGENT)
-        assertThat(agent).contains("github.com/cascadiacollections/sir-android")
+        assertThat(agent).contains("github.com/cascadiacollections/shoutkit-android")
     }
 
     @Test
@@ -348,8 +348,9 @@ class RadioBrowserDirectoryTest {
         val result = directory(transport).search(StationQuery("x"))
 
         assertThat(result).isFailure().isInstanceOf<IOException>()
+        // The last attempt goes to the provider's last mirror, its last resort.
         assertThat(transport.urls.map { it.host })
-            .containsExactly("m1.example", "m2.example", "m3.example")
+            .containsExactly("m1.example", "m2.example", "m4.example")
         // 350 ms after the first failure, 700 ms after the second, none after the last.
         assertThat(testScheduler.currentTime).isEqualTo(350L + 700L)
     }

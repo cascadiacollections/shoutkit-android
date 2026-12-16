@@ -141,4 +141,80 @@ class CachingRadioDirectoryTest {
         assertThat(delegate.topCalls).isEqualTo(1)
         assertThat(delegate.lastTopLimit).isEqualTo(StationQuery.MAX_LIMIT)
     }
+
+    @Test
+    fun `a clock set back does not keep stations fresh for the whole jump`() = runTest {
+        val delegate = RecordingDirectory(Result.success(listOf(station)))
+        var now = 10_000_000L
+        val cache = CachingRadioDirectory(delegate, ttlMillis = 1_000, clock = { now })
+
+        cache.search(StationQuery("jazz"))
+        cache.topStations(10)
+        now -= 60 * 60 * 1000L
+        cache.search(StationQuery("jazz"))
+        cache.topStations(10)
+
+        assertThat(delegate.searchCalls).isEqualTo(2)
+        assertThat(delegate.topCalls).isEqualTo(2)
+    }
+
+    @Test
+    fun `a clock set back does not keep tags fresh for the whole jump`() = runTest {
+        var tagCalls = 0
+        val delegate = object : RadioDirectory by RecordingDirectory() {
+            override suspend fun topTags(limit: Int, forceRefresh: Boolean): Result<List<Tag>> {
+                tagCalls++
+                return Result.success(listOf(Tag("jazz")))
+            }
+        }
+        var now = 10_000_000L
+        val cache = CachingRadioDirectory(delegate, clock = { now })
+
+        cache.topTags(10)
+        now -= 24 * 60 * 60 * 1000L
+        cache.topTags(10)
+        now += 1
+        cache.topTags(10)
+
+        // Refetched once after the jump, then cached again from the new time.
+        assertThat(tagCalls).isEqualTo(2)
+    }
+
+    @Test
+    fun `lookups are cached, including a miss, but clicks and batch refreshes never are`() = runTest {
+        val delegate = RecordingDirectory(Result.success(listOf(station)))
+        val cache = CachingRadioDirectory(delegate, clock = { 0L })
+
+        assertThat(cache.getStation("1").getOrThrow()).isEqualTo(station)
+        assertThat(cache.getStation("1").getOrThrow()).isEqualTo(station)
+        assertThat(cache.getStation("missing").getOrThrow()).isEqualTo(null)
+        assertThat(cache.getStation("missing").getOrThrow()).isEqualTo(null)
+        assertThat(delegate.getStationCalls).isEqualTo(2)
+
+        repeat(2) { cache.getStations(listOf("1")) }
+        assertThat(delegate.getStationCalls).isEqualTo(4)
+    }
+
+    @Test
+    fun `genre browse is cached per tag, case and filters`() = runTest {
+        var calls = 0
+        val delegate = object : RadioDirectory by RecordingDirectory() {
+            override suspend fun stationsByTag(
+                tag: String,
+                limit: Int,
+                filters: StationSearchFilters
+            ): Result<List<Station>> {
+                calls++
+                return Result.success(listOf(station))
+            }
+        }
+        val cache = CachingRadioDirectory(delegate, clock = { 0L })
+
+        cache.stationsByTag("Jazz", 10)
+        cache.stationsByTag(" jazz ", 10)
+        cache.stationsByTag("jazz", 10, StationSearchFilters(countryCode = "de"))
+        cache.stationsByTag("jazz", 10, StationSearchFilters(countryCode = "DE"))
+
+        assertThat(calls).isEqualTo(2)
+    }
 }

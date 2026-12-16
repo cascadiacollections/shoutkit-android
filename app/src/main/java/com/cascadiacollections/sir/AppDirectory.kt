@@ -2,6 +2,7 @@ package com.cascadiacollections.sir
 
 import android.content.Context
 import com.cascadiacollections.sir.core.directory.FileDiscoverySnapshotStore
+import com.cascadiacollections.sir.core.directory.RadioBrowserDirectory
 import com.cascadiacollections.sir.core.directory.RadioDirectories
 import com.cascadiacollections.sir.core.directory.RadioDirectory
 import java.io.File
@@ -32,6 +33,8 @@ object AppDirectory {
     /** Shared process-wide [RadioDirectory] chain (memory cache, snapshot store, mirrors, fallback). */
     val instance: RadioDirectory by lazy {
         RadioDirectories.create(
+            // radio-browser asks for the app's name and version.
+            userAgent = RadioBrowserDirectory.userAgent(BuildConfig.VERSION_NAME),
             snapshotStore = appContext?.let { context ->
                 // Resolved lazily (on first use, off the main thread's critical path) because
                 // noBackupFilesDir may create the directory. No-backup: it is a cache that a

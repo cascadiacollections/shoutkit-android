@@ -33,30 +33,35 @@ class RadioBrowserResponseFuzzTest {
         val body = data.consumeRemainingAsString()
         // OkHttp drops a leading byte order mark while decoding the body.
         val blank = body.removePrefix("﻿").isBlank()
+        // Not JSON at all (a proxy's HTML page) is the mirror's fault too, and fails over.
+        val first = body.trimStart('\uFEFF', ' ', '\t', '\r', '\n').firstOrNull()
+        val failsOver = blank || (first != '[' && first != '{')
         transport.handler = { Reply.Http(body = body) }
 
         transport.requests.clear()
         val stations = runBlocking { directory.search(StationQuery("jazz", limit), filters) }
-        // A blank body is a sick mirror and fails over; a body that does not decode would
-        // fail identically everywhere, so it is reported after a single request.
-        assertThat(transport.requests.size).isEqualTo(if (blank) ATTEMPTS else 1)
+        // A blank or non-JSON body is a sick mirror and fails over; JSON that does not decode
+        // would fail identically everywhere, so it is reported after a single request.
+        assertThat(transport.requests.size).isEqualTo(if (failsOver) ATTEMPTS else 1)
         stations.fold(
             onSuccess = { found ->
                 assertThat(found.size).isLessThanOrEqualTo(limit.coerceIn(1, StationQuery.MAX_LIMIT))
                 for (station in found) {
                     assertThat(station.isPlayable).isTrue()
+                    assertThat(station.name.isNotBlank() && station.id.isNotBlank(), "named, with an id").isTrue()
+                    assertThat(station.streamUrl).isEqualTo(station.streamUrl.trim())
                     assertThat(filters.matches(station)).isTrue()
                     assertThat(station.name).isEqualTo(station.name.trim())
                     assertThat(station.favicon?.isBlank() ?: false).isFalse()
                     assertThat(station.favicon?.toHttpUrlOrNull()?.scheme == "http", "cleartext favicon").isFalse()
                 }
             },
-            onFailure = { assertExpected(it, blank) }
+            onFailure = { assertExpected(it, failsOver) }
         )
 
         transport.requests.clear()
         val tags = runBlocking { directory.topTags(limit) }
-        assertThat(transport.requests.size).isEqualTo(if (blank) ATTEMPTS else 1)
+        assertThat(transport.requests.size).isEqualTo(if (failsOver) ATTEMPTS else 1)
         tags.fold(
             onSuccess = { found ->
                 for (tag in found) {
@@ -65,7 +70,7 @@ class RadioBrowserResponseFuzzTest {
                     assertThat(tag.displayName.isBlank()).isFalse()
                 }
             },
-            onFailure = { assertExpected(it, blank) }
+            onFailure = { assertExpected(it, failsOver) }
         )
     }
 
@@ -132,9 +137,9 @@ class RadioBrowserResponseFuzzTest {
         if (snapshot != null) assertThat(snapshot.schemaVersion).isEqualTo(DiscoverySnapshot.SCHEMA_VERSION)
     }
 
-    private fun assertExpected(failure: Throwable, blankBody: Boolean) {
-        if (blankBody) {
-            assertThat(failure is IOException, "a blank body is an I/O failure, was $failure").isTrue()
+    private fun assertExpected(failure: Throwable, mirrorFault: Boolean) {
+        if (mirrorFault) {
+            assertThat(failure is IOException, "a blank or non-JSON body is an I/O failure, was $failure").isTrue()
         } else {
             // kotlinx.serialization 1.13 reads past the end of a body that stops inside a quoted
             // number; the request still fails, with that exception as the reason.
