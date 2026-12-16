@@ -385,7 +385,7 @@ private fun TransportRow(
                 onToggle = onToggleFavorite
             )
             // The label names the action ("Pause"); the state says what is happening now.
-            val playbackState = stringResource(state.status.stateLabelRes)
+            val playbackState = stringResource(state.transportStateRes)
             LargeFloatingActionButton(
                 onClick = onToggle,
                 containerColor = MaterialTheme.colorScheme.primaryContainer,

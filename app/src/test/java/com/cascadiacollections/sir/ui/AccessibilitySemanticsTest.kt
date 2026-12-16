@@ -9,6 +9,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
@@ -18,15 +21,23 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.doesNotContain
+import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
 import com.cascadiacollections.sir.CastFeatureManager
 import com.cascadiacollections.sir.CastModuleState
+import com.cascadiacollections.sir.R
+import com.cascadiacollections.sir.RadioBrowserUiState
+import com.cascadiacollections.sir.RadioBrowserViewModel
 import com.cascadiacollections.sir.RadioUiState
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
+import com.cascadiacollections.sir.core.playback.StreamFailure
 import com.cascadiacollections.sir.ui.theme.SirTheme
 import io.mockk.every
 import io.mockk.mockk
@@ -156,5 +167,85 @@ class AccessibilitySemanticsTest {
         }
         // The visible band names are not read a second time.
         composeRule.onAllNodes(hasText("Bass")).assertCountEquals(0)
+    }
+
+    @Test
+    fun `each equalizer slider has a 48 dp touch target`() {
+        val castManager = mockk<CastFeatureManager>(relaxed = true) {
+            every { moduleState } returns MutableStateFlow(CastModuleState.Unavailable)
+        }
+        composeRule.setContent {
+            SirTheme {
+                SettingsContent(
+                    settingsRepository = SettingsRepository(RuntimeEnvironment.getApplication()),
+                    castFeatureManager = castManager
+                )
+            }
+        }
+
+        val bands = listOf("Bass", "Low-Mid", "Mid", "High-Mid", "Treble")
+        bands.forEach { band ->
+            composeRule.onNodeWithContentDescription(band).assertHeightIsAtLeast(48.dp)
+        }
+        // The rows stay 48 dp apart, as before: the target grew inside the space Slider
+        // already reserved, not by pushing the section taller.
+        val tops = bands.map { composeRule.onNodeWithContentDescription(it).getBoundsInRoot().top }
+        assertThat(tops.zipWithNext { upper, lower -> lower - upper }.distinct()).containsExactly(48.dp)
+    }
+
+    @Test
+    fun `after a failure the mini player's Retry says what went wrong, not Paused`() {
+        var state by mutableStateOf(
+            RadioUiState(isConnected = true, station = station, failure = StreamFailure.Transient)
+        )
+        composeRule.setContent {
+            SirTheme { MiniPlayer(state = state, onToggle = {}, onClick = {}) }
+        }
+
+        composeRule.onNodeWithContentDescription("Retry").assert(hasStateDescription("Stream error"))
+
+        state = state.copy(failure = StreamFailure.NoNetwork)
+        composeRule.onNodeWithContentDescription("Retry").assert(hasStateDescription("No connection"))
+    }
+
+    @Test
+    fun `after an unclassified player error the Listen Retry reads Stream error`() {
+        composeRule.setContent {
+            SirTheme {
+                ListenScreen(
+                    state = RadioUiState(isConnected = true, isError = true, station = station),
+                    onToggle = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Retry").assert(hasStateDescription("Stream error"))
+    }
+
+    @Test
+    fun `Library's way back to the default stream does not name the old brand`() {
+        val viewModel = mockk<RadioBrowserViewModel>(relaxed = true) {
+            every { uiState } returns MutableStateFlow(
+                RadioBrowserUiState(recentStations = listOf(station), selectedStationId = "kexp")
+            )
+        }
+        composeRule.setContent {
+            SirTheme {
+                LibraryScreen(
+                    settingsRepository = SettingsRepository(RuntimeEnvironment.getApplication()),
+                    viewModel = viewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Back to default stream").performScrollTo().assertHasClickAction()
+        composeRule.onAllNodes(hasText("SIR", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun `the Chinese default-stream button does not name the old brand either`() {
+        val label = RuntimeEnvironment.getApplication().getString(R.string.play_default_stream)
+        assertThat(label).isEqualTo("返回默认直播流")
     }
 }

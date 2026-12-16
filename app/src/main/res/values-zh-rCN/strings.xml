@@ -79,7 +79,7 @@
     <string name="station_now_playing">正在播放</string>
     <string name="station_paused">已暂停</string>
     <string name="play_station">播放电台</string>
-    <string name="play_default_stream">返回 SIR 直播流</string>
+    <string name="play_default_stream">返回默认直播流</string>
     <string name="clear_recent_stations">清除播放记录</string>
     <string name="remove_from_recents">从最近播放中移除</string>
     <string name="unknown_track">未知曲目</string>
