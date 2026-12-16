@@ -99,6 +99,7 @@ import com.cascadiacollections.sir.core.directory.Tag
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
+import com.cascadiacollections.sir.core.playback.StreamFailure
 import com.cascadiacollections.sir.ui.icons.FilterList
 import kotlinx.coroutines.launch
 
@@ -130,6 +131,7 @@ fun BrowseScreen(
     settingsRepository: SettingsRepository,
     modifier: Modifier = Modifier,
     playbackStatus: PlaybackStatus = PlaybackStatus.LIVE,
+    playbackFailure: StreamFailure? = null,
     viewModel: RadioBrowserViewModel = viewModel(
         factory = RadioBrowserViewModel.Factory(
             directory = AppDirectory.instance,
@@ -154,6 +156,7 @@ fun BrowseScreen(
         savedStationIds = savedIds,
         selectedStationId = browserState.selectedStationId,
         playbackStatus = playbackStatus,
+        playbackFailure = playbackFailure,
         onQueryChange = searchViewModel::onQueryChange,
         onSubmit = searchViewModel::submit,
         onSelectGenre = searchViewModel::selectGenre,
@@ -192,6 +195,7 @@ fun BrowseContent(
     onToggleSaved: (Station, Boolean) -> Unit,
     modifier: Modifier = Modifier,
     playbackStatus: PlaybackStatus = PlaybackStatus.LIVE,
+    playbackFailure: StreamFailure? = null,
     onRefresh: () -> Unit = {},
     onRetryPopular: () -> Unit = {},
     onHideRecent: (Station) -> Unit = {},
@@ -272,6 +276,7 @@ fun BrowseContent(
                     savedStationIds = savedStationIds,
                     selectedStationId = selectedStationId,
                     playbackStatus = playbackStatus,
+                    playbackFailure = playbackFailure,
                     onSelectGenre = onSelectGenre,
                     onFiltersChange = onFiltersChange,
                     onRetry = onRetry,
@@ -440,7 +445,8 @@ private fun SearchResultRow(
     onPlay: () -> Unit,
     onToggleSaved: (Station, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    playback: PlaybackStatus = PlaybackStatus.LIVE
+    playback: PlaybackStatus = PlaybackStatus.LIVE,
+    failure: StreamFailure? = null
 ) {
     val resources = LocalResources.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -450,6 +456,7 @@ private fun SearchResultRow(
             station = station,
             isPlaying = isPlaying,
             playback = playback,
+            failure = failure,
             onPlay = onPlay,
             onLongClick = { menuOpen = true }.takeIf { automationActions.isNotEmpty() },
             modifier = Modifier.semantics {
@@ -488,7 +495,8 @@ private fun SearchResultsList(
     onRetry: () -> Unit,
     onPlay: (Station) -> Unit,
     onToggleSaved: (Station, Boolean) -> Unit,
-    playbackStatus: PlaybackStatus = PlaybackStatus.LIVE
+    playbackStatus: PlaybackStatus = PlaybackStatus.LIVE,
+    playbackFailure: StreamFailure? = null
 ) {
     val resources = LocalResources.current
     LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -507,6 +515,7 @@ private fun SearchResultsList(
                     isSaved = station.id in savedStationIds,
                     isPlaying = station.id == selectedStationId,
                     playback = playbackStatus,
+                    failure = playbackFailure,
                     onPlay = { onPlay(station) },
                     onToggleSaved = onToggleSaved
                 )

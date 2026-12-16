@@ -18,6 +18,7 @@ import com.cascadiacollections.sir.PlaybackStatus
 import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.RadioUiState
 import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.core.playback.StreamFailure
 import com.cascadiacollections.sir.displayedFailure
 import com.cascadiacollections.sir.status
 
@@ -34,8 +35,9 @@ import com.cascadiacollections.sir.status
  * The artwork is the same tile the mini player and Now Playing use: the station's favicon,
  * or its monogram when there is none. The station that is selected keeps its artwork and is
  * marked by its name in the primary colour over what [playback] says it is doing: "Now playing",
- * "Connecting…", "Reconnecting…", or "Paused" when nothing is sounding or on its way.
- * [isPlaying] says which station is selected, not whether it is sounding.
+ * "Connecting…", "Reconnecting…", or "Paused" when nothing is sounding or on its way. After a
+ * failure it reads what went wrong ("Stream error", "No connection"), from [failure], as the
+ * play buttons do. [isPlaying] says which station is selected, not whether it is sounding.
  */
 @Composable
 fun StationRow(
@@ -46,9 +48,10 @@ fun StationRow(
     onLongClick: (() -> Unit)? = null,
     subtitle: String? = defaultSubtitle(station),
     playback: PlaybackStatus = PlaybackStatus.LIVE,
+    failure: StreamFailure? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
-    val selectedLabel = playback.stateLabelRes
+    val selectedLabel = playbackStateRes(playback, failure)
     ListItem(
         modifier = modifier.combinedClickable(
             enabled = station.isPlayable,
@@ -87,9 +90,8 @@ fun StationRow(
 
 /**
  * What the selected station is doing, in a word or two: "Now playing", "Connecting…",
- * "Reconnecting…", or "Paused" when nothing is sounding or on its way. The selected row's
- * supporting line, and (through [transportStateRes]) the state TalkBack reads on the
- * play/pause buttons, whose own label names the action ("Pause") rather than the state.
+ * "Reconnecting…", or "Paused" when nothing is sounding or on its way. [playbackStateRes]
+ * replaces "Paused" with the failure after one.
  */
 @get:StringRes
 internal val PlaybackStatus.stateLabelRes: Int
@@ -102,18 +104,21 @@ internal val PlaybackStatus.stateLabelRes: Int
     }
 
 /**
- * The state TalkBack reads on the play/pause buttons: [stateLabelRes], except after a failure,
- * where it is the failure's short text ("Stream error", "No connection") that the status badge
- * and mini player show, so "Retry" is not paired with "Paused".
+ * What playback is doing, as the selected station row's supporting line and the state TalkBack
+ * reads on the play/pause buttons (whose own label names the action, "Pause"): [stateLabelRes],
+ * except after a failure, where it is the failure's short text ("Stream error", "No connection")
+ * that the status badge and mini player show, so neither the row nor "Retry" says "Paused".
  */
+@StringRes
+internal fun playbackStateRes(status: PlaybackStatus, failure: StreamFailure?): Int = when (status) {
+    PlaybackStatus.FAILED -> failure?.displayMessageRes(short = true) ?: R.string.failure_stream_error_short
+    else -> status.stateLabelRes
+}
+
+/** [playbackStateRes] for the current playback: the play/pause buttons' state description. */
 @get:StringRes
 internal val RadioUiState.transportStateRes: Int
-    get() = when (status) {
-        PlaybackStatus.FAILED ->
-            displayedFailure?.displayMessageRes(short = true) ?: R.string.failure_stream_error_short
-
-        else -> status.stateLabelRes
-    }
+    get() = playbackStateRes(status, displayedFailure)
 
 @Composable
 @ReadOnlyComposable

@@ -67,7 +67,7 @@
     <string name="save">Save</string>
     <string name="debug_options">Debug Options</string>
     <string name="stream_override_presets">Stream Override Preset</string>
-    <string name="stream_override_default">Default (SIR)</string>
+    <string name="stream_override_default">Default stream</string>
     <string name="stream_override_custom">Custom (manual URL)</string>
     <string name="custom_stream_saved">Custom stream saved. Restart app to apply.</string>
     <string name="custom_stream_invalid">URL must start with http:// or https://</string>

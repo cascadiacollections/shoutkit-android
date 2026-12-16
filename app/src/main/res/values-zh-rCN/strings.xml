@@ -63,7 +63,7 @@
     <string name="save">保存</string>
     <string name="debug_options">调试选项</string>
     <string name="stream_override_presets">直播流覆盖预设</string>
-    <string name="stream_override_default">默认（SIR）</string>
+    <string name="stream_override_default">默认直播流</string>
     <string name="stream_override_custom">自定义（手动输入地址）</string>
     <string name="custom_stream_saved">自定义直播流已保存。重启应用后生效。</string>
     <string name="custom_stream_invalid">地址必须以 http:// 或 https:// 开头</string>
