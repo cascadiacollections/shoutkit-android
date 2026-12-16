@@ -24,12 +24,17 @@ import com.cascadiacollections.sir.core.playback.StreamRecovery
  * A pause (the listener's, a permanent audio focus loss, headphones disconnecting), a new
  * station, Stop, the listener's own Retry and audio playing again all end the wait.
  *
+ * Before any of that, [failOver] gets the first say on an error of playback someone asked
+ * for: the service tries the station playlist's next entry there, as the phone does, and
+ * returns true when it did.
+ *
  * [networkResume] builds the wait around this class's resume; the service passes
  * [ServiceNetworkResume.create], tests a fake network and clock.
  */
 internal class WearPlaybackRecovery(
     private val player: Player,
     private val handler: Handler,
+    private val failOver: () -> Boolean = { false },
     networkResume: (onResume: () -> Unit) -> ServiceNetworkResume
 ) : Player.Listener {
 
@@ -75,6 +80,7 @@ internal class WearPlaybackRecovery(
     override fun onPlayerError(error: PlaybackException) {
         val failure = error.toWearStreamFailure()
         Log.e(TAG, "Player error (attempt ${recovery.attemptLabel}, $failure)", error)
+        if (player.playWhenReady && failOver()) return
         recover(failure)
     }
 

@@ -133,7 +133,7 @@
     <string name="add_station">Add station</string>
     <string name="add_station_by_url">Add station by URL</string>
     <string name="add_station_name_label">Name (optional)</string>
-    <string name="add_station_url_hint">A stream, or a .pls or .m3u playlist link</string>
+    <string name="add_station_url_hint">A stream, or a playlist link (.pls, .m3u, .xspf, .asx)</string>
     <string name="add_station_url_invalid">Enter an http:// or https:// address</string>
     <string name="station_added">Station added</string>
     <string name="station_already_saved">That station is already saved</string>

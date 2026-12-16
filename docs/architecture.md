@@ -179,12 +179,22 @@ setup, HTTP, wake locks, equalizer, sleep timer and media session in one class.
 - `StreamEndpoints` decides what the player opens for a station URL. Playback starts
   from `Station.streamUrl` — radio-browser's `url_resolved` when present, else `url` —
   and the endpoint is classified by path: `.m3u8` (or the directory's `hls` flag) is
-  opened as HLS, `.pls`/`.m3u` is fetched once by the service and `StreamPlaylistParser`
-  picks its first `http(s)` entry, and anything else plays directly. A failed or empty
-  playlist falls back to the original URL. The resolved endpoint lives as long as the
-  selection, so reconnects re-prepare it instead of re-fetching; a new selection
-  resolves again. In `:app`, `StreamMediaSourceFactory` keeps HLS off the time-shift
-  buffer, which models a single continuous connection.
+  opened as HLS, a playlist (`.pls`, `.m3u`, `.xspf`, `.asx`/`.wax`/`.wvx`) is resolved
+  once by the service (or the watch) through `PlaylistResolver`, and anything else plays
+  directly. The resolver follows the browser extension's rules
+  (shoutkit-browser-extension#287): a 64 KiB body cap, one 10 s deadline, nesting two
+  levels deep, five entries tried in all, http(s) entries without credentials only,
+  relative entries resolved against the playlist's final URL, and loops skipped.
+  `PlaylistParsers` reads the four formats with bounded scans (no XML parser, no DTD), and
+  HLS (`#EXT-X-` tags) is played as HLS, never read as a list. The entries become
+  `StreamCandidates`: before anything has played, a failing entry hands over to the next
+  without spending the reconnect budget; after the last, the budget's reconnect starts
+  again from the first. A plain URL the player cannot read as audio is checked once for
+  being an unnamed playlist (`/listen` served as `audio/x-scpls`, or HLS under a plain
+  name). A failed or empty playlist falls back to the original URL. The resolved entries
+  live as long as the selection, so reconnects re-prepare them instead of re-fetching; a
+  new selection resolves again. In `:app`, `StreamMediaSourceFactory` keeps HLS off the
+  time-shift buffer, which models a single continuous connection.
 - `StreamMetadataResolver` interprets ICY metadata. Stations routinely emit a constant
   placeholder title instead of the current track, so the resolver knows which titles and
   artists are static and reports whether anything user-visible actually changed — the

@@ -7,6 +7,7 @@ import androidx.media3.common.MimeTypes
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.model.WatchStationPayload
 import com.cascadiacollections.sir.core.playback.StreamConfig
+import com.cascadiacollections.sir.core.playback.StreamEndpoint
 
 /** Station rules for the watch: the list it offers and how a station becomes a [MediaItem]. */
 object WearStations {
@@ -34,11 +35,18 @@ object WearStations {
      * The [MediaItem] for [station]: its resolved stream URL, an explicit HLS MIME type when
      * the directory flagged one (an `.m3u8` behind a redirect is otherwise probed as
      * progressive and fails), and the station name as the title.
+     *
+     * [endpoint] is what to open, when the station's URL is a playlist: one of its entries.
+     * The media id stays the station's, so the entry can change without the station changing.
      */
-    fun mediaItem(station: Station, description: String): MediaItem = MediaItem.Builder()
-        .setUri(station.streamUrl)
-        .setMediaId(station.id.ifBlank { station.streamUrl })
-        .apply { if (station.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }
+    fun mediaItem(
+        station: Station,
+        description: String,
+        endpoint: StreamEndpoint = StreamEndpoint(station.streamUrl, station.isHls)
+    ): MediaItem = MediaItem.Builder()
+        .setUri(endpoint.url)
+        .setMediaId(mediaId(station))
+        .apply { if (endpoint.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(station.name.ifBlank { station.streamUrl })
@@ -49,6 +57,9 @@ object WearStations {
                 .build()
         )
         .build()
+
+    /** The media id [mediaItem] gives [station]. */
+    fun mediaId(station: Station): String = station.id.ifBlank { station.streamUrl }
 
     /**
      * [name] shortened for a SHORT_TEXT complication: as is when it fits, else its first

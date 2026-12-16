@@ -9,11 +9,13 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -25,12 +27,24 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.MediaStyleNotificationHelper
 import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.core.playback.OkHttpPlaylistSource
+import com.cascadiacollections.sir.core.playback.PlaylistResolver
 import com.cascadiacollections.sir.core.playback.ServiceNetworkResume
+import com.cascadiacollections.sir.core.playback.StreamCandidates
 import com.cascadiacollections.sir.core.playback.StreamConfig
+import com.cascadiacollections.sir.core.playback.StreamEndpoint
+import com.cascadiacollections.sir.core.playback.StreamEndpoints
+import com.cascadiacollections.sir.core.playback.StreamUrlKind
 import com.cascadiacollections.sir.notificationcolors.NotificationAccentColor
 import com.cascadiacollections.sir.okhttp.streaming.StreamingHttpClientFactory
 import com.cascadiacollections.sir.wear.sync.WatchStationStore
 import com.google.common.collect.ImmutableList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.Json
 
 private const val TAG = "WearPlaybackService"
@@ -38,6 +52,7 @@ private const val STREAM_URL = StreamConfig.DEFAULT_STREAM_URL
 private const val SESSION_ID = "sir_wear_session"
 private const val CHANNEL_ID = "wear_radio_playback"
 private const val NOTIFICATION_ID = 2001
+private val USER_AGENT = "SIR Wear/${Build.VERSION.SDK_INT}"
 
 /**
  * Standalone playback on the watch. Plays the SIR stream by default; [ACTION_PLAY_STATION]
@@ -59,6 +74,19 @@ class WearPlaybackService : MediaSessionService() {
     // The phone's reconnect budget (2 s, 4 s and 8 s), then up to ten minutes waiting for the
     // network to come back. Set in onCreate.
     private var recovery: WearPlaybackRecovery? = null
+
+    private val scope = MainScope()
+
+    // Turns a station URL that is a playlist (.pls, .m3u, .xspf, .asx) into its streams, as on
+    // the phone. Set in onCreate, on the streaming client.
+    private var playlistResolver: PlaylistResolver? = null
+
+    // The playlist fetch for the station being started, cancelled by another station or Stop.
+    private var resolveJob: Job? = null
+
+    // The streams of the station on the player, tried in order until one plays.
+    private var candidates: StreamCandidates = StreamCandidates.of(StreamEndpoint(STREAM_URL))
+    private var currentStation: Station? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -86,12 +114,13 @@ class WearPlaybackService : MediaSessionService() {
         )
 
         val okHttpClient = StreamingHttpClientFactory.newBuilder().build()
+        playlistResolver = PlaylistResolver(OkHttpPlaylistSource(okHttpClient, USER_AGENT))
 
         val httpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
             .setDefaultRequestProperties(
                 mapOf(
                     "Icy-MetaData" to "1",
-                    "User-Agent" to "SIR Wear/${Build.VERSION.SDK_INT}"
+                    "User-Agent" to USER_AGENT
                 )
             )
 
@@ -114,7 +143,7 @@ class WearPlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
             .apply {
-                val playbackRecovery = WearPlaybackRecovery(this, handler) { onResume ->
+                val playbackRecovery = WearPlaybackRecovery(this, handler, ::tryNextStream) { onResume ->
                     // Recheck: the watch's network is usually the phone's Bluetooth proxy,
                     // which stays validated while the phone has no signal (NetworkResume).
                     ServiceNetworkResume.create(
@@ -127,6 +156,11 @@ class WearPlaybackService : MediaSessionService() {
                 }
                 recovery = playbackRecovery
                 addListener(playbackRecovery)
+                addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) candidates.onReady()
+                    }
+                })
                 setMediaItem(mediaItemFor(defaultStation()))
                 prepare()
             }
@@ -170,6 +204,7 @@ class WearPlaybackService : MediaSessionService() {
     override fun onDestroy() {
         // Unregisters the network callback, if one is waiting.
         recovery?.reset()
+        scope.cancel()
         handler.removeCallbacksAndMessages(null)
         mediaSession?.run {
             player.release()
@@ -187,14 +222,62 @@ class WearPlaybackService : MediaSessionService() {
     private fun play(station: Station) {
         val player = mediaSession?.player ?: return
         recovery?.reset()
-        if (player.currentMediaItem?.mediaId != mediaItemFor(station).mediaId) {
-            player.setMediaItem(mediaItemFor(station))
+        resolveJob?.cancel()
+        val url = station.streamUrl
+        val resolver = playlistResolver
+        when {
+            player.currentMediaItem?.mediaId == WearStations.mediaId(station) -> {
+                player.prepare()
+                player.play()
+            }
+
+            // The current stream keeps playing while the playlist loads, as on the phone.
+            resolver != null && StreamEndpoints.classify(url, station.isHls) == StreamUrlKind.PLAYLIST -> {
+                resolveJob = scope.launch {
+                    val resolution = runInterruptible(Dispatchers.IO) { resolver.resolve(url) }
+                    start(station, StreamEndpoints.fromResolution(url, resolution))
+                }
+            }
+
+            else -> start(station, listOf(StreamEndpoint(url, station.isHls)))
         }
+    }
+
+    private fun start(station: Station, endpoints: List<StreamEndpoint>) {
+        val player = mediaSession?.player ?: return
+        currentStation = station
+        candidates = StreamCandidates(endpoints)
+        player.setMediaItem(WearStations.mediaItem(station, getString(R.string.stream_description), candidates.current))
         player.prepare()
         player.play()
     }
 
+    /**
+     * The entry on the player failed before anything of this station played: tries the
+     * playlist's next one. When every entry failed, puts the first back for the reconnect and
+     * returns false, leaving the failure to the reconnect budget.
+     */
+    private fun tryNextStream(): Boolean {
+        val player = mediaSession?.player
+        val station = currentStation
+        if (player == null || station == null) return false
+        val description = getString(R.string.stream_description)
+        val next = candidates.next()
+        if (next != null) {
+            Log.w(TAG, "Stream failed; trying ${next.url}")
+            player.setMediaItem(WearStations.mediaItem(station, description, next))
+            player.prepare()
+        } else {
+            val first = WearStations.mediaItem(station, description, candidates.current)
+            if (player.currentMediaItem?.localConfiguration?.uri != first.localConfiguration?.uri) {
+                player.setMediaItem(first)
+            }
+        }
+        return next != null
+    }
+
     private fun stopPlayback() {
+        resolveJob?.cancel()
         recovery?.reset()
         mediaSession?.player?.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)

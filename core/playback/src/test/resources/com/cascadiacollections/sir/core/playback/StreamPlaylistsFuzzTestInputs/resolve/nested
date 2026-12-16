@@ -1,0 +1,5 @@
+[playlist]
+File1=dir/next.m3u
+File2=https://c.example/next.xspf
+https://pl.example/a.asx
+https://pl.example/top.pls

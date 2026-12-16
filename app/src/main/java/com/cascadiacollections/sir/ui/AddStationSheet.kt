@@ -35,7 +35,7 @@ import com.cascadiacollections.sir.core.persistence.PlaylistCodec
 /**
  * Bottom sheet for adding a station that isn't in the directory, by its stream URL.
  *
- * The URL may be a direct stream or a `.pls`/`.m3u` playlist (playback resolves those),
+ * The URL may be a direct stream or a playlist (`.pls`, `.m3u`, `.xspf`, `.asx`; playback resolves those),
  * and may omit `https://`. The name is optional; [PlaylistCodec.stationForUrl] falls back
  * to the stream's host. [onAdd] receives the station to save; whether it was a duplicate
  * is the caller's to report.

@@ -59,7 +59,7 @@ class RadioPlaybackServiceMetadataTest {
     @Test
     fun `a track from the old stream is not saved under a station whose playlist is still loading`() {
         val (service, player) = startService()
-        val playlist = CompletableDeferred<StreamEndpoint>()
+        val playlist = CompletableDeferred<List<StreamEndpoint>>()
         var playlistRequested = false
         service.resolvePlaylist = {
             playlistRequested = true
@@ -76,7 +76,7 @@ class RadioPlaybackServiceMetadataTest {
         service.onStreamMetadata(icy("Old Artist - Old Song"))
         idleMain()
 
-        playlist.complete(StreamEndpoint("https://example.invalid/new.mp3"))
+        playlist.complete(listOf(StreamEndpoint("https://example.invalid/new.mp3")))
         awaitTrue("new station playing") { player.currentMediaItem?.mediaId == newStation.url }
         service.onStreamMetadata(icy("New Artist - New Song"))
         awaitTrue("new station's track recorded") {

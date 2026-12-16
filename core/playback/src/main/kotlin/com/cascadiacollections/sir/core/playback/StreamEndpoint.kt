@@ -12,8 +12,9 @@ enum class StreamUrlKind {
     HLS,
 
     /**
-     * A `.pls` or `.m3u` playlist whose entries point at the real stream. Imported and
-     * custom stations, and directory entries without `url_resolved`, often carry one.
+     * A `.pls`, `.m3u`, `.xspf` or `.asx` (`.wax`, `.wvx`) playlist whose entries point at the
+     * real stream. Imported and custom stations, and directory entries without
+     * `url_resolved`, often carry one.
      */
     PLAYLIST
 }
@@ -26,8 +27,8 @@ data class StreamEndpoint(val url: String, val isHls: Boolean = false)
  *
  * Classification is by URL path, ignoring query and fragment, because that is all that
  * is known before a request is made; radio-browser's `hls` flag is honoured when the
- * directory supplied it. A playlist is fetched by the caller and its body handed to
- * [fromPlaylist], which keeps this decision free of any HTTP or player dependency.
+ * directory supplied it. A playlist is resolved by the caller ([PlaylistResolver]) and the
+ * outcome handed to [fromResolution], which keeps this decision free of any player dependency.
  */
 object StreamEndpoints {
 
@@ -41,7 +42,7 @@ object StreamEndpoints {
         val path = pathOf(url).lowercase(Locale.ROOT)
         return when {
             path.endsWith(".m3u8") -> StreamUrlKind.HLS
-            path.endsWith(".pls") || path.endsWith(".m3u") -> StreamUrlKind.PLAYLIST
+            StreamPlaylists.formatFromPath(path) != null -> StreamUrlKind.PLAYLIST
             else -> StreamUrlKind.DIRECT
         }
     }
@@ -57,22 +58,15 @@ object StreamEndpoints {
     }
 
     /**
-     * The endpoint for playlist [url] given its fetched [body] — null when the fetch
-     * failed. Anything that does not yield a stream entry falls back to [url] itself:
-     * playing the original is no worse than before resolution existed, and some servers
-     * answer a `.m3u` path with the audio stream directly.
+     * The streams to try for playlist [url] once it is resolved, best first. Anything that
+     * yields no stream falls back to [url] itself: playing the original is no worse than
+     * before resolution existed, and the player then reports why it cannot play it.
      */
-    fun fromPlaylist(url: String, body: String?): StreamEndpoint =
-        when (val content = body?.let(StreamPlaylistParser::parse)) {
-            is PlaylistContent.Entry -> StreamEndpoint(
-                url = content.url,
-                isHls = classify(content.url) == StreamUrlKind.HLS
-            )
-
-            PlaylistContent.Hls -> StreamEndpoint(url, isHls = true)
-
-            PlaylistContent.Empty, null -> StreamEndpoint(url)
-        }
+    fun fromResolution(url: String, resolution: PlaylistResolution): List<StreamEndpoint> = when (resolution) {
+        is PlaylistResolution.Streams -> resolution.endpoints
+        PlaylistResolution.Hls -> listOf(StreamEndpoint(url, isHls = true))
+        PlaylistResolution.NotPlaylist, is PlaylistResolution.Failed -> listOf(StreamEndpoint(url))
+    }
 
     private fun pathOf(url: String): String {
         val trimmed = url.trim()

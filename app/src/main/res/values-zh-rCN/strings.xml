@@ -126,7 +126,7 @@
     <string name="add_station">添加电台</string>
     <string name="add_station_by_url">通过网址添加电台</string>
     <string name="add_station_name_label">名称（可选）</string>
-    <string name="add_station_url_hint">音频流地址，或 .pls / .m3u 播放列表链接</string>
+    <string name="add_station_url_hint">音频流地址，或播放列表链接（.pls / .m3u / .xspf / .asx）</string>
     <string name="add_station_url_invalid">请输入 http:// 或 https:// 地址</string>
     <string name="station_added">电台已添加</string>
     <string name="station_already_saved">该电台已保存</string>
