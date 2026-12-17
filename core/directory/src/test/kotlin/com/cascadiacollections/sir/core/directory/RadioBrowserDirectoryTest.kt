@@ -223,6 +223,19 @@ class RadioBrowserDirectoryTest {
         assertThat(tags.map { it.displayName }).containsExactly("Pop", "Hip Hop")
     }
 
+    @Test
+    fun `tags that read the same once capitalized are listed once, the first kept`() = runTest {
+        // Separate radio-browser tags; as chips they were two "Rock"s (ShoutKit #329).
+        val body = """[{"name":"rock","stationcount":900},{"name":"Rock ","stationcount":40},""" +
+            """{"name":"jazz","stationcount":30},{"name":"ROCK","stationcount":2},""" +
+            """{"name":"hip  hop","stationcount":20},{"name":"Hip Hop","stationcount":10}]"""
+        val transport = FakeTransport { Reply.Http(body = body) }
+
+        val tags = directory(transport).topTags(10).getOrThrow()
+
+        assertThat(tags).containsExactly(Tag("rock", 900), Tag("jazz", 30), Tag("hip  hop", 20))
+    }
+
     // endregion
 
     // region click reporting

@@ -148,6 +148,51 @@ class FavoritesBackupCodecTest {
     }
 
     @Test
+    fun `entries whose stream is not an http or https url with a host are left out`() {
+        // A backup can come from anywhere, and what it adds is saved and backed up with
+        // the app's data, so it gets the rule of the add-station field (ShoutKit #329).
+        val text = """{"schemaVersion":1,"favorites":[
+            {"id":"file","name":"File","streamURL":"file:///sdcard/a.mp3","genre":"","sortIndex":0},
+            {"id":"js","name":"Script","streamURL":"javascript:alert(1)","genre":"","sortIndex":1},
+            {"id":"data","name":"Data","streamURL":"data:audio/mpeg;base64,AAAA","genre":"","sortIndex":2},
+            {"id":"hostless","name":"Hostless","streamURL":"http:///stream","genre":"","sortIndex":3},
+            {"id":"relative","name":"Relative","streamURL":"/stream.mp3","genre":"","sortIndex":4},
+            {"id":"ftp","name":"FTP","streamURL":"ftp://host/stream","genre":"","sortIndex":5},
+            {"id":"ok","name":"OK","streamURL":"HTTPS://Host.example/live","genre":"","sortIndex":6},
+            {"id":"user","name":"With Login","streamURL":"http://u:p@host.example/live","genre":"","sortIndex":7}]}"""
+
+        val stations = FavoritesBackupCodec.decode(text)
+
+        // A station added by URL may carry a login, and its own backup must restore it.
+        assertThat(stations.map { it.id }).containsExactly("ok", "user")
+        assertThat(stations[0].url).isEqualTo("HTTPS://Host.example/live")
+    }
+
+    @Test
+    fun `artwork that is not https is dropped and the favorite kept`() {
+        val text = """{"schemaVersion":1,"favorites":[
+            {"id":"a","name":"A","streamURL":"https://a/s","artworkURL":"javascript:alert(1)","genre":"","sortIndex":0},
+            {"id":"b","name":"B","streamURL":"https://b/s","artworkURL":"http://b/logo.png","genre":"","sortIndex":1},
+            {"id":"c","name":"C","streamURL":"https://c/s","artworkURL":"file:///etc/hosts","genre":"","sortIndex":2},
+            {"id":"d","name":"D","streamURL":"https://d/s","artworkURL":"https:///logo.png","genre":"","sortIndex":3},
+            {"id":"e","name":"E","streamURL":"https://e/s","artworkURL":"https://e/logo.png","genre":"","sortIndex":4}]}"""
+
+        val stations = FavoritesBackupCodec.decode(text)
+
+        assertThat(stations.map { it.id }).containsExactly("a", "b", "c", "d", "e")
+        assertThat(stations.map { it.favicon }).containsExactly(null, null, null, null, "https://e/logo.png")
+    }
+
+    @Test
+    fun `names are trimmed`() {
+        val text = """{"schemaVersion":1,"favorites":[
+            {"id":"a","name":"  KEXP \n","streamURL":"https://a/s","genre":"","sortIndex":0},
+            {"id":"b","name":" \t ","streamURL":"","genre":"","sortIndex":1}]}"""
+
+        assertThat(FavoritesBackupCodec.decode(text).map { it.name }).containsExactly("KEXP", "b")
+    }
+
+    @Test
     fun `an unknown schema version is rejected`() {
         assertFailure {
             FavoritesBackupCodec.decode("""{"schemaVersion":2,"favorites":[]}""")
