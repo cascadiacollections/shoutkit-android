@@ -12,4 +12,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.assertk)
+    // Certificates for the local TLS stream server in the warm-up tests.
+    testImplementation(libs.okhttp.tls)
 }

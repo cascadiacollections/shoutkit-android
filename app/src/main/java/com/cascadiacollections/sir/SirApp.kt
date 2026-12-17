@@ -6,7 +6,6 @@ import android.os.StrictMode
 import android.util.Log
 import androidx.work.WorkManager
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
-import com.cascadiacollections.sir.okhttp.streaming.StationConnectionPrewarmer
 import com.cascadiacollections.sir.ui.theme.AppImageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,15 +74,15 @@ class SirApp : Application() {
                 Log.w("SirApp", "Background refresh not scheduled", e)
             }
         }
+        // Speculative: no one has pressed play. The process also starts this way for Auto, a
+        // media button, the widget or a sir:// link, so every entry point gets the same gate:
+        // unmetered only, not under Data Saver or battery saver (PrewarmPolicy.Default).
         applicationScope.launch {
             val settings = SettingsRepository(applicationContext)
             if (settings.connectionPrewarmingEnabled.first()) {
-                StationConnectionPrewarmer(
-                    client = StreamingHttpClientProvider.client,
-                    isPowerSaveMode = {
-                        getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
-                    }
-                ).prewarm(settings.mostPlayedSavedStations.first().map { it.streamUrl })
+                val result = StreamingHttpClientProvider.prewarmer(this@SirApp)
+                    .prewarm(settings.mostPlayedSavedStations.first().map { it.streamUrl })
+                Log.d("SirApp", "Prewarm ${result.decision}: ${result.hosts.size} host(s)")
             }
         }
     }

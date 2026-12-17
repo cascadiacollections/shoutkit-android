@@ -35,6 +35,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.analytics.PlaybackStatsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -123,6 +124,9 @@ class RadioPlaybackService : MediaLibraryService() {
     // The one reconnect budget (3 attempts: 2s, 4s, 8s). Media3 retries nothing underneath
     // it — see StreamLoadErrorHandlingPolicy — so the two can no longer multiply.
     private val recovery = StreamRecovery()
+
+    // Play request → first audio, logged at debug level and shown in Settings' debug section.
+    private val timeToFirstAudio = TimeToFirstAudio(nowMs = SystemClock::elapsedRealtime)
     private val stallCeiling = StallCeiling()
     private var reconnectRunnable: Runnable? = null
 
@@ -696,6 +700,7 @@ class RadioPlaybackService : MediaLibraryService() {
                     controller: MediaSession.ControllerInfo,
                     mediaItems: MutableList<MediaItem>
                 ): ListenableFuture<MutableList<MediaItem>> = serviceScope.future {
+                    timeToFirstAudio.noteTrigger(playTriggerOf(mediaSession, controller))
                     val requestedId = mediaItems.firstOrNull()?.mediaId
                     // Saved, recent, Top Stations, search hit, or a directory lookup.
                     val station = requestedId?.let { autoLibrary.resolveStation(it) }
@@ -727,6 +732,7 @@ class RadioPlaybackService : MediaLibraryService() {
                     if (query.isNullOrBlank()) {
                         return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
                     }
+                    timeToFirstAudio.noteTrigger(PlayTrigger.VOICE)
                     return serviceScope.future {
                         resolveVoiceSearch(query)?.let { settingsRepository.selectStation(it) }
                         val item = adoptStreamSource(resolveStreamSource()) ?: buildMediaItem()
@@ -773,6 +779,23 @@ class RadioPlaybackService : MediaLibraryService() {
                         "maxRebufferMs=${stats.maxRebufferTimeMs} " +
                         "fatalErrors=${stats.fatalErrorCount}"
                 )
+            }
+        )
+
+        // Time to first audio ends when the audio position first advances: Media3's audio
+        // counterpart of a first rendered frame, after the sink has actually started playing out.
+        exoPlayer.addAnalyticsListener(
+            object : AnalyticsListener {
+                override fun onAudioPositionAdvancing(
+                    eventTime: AnalyticsListener.EventTime,
+                    playoutStartSystemTimeMs: Long
+                ) {
+                    val sample = timeToFirstAudio.onAudioStarted { since ->
+                        StreamingHttpClientProvider.connectionReuse.warmthSince(since, currentEndpoint.url)
+                    } ?: return
+                    Log.d(TAG_TTFA, sample.logLine())
+                    TimeToFirstAudio.publish(sample)
+                }
             }
         )
 
@@ -837,6 +860,7 @@ class RadioPlaybackService : MediaLibraryService() {
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) {
+                    onPlayRequested(PlayTrigger.OTHER)
                     resyncSleepTimer()
                     cancelPausedRelease()
                     // Released after a long pause, or failed while nobody was listening: the
@@ -850,6 +874,7 @@ class RadioPlaybackService : MediaLibraryService() {
                         armStallCeiling()
                     }
                 } else {
+                    timeToFirstAudio.onAbandoned()
                     // Pausing (or cancelling a connection attempt) dismisses a failure: the
                     // listener has acknowledged it, and the transport should offer Play
                     // again, not Retry. A reconnect waiting on its backoff is cancelled too,
@@ -946,6 +971,9 @@ class RadioPlaybackService : MediaLibraryService() {
             }
 
             ACTION_PLAY -> {
+                timeToFirstAudio.noteTrigger(
+                    PlayTrigger.fromLabel(intent.getStringExtra(EXTRA_PLAY_TRIGGER)) ?: PlayTrigger.APP
+                )
                 // A stall ceiling give-up leaves the player idle rather than failed, so
                 // resuming it here has to re-prepare rather than just resume.
                 if (player?.playbackState == Player.STATE_IDLE) {
@@ -962,6 +990,7 @@ class RadioPlaybackService : MediaLibraryService() {
             // arrived via the MEDIA_PLAY_FROM_SEARCH manifest intent-filter rather than
             // through the session (see onSetMediaItems for the already-playing case).
             ACTION_PLAY_FROM_SEARCH -> {
+                timeToFirstAudio.noteTrigger(PlayTrigger.VOICE)
                 val query = intent.getStringExtra(EXTRA_SEARCH_QUERY)
                 serviceScope.launch {
                     // No match plays whatever is selected. A match that was already the
@@ -977,6 +1006,7 @@ class RadioPlaybackService : MediaLibraryService() {
             // Automation (`sir://play[/{id}]`, via PlayStationActivity): select the linked
             // station if there is one, then play the selection — cold start or not.
             ACTION_PLAY_LINK -> {
+                timeToFirstAudio.noteTrigger(PlayTrigger.DEEP_LINK)
                 val stationId = intent.getStringExtra(EXTRA_STATION_ID)?.takeIf(StationDeepLink::isValidId)
                 serviceScope.launch { playLink(stationId) }
             }
@@ -1870,6 +1900,9 @@ class RadioPlaybackService : MediaLibraryService() {
         player?.setMediaItem(item)
         player?.prepare()
         if (wasPlaying || startPlayback) {
+            // A station switch while playing keeps playWhenReady, so onPlayWhenReadyChanged
+            // never hears of it. Picking a station in the app is the usual way here.
+            onPlayRequested(PlayTrigger.APP)
             player?.play()
         } else {
             // Prepared but paused: a fresh pause as far as the release clock is concerned.
@@ -1877,6 +1910,30 @@ class RadioPlaybackService : MediaLibraryService() {
             schedulePausedRelease()
         }
         Log.d(TAG, "Stream source changed to ${source.title ?: LogRedaction.url(source.url)}")
+    }
+
+    /**
+     * Starts a time-to-first-audio measurement. The origin is, in order: what an entry point
+     * announced ([TimeToFirstAudio.noteTrigger]), the controller whose command this is, [fallback].
+     */
+    @OptIn(UnstableApi::class)
+    private fun onPlayRequested(fallback: PlayTrigger) {
+        val session = mediaSession
+        val controllerTrigger = session?.controllerForCurrentRequest?.let { playTriggerOf(session, it) }
+        timeToFirstAudio.onPlayRequested(controllerTrigger ?: fallback, DeviceConditions.networkCost(this))
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun playTriggerOf(session: MediaSession, controller: MediaSession.ControllerInfo): PlayTrigger = when {
+        session.isMediaNotificationController(controller) -> PlayTrigger.NOTIFICATION
+
+        session.isAutomotiveController(controller) || session.isAutoCompanionController(controller) ->
+            PlayTrigger.AUTO
+
+        // The app's own screens, and the Quick Settings tile once it has a controller.
+        controller.packageName == packageName -> PlayTrigger.APP
+
+        else -> PlayTrigger.MEDIA_SESSION
     }
 
     private fun releaseEqualizer() {
@@ -1903,6 +1960,7 @@ class RadioPlaybackService : MediaLibraryService() {
 
         /** Distinct tag so join/rebuffer numbers can be scraped without the rest of the log. */
         private const val TAG_PLAYBACK_STATS = "SirPlaybackStats"
+        private const val TAG_TTFA = "SirTtfa"
 
         // Stream configuration
         private const val DEFAULT_STREAM_URL = StreamConfig.DEFAULT_STREAM_URL
@@ -1969,6 +2027,9 @@ class RadioPlaybackService : MediaLibraryService() {
 
         /** String extra identifying the station UUID to start via [ACTION_PLAY_LINK]. */
         const val EXTRA_STATION_ID = "station_id"
+
+        /** Optional on [ACTION_PLAY]: a [PlayTrigger.label] saying where the tap came from. */
+        const val EXTRA_PLAY_TRIGGER = "play_trigger"
 
         /**
          * [MediaMetadata.extras] key: whether the current metadata update carries a
