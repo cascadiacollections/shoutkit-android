@@ -1,11 +1,10 @@
 package com.cascadiacollections.sir.core.persistence
 
 import com.cascadiacollections.sir.core.model.Station
-import java.util.Locale
+import com.cascadiacollections.sir.core.playback.StationUrls
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * The favourites backup document shared with ShoutKit (iOS), so a user can move their
@@ -118,34 +117,22 @@ object FavoritesBackupCodec {
                     id = favorite.id,
                     name = favorite.name.trim().ifBlank { stream.ifBlank { favorite.id.trim() } },
                     url = stream,
-                    favicon = favorite.artworkURL?.trim()?.takeIf { isWebUrl(it, HTTPS_ONLY) },
+                    favicon = favorite.artworkURL?.trim()?.takeIf(StationUrls::isHttpsUrl),
                     tags = favorite.genre.trim()
                 )
             }
     }
 
-    private val HTTP_OR_HTTPS = setOf("http", "https")
-    private val HTTPS_ONLY = setOf("https")
-
     /**
      * A backup is a file the user picked and may have come from anywhere, and what it adds
      * is saved with the app's data, so it gets the add-station field's rule (as ShoutKit's
-     * importer does since #329): a stream URL is http or https with a host. A blank one
-     * means none, and the importer looks the station up by id instead. A login in the URL
-     * is allowed, since a station added by URL may carry one and its own backup must restore.
+     * importer does since #329 and #331): a stream URL is a station address ([StationUrls]).
+     * A blank one means none, and the importer looks the station up by id instead. A login in
+     * the URL is allowed, since a station added by URL may carry one and its own backup must
+     * restore.
      */
     private fun Favorite.hasUsableStream(): Boolean =
-        streamURL.isNullOrBlank() || isWebUrl(streamURL.trim(), HTTP_OR_HTTPS)
-
-    private fun isWebUrl(text: String, schemes: Set<String>): Boolean {
-        // OkHttp reads `http:///stream` as host `stream`, so the authority must be present
-        // as written before OkHttp's parse is trusted for the host.
-        val authority = WEB_URL_START.find(text) ?: return false
-        return authority.groupValues[1].lowercase(Locale.ROOT) in schemes &&
-            text.toHttpUrlOrNull()?.host?.isNotEmpty() == true
-    }
-
-    private val WEB_URL_START = Regex("^([A-Za-z][A-Za-z0-9+.-]*)://[^/?#\\\\]")
+        streamURL.isNullOrBlank() || StationUrls.isStationUrl(streamURL.trim())
 
     /**
      * Whether a picked file is a JSON backup rather than an M3U/PLS playlist. The content

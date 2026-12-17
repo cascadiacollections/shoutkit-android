@@ -195,6 +195,26 @@ setup, HTTP, wake locks, equalizer, sleep timer and media session in one class.
   live as long as the selection, so reconnects re-prepare them instead of re-fetching; a
   new selection resolves again. In `:app`, `StreamMediaSourceFactory` keeps HLS off the
   time-shift buffer, which models a single continuous connection.
+- `StationUrls` is the one rule for a station's address, however it arrives: the Add and
+  Edit station fields, the custom stream setting, an imported M3U or PLS file, a favourites
+  backup, and an absolute playlist entry. Until 2026-12-17 each had its own check (a
+  `startsWith("http")`, `java.net.URI`, OkHttp), and `StationUrlRulesFuzzTest` (a
+  differential port of ShoutKit's `url-rules` fuzz target, shoutkit#331) found addresses
+  one took and another refused. The rule follows shoutkit#331 so that iOS, Android and
+  the extension agree: http(s) with the authority written out (`http:///x` and `http:x`
+  have none, though OkHttp reads a host into both); no white space, control, invisible
+  format character (U+FEFF, U+200B) or backslash anywhere; no percent escape in the host
+  as written, since OkHttp decodes `%41.example` into `a.example`; a host OkHttp reads and
+  reads again from its own printed form (#391); and every `xn--` label decoding to text
+  OkHttp writes back as that label, so `xn--a.example` is refused and
+  `xn--bcher-kva.example` kept. Credentials are allowed in a saved station and refused in
+  a playlist entry, read percent-encoded. Two differences from iOS are OkHttp's, not
+  choices: an IPv6 zone (`[fe80::1%25en0]`), which iOS keeps, and a label like
+  `xn--l(-0fu`, which iOS and the extension keep, are refused, because OkHttp cannot open
+  either and a station saved with one could never play. `LogRedaction.urlsIn` ends a URL
+  at white space only (OkHttp writes `'` in a path and `"` in a host as they are), and
+  `LogRedaction.DropFragment` takes the fragment off a request before the debug HTTP
+  logger, since OkHttp writes a fragment's spaces as they are.
 - `StreamMetadataResolver` interprets ICY metadata. Stations routinely emit a constant
   placeholder title instead of the current track, so the resolver knows which titles and
   artists are static and reports whether anything user-visible actually changed — the

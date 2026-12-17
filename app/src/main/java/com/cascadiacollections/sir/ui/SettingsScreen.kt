@@ -72,6 +72,7 @@ import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.playback.EqualizerCurves
 import com.cascadiacollections.sir.core.playback.EqualizerPreset
 import com.cascadiacollections.sir.core.playback.SleepTimerDuration
+import com.cascadiacollections.sir.core.playback.StationUrls
 import com.cascadiacollections.sir.core.playback.StreamConfig
 import java.text.NumberFormat
 import kotlin.math.roundToInt
@@ -417,8 +418,9 @@ fun SettingsContent(
                         // both failed the scheme check on a leading space and, on a trailing
                         // one, was persisted into the stream URL where it only surfaced later
                         // as a playback failure.
+                        // Held to the rule every station address is (StationUrls), not a prefix.
                         val candidate = customStreamText.trim()
-                        if (candidate.startsWith("http://") || candidate.startsWith("https://")) {
+                        if (StationUrls.isStationUrl(candidate)) {
                             scope.launch {
                                 settingsRepository.setCustomStreamUrl(candidate)
                                 Toast.makeText(
@@ -430,7 +432,7 @@ fun SettingsContent(
                         } else {
                             Toast.makeText(
                                 context,
-                                resources.getString(R.string.custom_stream_invalid),
+                                resources.getString(R.string.add_station_url_invalid),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }

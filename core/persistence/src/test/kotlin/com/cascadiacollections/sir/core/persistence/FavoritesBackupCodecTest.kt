@@ -235,4 +235,23 @@ class FavoritesBackupCodecTest {
         assertThat(FavoritesBackupCodec.looksLikeBackup(text, null)).isTrue()
         assertThat(FavoritesBackupCodec.decode(text).map { it.id }).containsExactly("a")
     }
+
+    /** Found by StationUrlRulesFuzzTest: a backup kept these and the add-station field did not. */
+    @Test
+    fun `a backup keeps only addresses the add-station field takes`() {
+        val streams = listOf(
+            "http://%41.example/x",
+            "http://\u0130%6B",
+            "https://xn--a.example/live",
+            "http://1.\uFEFF/live",
+            "http://ice.example/a b",
+            "http://ice.example\\x"
+        )
+        val favorites = streams.mapIndexed { i, url ->
+            """{"id":"$i","name":"N","streamURL":${kotlinx.serialization.json.JsonPrimitive(url)},"sortIndex":$i}"""
+        } + """{"id":"ok","name":"OK","streamURL":"https://b\u00FCcher.example/live","sortIndex":9}"""
+        val text = """{"schemaVersion":1,"favorites":[${favorites.joinToString(",")}]}"""
+
+        assertThat(FavoritesBackupCodec.decode(text).map { it.id }).containsExactly("ok")
+    }
 }

@@ -32,4 +32,35 @@ class LogRedactionTest {
         assertThat(redacted).doesNotContain("ONE")
         assertThat(redacted).doesNotContain("TWO")
     }
+
+    @Test
+    fun `a quote in a URL does not end it`() {
+        // OkHttp writes `'` in a path and `"` in a host as they are.
+        assertThat(LogRedaction.urlsIn("--> GET http://ice.example/a'SECRET http/1.1"))
+            .isEqualTo("--> GET http://ice.example:80 http/1.1")
+        assertThat(LogRedaction.urlsIn("--> GET http://\"ice/SECRET http/1.1")).doesNotContain("SECRET")
+        assertThat(LogRedaction.urlsIn("x_http://ice.example/SECRET")).isEqualTo("x_http://ice.example:80")
+    }
+
+    @Test
+    fun `the logger never sees a fragment`() {
+        var seen: okhttp3.HttpUrl? = null
+        val client = okhttp3.OkHttpClient.Builder()
+            .addInterceptor(LogRedaction.DropFragment)
+            .addInterceptor { chain ->
+                seen = chain.request().url
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(204)
+                    .message("No Content")
+                    .build()
+            }
+            .build()
+
+        val request = okhttp3.Request.Builder().url("http://ice.example/live#a b?token=SECRET").build()
+        client.newCall(request).execute().close()
+
+        assertThat(seen.toString()).isEqualTo("http://ice.example/live")
+    }
 }

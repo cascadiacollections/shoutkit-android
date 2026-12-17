@@ -9,7 +9,7 @@ import assertk.assertions.isTrue
 import com.cascadiacollections.sir.core.model.Station
 import com.code_intelligence.jazzer.api.FuzzedDataProvider
 import com.code_intelligence.jazzer.junit.FuzzTest
-import java.net.URI
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**
  * Fuzzes [PlaylistCodec] with what it is given in the app: the text of a file the user picked
@@ -90,11 +90,13 @@ class PlaylistCodecFuzzTest {
             assertThat(station).isNull()
             return
         }
-        // Accepted means usable as it stands: an absolute http(s) URL with a host.
+        // Accepted means usable as it stands: an absolute http(s) URL with a host, as OkHttp
+        // (which opens it) reads it. Not java.net.URI, which refuses `a_b.example` and IDN hosts
+        // that every other rule takes (StationUrlRulesFuzzTest).
         assertThat(url.any(Char::isWhitespace)).isFalse()
-        val uri = URI(url)
-        assertThat(uri.scheme.lowercase() in setOf("http", "https")).isTrue()
-        assertThat(uri.host.isNullOrEmpty()).isFalse()
+        val parsed = url.toHttpUrl()
+        assertThat(parsed.scheme in setOf("http", "https")).isTrue()
+        assertThat(parsed.host.isEmpty()).isFalse()
         assertThat(PlaylistCodec.normalizeStreamUrl(url), "normalizing twice changes nothing").isEqualTo(url)
 
         assertThat(station).isNotNull()

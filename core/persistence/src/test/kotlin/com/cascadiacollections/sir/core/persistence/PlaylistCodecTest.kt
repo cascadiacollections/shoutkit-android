@@ -208,4 +208,38 @@ class PlaylistCodecTest {
         assertThat(PlaylistCodec.normalizeStreamUrl("radio.example.com/listen?u=https://x"))
             .isEqualTo("https://radio.example.com/listen?u=https://x")
     }
+
+    /** Found by StationUrlRulesFuzzTest: the field read addresses with java.net.URI. */
+    @Test
+    fun `normalizeStreamUrl takes what a backup and a playlist entry take`() {
+        listOf(
+            "http://a_b.example/live",
+            "https://b\u00FCcher.example/live",
+            "http://1.2.3.4.5/"
+        ).forEach { input ->
+            assertThat(PlaylistCodec.normalizeStreamUrl(input), name = input).isEqualTo(input)
+        }
+        listOf(
+            "http://ice.example:99999/",
+            "http://%41.example/x",
+            "https://xn--a.example/live",
+            "http://[fe80::1%25en0]:8000/live"
+        ).forEach { input ->
+            assertThat(PlaylistCodec.normalizeStreamUrl(input), name = input).isNull()
+        }
+        assertThat(PlaylistCodec.stationForUrl("https://b\u00FCcher.example/live")?.name)
+            .isEqualTo("b\u00FCcher.example")
+    }
+
+    /** Found by StationUrlRulesFuzzTest: a PLS import kept any `FileN=` value at all. */
+    @Test
+    fun `imported files keep only addresses the add-station field takes`() {
+        val pls = "[playlist]\nFile1=file:///sdcard/a.mp3\nFile2=ftp://ice.example/a\nFile3=http:ice.example\n" +
+            "File4=https://xn--a.example/live\nFile5=http://%41.example/\nFile6=https://ice.example/live\n"
+        assertThat(PlaylistCodec.parsePls(pls).map { it.url }).containsExactly("https://ice.example/live")
+
+        val m3u = "#EXTM3U\nhttp://xn--/stream\nhttps://radio\uFF0Fexample/live\nhttp://1.\uFEFF/live\n" +
+            "http://ice.example\\x\nhttps://ice.example/live\n"
+        assertThat(PlaylistCodec.parseM3u(m3u).map { it.url }).containsExactly("https://ice.example/live")
+    }
 }

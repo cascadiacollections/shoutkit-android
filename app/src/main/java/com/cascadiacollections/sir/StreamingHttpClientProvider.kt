@@ -39,6 +39,7 @@ object StreamingHttpClientProvider {
                     val logger = okhttp3.logging.HttpLoggingInterceptor.Logger { message ->
                         Log.d(HTTP_LOG_TAG, LogRedaction.urlsIn(message))
                     }
+                    addInterceptor(LogRedaction.DropFragment)
                     addInterceptor(
                         okhttp3.logging.HttpLoggingInterceptor(logger).setLevel(
                             okhttp3.logging.HttpLoggingInterceptor.Level.HEADERS
