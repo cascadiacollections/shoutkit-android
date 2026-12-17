@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -88,6 +89,7 @@ class WearNetworkResumeTest {
     private var prepares = 0
     private var stops = 0
     private val player = mockk<Player>(relaxed = true)
+    private val liveItem = MediaItem.fromUri("http://127.0.0.1:1/live.mp3")
 
     private val recovery = WearPlaybackRecovery(player, handler) { onResume ->
         ServiceNetworkResume(
@@ -113,6 +115,7 @@ class WearNetworkResumeTest {
             stops++
             if (state != Player.STATE_IDLE) setState(Player.STATE_IDLE)
         }
+        every { player.currentMediaItem } returns liveItem
         // A live stream: no known duration.
         every { player.currentTimeline } returns mockk<Timeline> { every { isEmpty } returns false }
         every { player.duration } returns C.TIME_UNSET
@@ -132,7 +135,8 @@ class WearNetworkResumeTest {
         watch.connect(WIFI)
 
         assertThat(prepares).isEqualTo(2 + RECONNECTS)
-        verify { player.seekToDefaultPosition() }
+        // The item again, so the player builds a new source (at its live edge).
+        verify { player.setMediaItem(liveItem, true) }
         assertThat(recovery.isWaitingForNetwork).isFalse()
         assertThat(watch.isRegistered).isFalse()
     }
@@ -296,7 +300,8 @@ class WearNetworkResumeTest {
         assertThat(stops).isEqualTo(1)
         assertThat(prepares).isEqualTo(2)
         assertThat(state).isEqualTo(Player.STATE_BUFFERING)
-        verify { player.seekToDefaultPosition() }
+        // A new source: the closed connection's length must not carry over to the next one.
+        verify { player.setMediaItem(liveItem, true) }
     }
 
     @Test

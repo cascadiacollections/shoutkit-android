@@ -843,8 +843,7 @@ class RadioPlaybackService : MediaLibraryService() {
                     // player is idle, so a play from any route (Bluetooth, Auto, a plain
                     // play()) has to rejoin the stream rather than sit silent.
                     if (player?.playbackState == Player.STATE_IDLE) {
-                        player?.seekToDefaultPosition()
-                        player?.prepare()
+                        player?.rejoinLiveEdge()
                     } else if (player?.playbackState == Player.STATE_BUFFERING) {
                         // prepare() then play() never re-enters BUFFERING, so the stall
                         // ceiling would otherwise go unarmed for exactly this attempt.
@@ -950,7 +949,7 @@ class RadioPlaybackService : MediaLibraryService() {
                 // A stall ceiling give-up leaves the player idle rather than failed, so
                 // resuming it here has to re-prepare rather than just resume.
                 if (player?.playbackState == Player.STATE_IDLE) {
-                    player?.prepare()
+                    player?.rejoinLiveEdge()
                 }
                 player?.play()
             }
@@ -1748,7 +1747,7 @@ class RadioPlaybackService : MediaLibraryService() {
     private suspend fun playSelection() {
         applyStreamSource(resolveStreamSource(), startPlayback = true)
         val p = player ?: return
-        if (p.playbackState == Player.STATE_IDLE) p.prepare()
+        if (p.playbackState == Player.STATE_IDLE) p.rejoinLiveEdge()
         p.play()
     }
 
