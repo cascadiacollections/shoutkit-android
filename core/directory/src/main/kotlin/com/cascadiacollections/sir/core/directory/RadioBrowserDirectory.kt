@@ -177,7 +177,10 @@ class RadioBrowserDirectory(
             parse = { body ->
                 val stations = decodeRecords(body, Station.serializer())
                     .map { it.normalizedFromDirectory() }
-                    .filter { it.isPlayable }
+                    // Its stream address must be one the rest of the app takes (StationUrls),
+                    // in a lookup too: a refreshed favourite would otherwise take on an address
+                    // its own backup cannot restore.
+                    .filter { it.hasStationStream }
                     // A listing has no use for a record with no id or no name (radio-browser
                     // has entries named only spaces): it would be a blank card or row. A
                     // lookup keeps a nameless station the user already chose.

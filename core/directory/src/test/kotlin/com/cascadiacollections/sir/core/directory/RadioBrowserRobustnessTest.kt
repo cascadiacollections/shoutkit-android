@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
@@ -127,6 +128,37 @@ class RadioBrowserRobustnessTest {
         val station = directory(transport).getStation(uuid).getOrThrow()
 
         assertThat(station).isNotNull().prop(Station::id).isEqualTo(uuid)
+    }
+
+    @Test
+    fun `records whose stream address a backup would refuse are left out`() = runTest {
+        // Each could be played and saved as a favourite, whose backup then did not restore.
+        val refused = listOf(
+            "https://xn--a.example/live", // punycode that does not decode
+            "http://%41.example/live", // a percent escape in the host
+            "http:///live", // no host as written; OkHttp reads `live` as one
+            "http:live.example/x", // no authority
+            "ftp://s.example/live",
+            "https://s.example/a b", // white space
+            "https://[fe80::1%25en0]/" // an IPv6 zone, which OkHttp cannot open
+        )
+        val kept = listOf("https://s.example/kept", "https://xn--bcher-kva.example/kept", "http://u:p@s.example/")
+        val urls = refused + kept
+        val ids = urls.indices.map { "00000000-0000-0000-0000-%012d".format(it) }
+        val records = urls.zip(ids) { url, id ->
+            """{"stationuuid":"$id","name":"Station $id","url":${JsonPrimitive(url)}}"""
+        }
+        // A good `url` does not rescue a refused `url_resolved`: that is the address played.
+        val resolved = """{"stationuuid":"$otherUuid","name":"Resolved","url":"https://s.example/r",""" +
+            """"url_resolved":"https://xn--a.example/r"}"""
+        val transport = FakeTransport { Reply.Http(body = (records + resolved).joinToString(",", "[", "]")) }
+        val directory = directory(transport)
+
+        val stations = directory.topStations(100).getOrThrow()
+        val lookup = directory.getStations(ids + otherUuid).getOrThrow()
+
+        assertThat(stations.map { it.streamUrl }).containsExactly(*kept.toTypedArray())
+        assertThat(lookup.map { it.streamUrl }).containsExactly(*kept.toTypedArray())
     }
 
     @Test

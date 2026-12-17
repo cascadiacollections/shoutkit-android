@@ -14,6 +14,8 @@ dependencies {
     api(libs.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
 
+    // StationUrlRules reads Radio-Browser records through the real client.
+    testImplementation(projects.core.directory)
     testImplementation(libs.junit)
     testImplementation(libs.assertk)
 }

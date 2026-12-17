@@ -3,12 +3,22 @@ package com.cascadiacollections.sir.core.persistence
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
+import com.cascadiacollections.sir.core.directory.RadioBrowserDirectory
+import com.cascadiacollections.sir.core.directory.RotatingMirrorProvider
+import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.playback.LogRedaction
 import com.cascadiacollections.sir.core.playback.StationUrls
 import com.cascadiacollections.sir.core.playback.StreamPlaylists
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
  * The differential check behind [StationUrlRulesFuzzTest] and [StationUrlRulesPropertyTest],
@@ -20,6 +30,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  *   stream setting use [StationUrls.isStationUrl] directly;
  * - an imported M3U or PLS file ([PlaylistCodec.parseM3u], [PlaylistCodec.parsePls]);
  * - a favourites backup ([FavoritesBackupCodec.decode]);
+ * - a Radio-Browser record ([RadioBrowserDirectory]), which is dropped unless a favourite
+ *   saved from it restores from its own backup;
  * - a log line ([LogRedaction]).
  */
 internal object StationUrlRules {
@@ -36,8 +48,69 @@ internal object StationUrlRules {
 
         StreamPlaylists.entryUrl(trimmed, BASE)?.let(::checkEntry)
         if (WEB_START.containsMatchIn(trimmed)) checkTyped(trimmed)
+        checkDirectory(trimmed)
         checkLogLine(trimmed)
     }
+
+    /**
+     * A Radio-Browser record with [text] as its address either survives decoding and passes
+     * every other door, or is dropped: never a station that plays and saves, and whose
+     * favourite then does not restore from its backup.
+     */
+    private fun checkDirectory(text: String) {
+        // Text that is not UTF-8 (a lone surrogate) cannot be sent as it is.
+        if (String(text.toByteArray(Charsets.UTF_8), Charsets.UTF_8) != text) return
+        val kept = directoryKeeps(text)
+        val what = text.quoted()
+        assertThat(kept != null, "the directory keeps $what").isEqualTo(StationUrls.isStationUrl(text))
+        val station = kept ?: return
+        val stream = station.streamUrl
+        assertThat(stream, "the directory's address for $what").isEqualTo(text)
+        assertThat(backupKeeps(stream), "a backup of the directory's $what").isEqualTo(stream)
+        assertThat(PlaylistCodec.normalizeStreamUrl(stream), "the add-station field on the directory's $what")
+            .isEqualTo(stream)
+        val restored = FavoritesBackupCodec.decode(FavoritesBackupCodec.encode(listOf(station))).singleOrNull()
+        assertThat(restored?.streamUrl, "the directory's $what saved, backed up and restored").isEqualTo(stream)
+    }
+
+    /**
+     * The station a page holding a record with [url] gives for it, or null when it is left out.
+     * A well-formed record shares the page: one bad record must not cost the rest.
+     */
+    private fun directoryKeeps(url: String): Station? {
+        directoryBody = listOf(
+            """{"stationuuid":"$RECORD_ID","name":"A","url":${JsonPrimitive(url)}}""",
+            """{"stationuuid":"$OTHER_ID","name":"B","url":"https://s.example/b"}"""
+        ).joinToString(",", "[", "]")
+        val stations = runBlocking { directory.topStations(DIRECTORY_LIMIT) }.getOrThrow()
+        assertThat(stations.lastOrNull()?.id, "the rest of the page beside ${url.quoted()}").isEqualTo(OTHER_ID)
+        return stations.firstOrNull { it.id == RECORD_ID }
+    }
+
+    private const val RECORD_ID = "96062a7b-0601-11e8-ae97-52543be04c81"
+    private const val OTHER_ID = "11111111-2222-3333-4444-555555555555"
+    private const val DIRECTORY_LIMIT = 10
+
+    @Volatile
+    private var directoryBody = "[]"
+
+    private val directory = RadioBrowserDirectory(
+        httpClient = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(directoryBody.toResponseBody())
+                        .build()
+                }
+            )
+            .build(),
+        mirrorProvider = RotatingMirrorProvider(listOf("https://mirror.example"), shuffle = { it }),
+        ioDispatcher = Dispatchers.Unconfined
+    )
 
     /** A stream a playlist hands the player can be saved, backed up and added by hand as it is. */
     private fun checkEntry(entry: String) {

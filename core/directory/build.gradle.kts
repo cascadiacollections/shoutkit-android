@@ -10,6 +10,8 @@ android {
 
 dependencies {
     api(projects.core.model)
+    // StationUrls: a record's stream address must meet the rule a favourites backup restores by.
+    implementation(projects.core.playback)
     api(platform(libs.okhttp.bom))
     api(libs.okhttp)
     // RadioDirectory.discoveryUpdates exposes a Flow, so coroutines are part of the API.
