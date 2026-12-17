@@ -88,23 +88,29 @@ class RadioPlaybackServicePlaylistTest {
 
     @Test
     fun `the station saved, selected and remembered is the playlist link, not an entry`() {
-        val (service, player) = startService()
-        service.resolvePlaylist = { listOf(StreamEndpoint(FIRST), StreamEndpoint(SECOND)) }
+        HangingServer().use { server ->
+            val (service, player) = startService()
+            // The second entry accepts and never answers, so the player stays on it until the stall
+            // ceiling, which this test never reaches. A refused second entry is current only between
+            // its own failure reaching the player and the fall back to the first; polling for that
+            // moment missed it on a loaded CI runner, when both arrived within one looper idle.
+            service.resolvePlaylist = { listOf(StreamEndpoint(FIRST), StreamEndpoint(server.url)) }
 
-        runBlocking { settings.selectStation(station) }
-        awaitTrue("station adopted") { player.currentMediaItem?.mediaId == station.url }
-        player.play()
-        awaitTrue("fell over to the second entry", advanceClock = true) {
-            player.currentMediaItem?.localConfiguration?.uri?.toString() == SECOND
-        }
-        runBlocking { settings.favoriteSelectedStation() }
+            runBlocking { settings.selectStation(station) }
+            awaitTrue("station adopted") { player.currentMediaItem?.mediaId == station.url }
+            player.play()
+            awaitTrue("fell over to the second entry", advanceClock = true) { currentUri(player) == server.url }
+            runBlocking { settings.favoriteSelectedStation() }
 
-        runBlocking {
-            assertThat(settings.selectedStation.first()?.url).isEqualTo(station.url)
-            assertThat(settings.savedStations.first().map { it.url }).containsExactly(station.url)
-            assertThat(settings.recentStations.first().map { it.url }).containsExactly(station.url)
+            runBlocking {
+                assertThat(settings.selectedStation.first()?.url).isEqualTo(station.url)
+                assertThat(settings.savedStations.first().map { it.url }).containsExactly(station.url)
+                assertThat(settings.recentStations.first().map { it.url }).containsExactly(station.url)
+            }
+            idleMain()
+            assertThat(currentUri(player), "still on the second entry").isEqualTo(server.url)
+            assertThat(player.currentMediaItem?.mediaId).isEqualTo(station.url)
         }
-        assertThat(player.currentMediaItem?.mediaId).isEqualTo(station.url)
     }
 
     @Test
@@ -159,6 +165,8 @@ class RadioPlaybackServicePlaylistTest {
         Thread.sleep(AWAIT_STEP_MS)
         idleMain()
     }
+
+    private fun currentUri(player: Player): String? = player.currentMediaItem?.localConfiguration?.uri?.toString()
 
     private fun loggedText(): String = ShadowLog.getLogs().joinToString("\n") { "${it.msg} ${it.throwable}" }
 
