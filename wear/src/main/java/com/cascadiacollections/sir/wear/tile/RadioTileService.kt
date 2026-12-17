@@ -14,6 +14,7 @@ import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import com.cascadiacollections.sir.wear.R
 import com.cascadiacollections.sir.wear.WearActivity
+import com.cascadiacollections.sir.wear.WearNowPlaying
 import com.cascadiacollections.sir.wear.WearPlaybackService
 import com.cascadiacollections.sir.wear.sync.WatchStationStore
 import com.google.common.util.concurrent.Futures
@@ -46,7 +47,8 @@ class RadioTileService : TileService() {
             { controller ->
                 TileSnapshot(
                     isPlaying = controller.isPlaying,
-                    stationName = controller.mediaMetadata.title?.toString()
+                    // The title becomes the track once the stream announces one.
+                    stationName = WearNowPlaying.from(controller.mediaMetadata).station
                 ).also { controller.release() }
             },
             MoreExecutors.directExecutor()

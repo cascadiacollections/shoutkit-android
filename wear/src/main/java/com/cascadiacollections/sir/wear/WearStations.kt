@@ -1,5 +1,6 @@
 package com.cascadiacollections.sir.wear
 
+import android.os.Bundle
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -8,6 +9,7 @@ import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.model.WatchStationPayload
 import com.cascadiacollections.sir.core.playback.StreamConfig
 import com.cascadiacollections.sir.core.playback.StreamEndpoint
+import com.cascadiacollections.sir.core.playback.StreamMetadata
 
 /** Station rules for the watch: the list it offers and how a station becomes a [MediaItem]. */
 object WearStations {
@@ -34,7 +36,8 @@ object WearStations {
     /**
      * The [MediaItem] for [station]: its resolved stream URL, an explicit HLS MIME type when
      * the directory flagged one (an `.m3u8` behind a redirect is otherwise probed as
-     * progressive and fails), and the station name as the title.
+     * progressive and fails), and the station name as the title and the station. The title
+     * becomes the track once the stream announces one ([withTrack]); the station stays.
      *
      * [endpoint] is what to open, when the station's URL is a playlist: one of its entries.
      * The media id stays the station's, so the entry can change without the station changing.
@@ -50,6 +53,7 @@ object WearStations {
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(station.name.ifBlank { station.streamUrl })
+                .setStation(station.name.ifBlank { station.streamUrl })
                 .setArtist(description)
                 .setArtworkUri(station.favicon?.takeIf { it.isNotBlank() }?.toUri())
                 .setIsPlayable(true)
@@ -57,6 +61,44 @@ object WearStations {
                 .build()
         )
         .build()
+
+    /**
+     * [item] showing [track], the stream's current track as [StreamMetadataResolver] resolved
+     * it: the track as the title and its artist as the artist, so the watch app, the media
+     * notification and the tile read it from the session. With no track known yet, the
+     * station name and [description], as [mediaItem] made them. The station, the stream and
+     * the media id stay, so the player swaps the metadata without reconnecting.
+     *
+     * [EXTRA_HAS_TRACK] and [EXTRA_HAS_ARTIST] say which of title and artist are the
+     * stream's ([WearNowPlaying] reads them), rather than comparing the text with the station.
+     */
+    fun withTrack(item: MediaItem, track: StreamMetadata, description: String): MediaItem {
+        val metadata = item.mediaMetadata
+        val station = metadata.station ?: metadata.title
+        val title = track.trackTitle
+        val artist = track.artist.takeIf { title != null }
+        return item.buildUpon()
+            .setMediaMetadata(
+                metadata.buildUpon()
+                    .setTitle(title ?: station)
+                    .setArtist(artist ?: description)
+                    .setStation(station)
+                    .setExtras(
+                        (metadata.extras?.let(::Bundle) ?: Bundle()).apply {
+                            putBoolean(EXTRA_HAS_TRACK, title != null)
+                            putBoolean(EXTRA_HAS_ARTIST, artist != null)
+                        }
+                    )
+                    .build()
+            )
+            .build()
+    }
+
+    /** Metadata extra: the title is the stream's track, not the station ([withTrack]). */
+    const val EXTRA_HAS_TRACK: String = "com.cascadiacollections.sir.wear.metadata.HAS_TRACK"
+
+    /** Metadata extra: the artist is the track's, not the stream description ([withTrack]). */
+    const val EXTRA_HAS_ARTIST: String = "com.cascadiacollections.sir.wear.metadata.HAS_ARTIST"
 
     /** The media id [mediaItem] gives [station]. */
     fun mediaId(station: Station): String = station.id.ifBlank { station.streamUrl }

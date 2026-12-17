@@ -207,6 +207,15 @@ setup, HTTP, wake locks, equalizer, sleep timer and media session in one class.
   string logic, so the dialects (classic ICY, broadcaster HLS, Triton cue metadata, and
   iHeart's cue block nested inside a classic ICY field) are covered by plain JVM tests.
   A rejected update is dropped rather than blanked, so the last good track stays on screen.
+
+  Tracks are read from the timed metadata (`Player.Listener.onMetadata`), never from
+  `onMediaMetadataChanged`. Media3 gives a `MediaItem`'s own metadata precedence over the
+  stream's, and both the phone and the watch title their items with the station, so a
+  `StreamTitle` never reaches `player.mediaMetadata`; once the service publishes the
+  resolved track to the item, `onMediaMetadataChanged` reports that track, and reading it
+  again would split "Artist - Song - Live" a second time. `TimedStreamMetadata` holds that
+  rule for both services (the one Media3 call, `populateFromMetadata`, stays in each), and
+  `StreamConfig` the default stream's placeholder title and artist.
 - `StreamFailure` types why a stream stopped and whether retrying it can help, so a station
   answering 404 fails immediately instead of holding a wake lock through the whole backoff.
   The Media3 half of the mapping lives in `:app` (`PlaybackFailureMapping`) because this
@@ -536,7 +545,13 @@ playing.
     (`WearStations.list`). Tapping one sends `WearPlaybackService` `ACTION_PLAY_STATION`
     with the station; the service maps it with `WearStations.mediaItem` (resolved stream
     URL, HLS MIME type when the directory flags it — `media3-exoplayer-hls` is on the
-    watch — and the station name as title). `ACTION_STOP` stops and leaves the foreground.
+    watch — and the station name as title and station). `ACTION_STOP` stops and leaves the
+    foreground.
+  - *Track titles.* As on the phone, the service reads the stream's track from its timed
+    metadata, resolves it with `StreamMetadataResolver`, and publishes it to the item
+    (`WearStations.withTrack`: the track as title, its artist as artist, flagged in the
+    metadata extras). The media notification shows it from the session; `WearNowPlaying`
+    reads it back for the watch app, and the tile takes only the station from it.
   - *"Play last".* `PlayLastComplicationService` (SHORT_TEXT with the name abbreviated to
     seven characters, or SMALL_IMAGE) and a "Play <station>" row on the tile both open
     `WearActivity` with `EXTRA_PLAY_LAST`, which starts `ACTION_PLAY_LAST` — the activity,

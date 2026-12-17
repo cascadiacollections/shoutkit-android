@@ -86,6 +86,7 @@ import com.cascadiacollections.sir.core.playback.StreamRecovery
 import com.cascadiacollections.sir.core.playback.StreamSource
 import com.cascadiacollections.sir.core.playback.StreamSourceResolver
 import com.cascadiacollections.sir.core.playback.StreamUrlKind
+import com.cascadiacollections.sir.core.playback.TimedStreamMetadata
 import com.cascadiacollections.sir.notificationcolors.NotificationAccentColor
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -146,8 +147,8 @@ class RadioPlaybackService : MediaLibraryService() {
 
     // Current stream metadata from ICY headers
     private val metadataResolver = StreamMetadataResolver(
-        staticTitles = setOf(STREAM_STATIC_TITLE, DEFAULT_STATION_NAME),
-        staticArtists = setOf(STREAM_STATIC_ARTIST)
+        staticTitles = StreamConfig.DEFAULT_STREAM_STATIC_TITLES,
+        staticArtists = StreamConfig.DEFAULT_STREAM_STATIC_ARTISTS
     )
     private var streamMetadata = StreamMetadata()
     private val currentTrackTitle: String? get() = streamMetadata.trackTitle
@@ -1063,19 +1064,13 @@ class RadioPlaybackService : MediaLibraryService() {
     /**
      * Timed metadata from the stream: an ICY block's StreamTitle, or the ID3 title and
      * artist frames of an HLS stream. An entry with neither (an ID3 PRIV frame, an empty
-     * StreamTitle) is ignored rather than read as "no track".
+     * StreamTitle) is ignored rather than read as "no track" ([TimedStreamMetadata]).
      */
     @OptIn(UnstableApi::class)
     private fun onTimedMetadata(metadata: Metadata) {
         val reported = MediaMetadata.Builder().populateFromMetadata(metadata).build()
-        if (reported.title == null && reported.artist == null) return
-        onStreamMetadata(
-            MediaMetadata.Builder()
-                .setTitle(reported.title)
-                .setArtist(reported.artist)
-                .setStation(player?.mediaMetadata?.station)
-                .build()
-        )
+        TimedStreamMetadata.read(reported.title, reported.artist, station = player?.mediaMetadata?.station)
+            ?.let(::onStreamMetadata)
     }
 
     /**
@@ -1089,19 +1084,21 @@ class RadioPlaybackService : MediaLibraryService() {
      * old stream's song was saved to Recently Heard under the new one.
      */
     @VisibleForTesting
-    internal fun onStreamMetadata(mediaMetadata: MediaMetadata) {
+    internal fun onStreamMetadata(mediaMetadata: MediaMetadata) = onStreamMetadata(
+        RawStreamMetadata(
+            title = mediaMetadata.title?.toString(),
+            artist = mediaMetadata.artist?.toString(),
+            station = mediaMetadata.station?.toString()
+        )
+    )
+
+    private fun onStreamMetadata(raw: RawStreamMetadata) {
         val source = player?.currentMediaItem?.mediaId
         if (source != requestedStreamUrl) {
             val selected = LogRedaction.url(requestedStreamUrl)
             Log.d(TAG, "Dropped metadata from ${source?.let(LogRedaction::url)}; $selected is selected")
             return
         }
-        // ICY metadata from internet radio stream
-        val raw = RawStreamMetadata(
-            title = mediaMetadata.title?.toString(),
-            artist = mediaMetadata.artist?.toString(),
-            station = mediaMetadata.station?.toString()
-        )
         Log.d(TAG, "Stream metadata: $raw")
 
         val stationName = currentStationTitle ?: getString(R.string.station_name)
@@ -1911,10 +1908,6 @@ class RadioPlaybackService : MediaLibraryService() {
         // Stream configuration
         private const val DEFAULT_STREAM_URL = StreamConfig.DEFAULT_STREAM_URL
         private const val DEFAULT_STATION_NAME = "SIR"
-
-        // Stream's static metadata values (not real track info)
-        private const val STREAM_STATIC_TITLE = "Will Radio Stream"
-        private const val STREAM_STATIC_ARTIST = "Live Internet Radio"
 
         // Media session & notification
         private const val MEDIA_SESSION_ID = "will_radio_session"
