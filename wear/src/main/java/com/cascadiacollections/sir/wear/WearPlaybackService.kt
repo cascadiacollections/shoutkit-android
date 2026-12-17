@@ -249,6 +249,9 @@ class WearPlaybackService : MediaSessionService() {
         val resolver = playlistResolver
         when {
             player.currentMediaItem?.mediaId == WearStations.mediaId(station) -> {
+                // Idle after a failure: a new source for the same item, as in rejoin.
+                val item = player.currentMediaItem
+                if (player.playbackState == Player.STATE_IDLE && item != null) player.setMediaItem(item, true)
                 player.prepare()
                 player.play()
             }

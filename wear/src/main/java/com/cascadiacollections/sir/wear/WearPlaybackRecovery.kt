@@ -148,12 +148,17 @@ internal class WearPlaybackRecovery(
 
     /**
      * Starts the stream again at the live edge, for playback the listener still wants. An ended
-     * player ignores `prepare()`, so it is stopped first.
+     * player ignores `prepare()`, so it is stopped first. The item is set again, as on the phone
+     * (`rejoinLiveEdge`), so the player builds a new media source: a re-prepared progressive
+     * source keeps the length its last connection had when the server closed it, and the live
+     * stream then failed as "stuck playing without ending" a minute past that length.
      */
     private fun rejoin() {
         if (!player.playWhenReady) return
         if (player.playbackState != Player.STATE_IDLE) player.stop()
-        player.seekToDefaultPosition()
+        val item = player.currentMediaItem
+        // true: reset the position (to the live edge).
+        if (item != null) player.setMediaItem(item, true) else player.seekToDefaultPosition()
         preparing = true
         player.prepare()
         // A player that was not idle does not report a state change; don't let the flag linger.
