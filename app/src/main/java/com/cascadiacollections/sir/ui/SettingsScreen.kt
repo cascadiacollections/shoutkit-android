@@ -67,6 +67,7 @@ import com.cascadiacollections.sir.CastFeatureManager
 import com.cascadiacollections.sir.CastModuleState
 import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.RadioPlaybackService
+import com.cascadiacollections.sir.TimeToFirstAudio
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.playback.EqualizerCurves
 import com.cascadiacollections.sir.core.playback.EqualizerPreset
@@ -305,6 +306,17 @@ fun SettingsContent(
                 text = stringResource(R.string.debug_options),
                 padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 color = MaterialTheme.colorScheme.error
+            )
+
+            // Debug builds only, so not translated: the last time to first audio.
+            val ttfa by TimeToFirstAudio.last.collectAsState()
+            Text(
+                text = ttfa?.let {
+                    "Time to first audio: ${it.millis} ms (${it.bucket}), connection " +
+                        "${it.warmth.name.lowercase()}, ${it.network.name.lowercase()}, ${it.trigger.label}"
+                } ?: "Time to first audio: not measured yet",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
 
             Text(

@@ -3,6 +3,8 @@ package com.cascadiacollections.sir
 import android.util.Log
 import com.cascadiacollections.sir.core.playback.IcyMetaInt
 import com.cascadiacollections.sir.core.playback.LogRedaction
+import com.cascadiacollections.sir.okhttp.streaming.ConnectionReuseRecorder
+import com.cascadiacollections.sir.okhttp.streaming.StationConnectionPrewarmer
 import com.cascadiacollections.sir.okhttp.streaming.StreamingHttpClientFactory
 import java.util.concurrent.TimeUnit
 import okhttp3.ConnectionSpec
@@ -13,10 +15,17 @@ import okhttp3.OkHttpClient
  * with cleartext support for legacy Icecast/Shoutcast HTTP streams and debug header logging.
  */
 object StreamingHttpClientProvider {
+    /**
+     * Whether each stream request reused a warm connection, for time-to-first-audio. Its clock is
+     * `SystemClock.elapsedRealtime`, the one [RadioPlaybackService] measures with.
+     */
+    val connectionReuse = ConnectionReuseRecorder(nowMs = android.os.SystemClock::elapsedRealtime)
+
     /** Lazily initialized shared [OkHttpClient] instance reused across playback components. */
     val client: OkHttpClient by lazy {
         StreamingHttpClientFactory.newBuilder()
             .writeTimeout(10, TimeUnit.SECONDS)
+            .eventListenerFactory(connectionReuse)
             // The factory only allows modern TLS, which makes OkHttp itself refuse any
             // http:// URL before the network security config is even consulted. Station
             // streams are arbitrary third-party hosts and many are HTTP-only Icecast /
@@ -39,6 +48,21 @@ object StreamingHttpClientProvider {
             }
             .build()
     }
+
+    /**
+     * The process's one warm-up of [client]'s pool. One instance, so its cooldown covers every
+     * caller in the process.
+     */
+    fun prewarmer(context: android.content.Context): StationConnectionPrewarmer = prewarmer
+        ?: synchronized(this) {
+            prewarmer ?: StationConnectionPrewarmer(
+                client = client,
+                conditions = { DeviceConditions.prewarmConditions(context.applicationContext) }
+            ).also { prewarmer = it }
+        }
+
+    @Volatile
+    private var prewarmer: StationConnectionPrewarmer? = null
 
     private const val HTTP_LOG_TAG = "OkHttp"
 }

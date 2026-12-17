@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
                 this,
                 Intent(this, RadioPlaybackService::class.java).apply {
                     action = RadioPlaybackService.ACTION_PLAY
+                    putExtra(RadioPlaybackService.EXTRA_PLAY_TRIGGER, PlayTrigger.SHORTCUT.label)
                 }
             )
         }

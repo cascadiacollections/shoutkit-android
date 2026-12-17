@@ -206,6 +206,11 @@ class TogglePlaybackAction : ActionCallback {
 
     private fun Context.sendPlaybackCommand(action: String) {
         val intent = Intent(this, RadioPlaybackService::class.java).setAction(action)
+            .apply {
+                if (action == RadioPlaybackService.ACTION_PLAY) {
+                    putExtra(RadioPlaybackService.EXTRA_PLAY_TRIGGER, PlayTrigger.WIDGET.label)
+                }
+            }
         try {
             if (action == RadioPlaybackService.ACTION_PLAY) {
                 // A widget tap is a user interaction, which exempts this foreground start.

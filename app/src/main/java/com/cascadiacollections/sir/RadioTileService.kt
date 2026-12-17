@@ -60,6 +60,7 @@ class RadioTileService : TileService() {
                 this,
                 android.content.Intent(this, RadioPlaybackService::class.java).apply {
                     action = RadioPlaybackService.ACTION_PLAY
+                    putExtra(RadioPlaybackService.EXTRA_PLAY_TRIGGER, PlayTrigger.TILE.label)
                 }
             )
         }
