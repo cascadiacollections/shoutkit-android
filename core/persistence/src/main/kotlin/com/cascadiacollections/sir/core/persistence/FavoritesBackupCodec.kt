@@ -1,9 +1,11 @@
 package com.cascadiacollections.sir.core.persistence
 
 import com.cascadiacollections.sir.core.model.Station
+import java.util.Locale
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * The favourites backup document shared with ShoutKit (iOS), so a user can move their
@@ -84,7 +86,10 @@ object FavoritesBackupCodec {
      *
      * As in ShoutKit's importer, entries are ordered by `sortIndex` (stable, so equal
      * indices keep file order), entries without an id are dropped, and only the first of
-     * any duplicated id is kept. Entries with no stream URL are kept with a blank
+     * any duplicated id is kept. An entry whose stream URL is not http or https with a host
+     * is dropped too, since it could not play; artwork that is not https is dropped and the
+     * entry kept. Names are trimmed; a blank one falls back to the stream URL or the id,
+     * which the importer replaces with the directory's name. Entries with no stream URL are kept with a blank
      * [Station.url], as ShoutKit keeps them: the importer re-resolves those by id from
      * the directory, and drops any it cannot.
      *
@@ -106,19 +111,41 @@ object FavoritesBackupCodec {
         val seen = mutableSetOf<String>()
         return document.favorites
             .sortedBy { it.sortIndex }
-            .filter { it.id.isNotBlank() && seen.add(it.id) }
+            .filter { it.id.isNotBlank() && it.hasUsableStream() && seen.add(it.id) }
             .map { favorite ->
+                val stream = favorite.streamURL?.trim().orEmpty()
                 Station(
                     id = favorite.id,
-                    name = favorite.name.ifBlank {
-                        favorite.streamURL?.takeIf { it.isNotBlank() } ?: favorite.id
-                    },
-                    url = favorite.streamURL.orEmpty(),
-                    favicon = favorite.artworkURL?.takeIf { it.isNotBlank() },
+                    name = favorite.name.trim().ifBlank { stream.ifBlank { favorite.id.trim() } },
+                    url = stream,
+                    favicon = favorite.artworkURL?.trim()?.takeIf { isWebUrl(it, HTTPS_ONLY) },
                     tags = favorite.genre.trim()
                 )
             }
     }
+
+    private val HTTP_OR_HTTPS = setOf("http", "https")
+    private val HTTPS_ONLY = setOf("https")
+
+    /**
+     * A backup is a file the user picked and may have come from anywhere, and what it adds
+     * is saved with the app's data, so it gets the add-station field's rule (as ShoutKit's
+     * importer does since #329): a stream URL is http or https with a host. A blank one
+     * means none, and the importer looks the station up by id instead. A login in the URL
+     * is allowed, since a station added by URL may carry one and its own backup must restore.
+     */
+    private fun Favorite.hasUsableStream(): Boolean =
+        streamURL.isNullOrBlank() || isWebUrl(streamURL.trim(), HTTP_OR_HTTPS)
+
+    private fun isWebUrl(text: String, schemes: Set<String>): Boolean {
+        // OkHttp reads `http:///stream` as host `stream`, so the authority must be present
+        // as written before OkHttp's parse is trusted for the host.
+        val authority = WEB_URL_START.find(text) ?: return false
+        return authority.groupValues[1].lowercase(Locale.ROOT) in schemes &&
+            text.toHttpUrlOrNull()?.host?.isNotEmpty() == true
+    }
+
+    private val WEB_URL_START = Regex("^([A-Za-z][A-Za-z0-9+.-]*)://[^/?#\\\\]")
 
     /**
      * Whether a picked file is a JSON backup rather than an M3U/PLS playlist. The content

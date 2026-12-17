@@ -10,6 +10,7 @@ import com.code_intelligence.jazzer.api.FuzzedDataProvider
 import com.code_intelligence.jazzer.junit.FuzzTest
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerializationException
@@ -69,6 +70,9 @@ class RadioBrowserResponseFuzzTest {
                     assertThat(tag.name).isEqualTo(tag.name.trim())
                     assertThat(tag.displayName.isBlank()).isFalse()
                 }
+                // One chip per genre the user can tell apart (ShoutKit #329).
+                val chips = found.map { it.displayName.lowercase(Locale.ROOT) }
+                assertThat(chips.distinct()).isEqualTo(chips)
             },
             onFailure = { assertExpected(it, failsOver) }
         )

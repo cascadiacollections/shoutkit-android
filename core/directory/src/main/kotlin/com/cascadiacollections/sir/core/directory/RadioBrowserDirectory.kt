@@ -136,6 +136,9 @@ class RadioBrowserDirectory(
                 decodeRecords(body, WireTag.serializer()).mapNotNull { wire ->
                     wire.name.trim().takeIf { it.isNotEmpty() }?.let { Tag(it, wire.stationCount) }
                 }
+                    // `rock`, `Rock ` and `ROCK` are separate tags that are one chip to the
+                    // user; keep the first, which has the most stations.
+                    .distinctBy { it.displayName.lowercase(Locale.ROOT) }
             }
         )
     }
