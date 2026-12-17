@@ -220,6 +220,16 @@ class StreamPlaylistsTest {
     }
 
     @Test
+    fun `refuses hosts whose punycode form does not parse again`() {
+        // Nightly fuzz finds (2026-12-17): OkHttp parses these, but not the URL it prints for them.
+        for (refused in listOf("http://stream.live.vc.bbc\uFFFDediaom_frouf", "https://\uFFFDl(/")) {
+            assertThat(StreamPlaylists.entryUrl(refused, BASE), refused).isNull()
+        }
+        val body = "http://stream.live.vc.bbc\uFFFDediaom_frouf\nhttps://a.example/s"
+        assertThat(StreamPlaylists.entries(body, BASE).urls).containsExactly("https://a.example/s")
+    }
+
+    @Test
     fun `refuses overlong entries`() {
         val long = "https://a.example/" + "a".repeat(StreamPlaylists.MAX_ENTRY_LENGTH)
         assertThat(StreamPlaylists.entryUrl(long, BASE)).isNull()

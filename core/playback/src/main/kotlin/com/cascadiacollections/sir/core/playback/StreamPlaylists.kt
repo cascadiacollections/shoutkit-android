@@ -116,6 +116,10 @@ object StreamPlaylists {
      * the playlist's own URL after redirects, but only when they look like a path: an HTML
      * error page or a stray `key=value` line read as M3U would otherwise become a URL on the
      * playlist's host (`&xxe;`, `File1=http://…`, `Title=…`).
+     *
+     * The result must also parse again: OkHttp accepts some non-ASCII hosts whose punycode
+     * form it then refuses (`bbc\uFFFDediaom_frouf` becomes `xn--bbciaom_frouf-kr66a`), so
+     * without the second parse such an entry reached the player as a URL nothing can open.
      */
     fun entryUrl(raw: String, base: String): String? {
         val value = raw.trim()
@@ -125,7 +129,8 @@ object StreamPlaylists {
             looksLikePath(value) -> base.toHttpUrlOrNull()?.resolve(value)
             else -> null
         }
-        return url?.takeIf { it.isPlayable() }?.toString()?.takeIf { it.length <= MAX_ENTRY_LENGTH }
+        return url?.takeIf { it.isPlayable() }?.toString()
+            ?.takeIf { it.length <= MAX_ENTRY_LENGTH && isPlayableStreamUrl(it) }
     }
 
     /** Whether [url] may be handed to the player: http(s), a host, and no credentials. */
