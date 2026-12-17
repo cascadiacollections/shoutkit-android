@@ -107,4 +107,38 @@ class EditStationSheetTest {
 
         assertThat(saved?.favicon).isNull()
     }
+
+    /** The field took any text starting `http://`, and refused `HTTP://` (StationUrlRulesFuzzTest). */
+    @Test
+    fun `the URL field takes the addresses the add-station field takes`() {
+        var saved: Station? = null
+        composeRule.setContent {
+            SirTheme { EditStationSheet(station = station, onDismiss = {}, onSave = { saved = it }) }
+        }
+        val field = composeRule.onNodeWithTag(EditStationSheetTestTags.URL_FIELD)
+
+        field.performTextClearance()
+        field.performTextInput("https://xn--a.example/live")
+        composeRule.onNodeWithTag(EditStationSheetTestTags.SAVE_BUTTON).assertIsNotEnabled()
+
+        field.performTextClearance()
+        field.performTextInput("HTTP://ICE.example/live")
+        composeRule.onNodeWithTag(EditStationSheetTestTags.SAVE_BUTTON).performClick()
+
+        assertThat(saved?.url).isEqualTo("HTTP://ICE.example/live")
+    }
+
+    @Test
+    fun `a saved URL the rule now refuses still lets the station be renamed`() {
+        var saved: Station? = null
+        val old = station.copy(url = "http://ice.example/a b")
+        composeRule.setContent {
+            SirTheme { EditStationSheet(station = old, onDismiss = {}, onSave = { saved = it }) }
+        }
+
+        composeRule.onNodeWithTag(EditStationSheetTestTags.NAME_FIELD).performTextInput("!")
+        composeRule.onNodeWithTag(EditStationSheetTestTags.SAVE_BUTTON).performClick()
+
+        assertThat(saved?.url).isEqualTo(old.url)
+    }
 }

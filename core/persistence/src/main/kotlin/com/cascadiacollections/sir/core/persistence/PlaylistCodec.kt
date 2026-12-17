@@ -1,8 +1,7 @@
 package com.cascadiacollections.sir.core.persistence
 
 import com.cascadiacollections.sir.core.model.Station
-import java.net.URI
-import java.util.Locale
+import com.cascadiacollections.sir.core.playback.StationUrls
 
 /**
  * Parses and renders M3U/PLS playlist text for importing and exporting saved stations.
@@ -25,7 +24,8 @@ object PlaylistCodec {
     /**
      * Parses M3U/M3U8 text into stations. Blank and unrecognized lines are skipped, and so
      * is any line that isn't an http(s) URL: a PLS file or an HLS media playlist read as
-     * M3U would otherwise save every `key=value` or segment line as a station.
+     * M3U would otherwise save every `key=value` or segment line as a station. A line must be
+     * a station address the add-station field would take ([StationUrls]).
      */
     fun parseM3u(text: String): List<Station> {
         val stations = mutableListOf<Station>()
@@ -41,7 +41,7 @@ object PlaylistCodec {
                     }
                 }
 
-                line.startsWith("#") || !isHttpUrl(line) -> Unit
+                line.startsWith("#") || !StationUrls.isStationUrl(line) -> Unit
 
                 else -> {
                     stations += stationFor(url = line, name = pendingName)
@@ -52,7 +52,7 @@ object PlaylistCodec {
         return stations
     }
 
-    /** Parses PLS (`[playlist]` INI-style) text into stations. */
+    /** Parses PLS (`[playlist]` INI-style) text into stations; entries as [parseM3u] keeps them. */
     fun parsePls(text: String): List<Station> {
         val urlsByIndex = mutableMapOf<Int, String>()
         val titlesByIndex = mutableMapOf<Int, String>()
@@ -69,8 +69,10 @@ object PlaylistCodec {
             }
         }
 
+        // A `FileN=` value is held to the add-station field's rule too: any text at all
+        // (`file:///…`, `xn--a.example`) was saved as a station.
         return urlsByIndex.toSortedMap().mapNotNull { (index, url) ->
-            if (url.isBlank()) null else stationFor(url = url, name = titlesByIndex[index])
+            if (StationUrls.isStationUrl(url)) stationFor(url = url, name = titlesByIndex[index]) else null
         }
     }
 
@@ -89,20 +91,16 @@ object PlaylistCodec {
     }
 
     /**
-     * Reads what someone typed into an "add station" URL field: trimmed, an address with
-     * no scheme taken as https (as a browser's address bar does), and null unless the
-     * result is an http(s) URL with a host.
+     * Reads what someone typed into the "add station" URL field: trimmed, an address with
+     * no scheme taken as https (as a browser's address bar does), and null unless the result
+     * is a station address ([StationUrls]), the rule Edit station, an imported file, a backup
+     * and a playlist entry are held to as well.
      */
     fun normalizeStreamUrl(input: String): String? {
         val trimmed = input.trim()
         // Only a scheme at the start counts: `host/listen?u=https://x` has none.
         val candidate = if (SCHEME_PREFIX.containsMatchIn(trimmed)) trimmed else "https://$trimmed"
-        val uri = candidate.takeUnless { trimmed.isEmpty() || trimmed.any(Char::isWhitespace) }
-            ?.let { runCatching { URI(it) }.getOrNull() }
-        val usable = uri != null &&
-            uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") &&
-            !uri.host.isNullOrEmpty()
-        return candidate.takeIf { usable }
+        return candidate.takeIf { trimmed.isNotEmpty() && StationUrls.isStationUrl(it) }
     }
 
     /**
@@ -117,7 +115,7 @@ object PlaylistCodec {
     fun stationForUrl(input: String, name: String = ""): Station? {
         val url = normalizeStreamUrl(input) ?: return null
         // "www." alone is a host too, and must not leave the station without a name.
-        val host = URI(url).host.let { full -> full.removePrefix("www.").ifEmpty { full } }
+        val host = StationUrls.writtenHost(url).orEmpty().let { full -> full.removePrefix("www.").ifEmpty { full } }
         return Station(id = IMPORTED_ID_PREFIX + url, name = name.trim().ifBlank { host }, url = url)
     }
 
@@ -130,9 +128,6 @@ object PlaylistCodec {
         .map(String::trim)
         .firstOrNull(String::isNotEmpty)
         .equals("[playlist]", ignoreCase = true)
-
-    private fun isHttpUrl(line: String): Boolean =
-        line.startsWith("http://", ignoreCase = true) || line.startsWith("https://", ignoreCase = true)
 
     private fun stationFor(url: String, name: String?): Station = Station(
         id = IMPORTED_ID_PREFIX + url,

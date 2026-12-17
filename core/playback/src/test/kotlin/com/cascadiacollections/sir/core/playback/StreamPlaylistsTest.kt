@@ -229,6 +229,26 @@ class StreamPlaylistsTest {
         assertThat(StreamPlaylists.entries(body, BASE).urls).containsExactly("https://a.example/s")
     }
 
+    /**
+     * StationUrlRulesFuzzTest: OkHttp read the first two as the host after the colon and
+     * decoded the escape into `a.example`; the add-station field and a backup refuse them.
+     */
+    @Test
+    fun `holds an absolute entry to the station address rule as written`() {
+        for (refused in listOf(
+            "http:///stream",
+            "http:ice.example",
+            "http://%41.example/x",
+            "https://xn--a.example/live",
+            "http://:%90:@ice.example/live",
+            "http://[fe80::1%25en0]:8000/live"
+        )) {
+            assertThat(StreamPlaylists.entryUrl(refused, BASE), refused).isNull()
+        }
+        assertThat(StreamPlaylists.entryUrl("https://xn--bcher-kva.example/live", BASE))
+            .isEqualTo("https://xn--bcher-kva.example/live")
+    }
+
     @Test
     fun `refuses overlong entries`() {
         val long = "https://a.example/" + "a".repeat(StreamPlaylists.MAX_ENTRY_LENGTH)

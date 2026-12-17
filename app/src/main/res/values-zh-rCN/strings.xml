@@ -66,7 +66,6 @@
     <string name="stream_override_default">默认直播流</string>
     <string name="stream_override_custom">自定义（手动输入地址）</string>
     <string name="custom_stream_saved">自定义直播流已保存。重启应用后生效。</string>
-    <string name="custom_stream_invalid">地址必须以 http:// 或 https:// 开头</string>
     <string name="custom_stream_reset">恢复默认直播流</string>
     <!-- Station Search -->
     <string name="search_stations_hint">电台、风格</string>
@@ -119,7 +118,6 @@
     <string name="station_name_label">名称</string>
     <string name="station_url_label">直播流地址</string>
     <string name="station_artwork_url_label">封面图片地址（可选）</string>
-    <string name="station_url_invalid">地址必须以 http:// 或 https:// 开头</string>
     <string name="station_updated">电台已更新</string>
     <string name="cancel">取消</string>
     <string name="add">添加</string>

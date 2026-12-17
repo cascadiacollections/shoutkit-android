@@ -70,7 +70,6 @@
     <string name="stream_override_default">Default stream</string>
     <string name="stream_override_custom">Custom (manual URL)</string>
     <string name="custom_stream_saved">Custom stream saved. Restart app to apply.</string>
-    <string name="custom_stream_invalid">URL must start with http:// or https://</string>
     <string name="custom_stream_reset">Reset to default stream</string>
 
     <!-- Station Search -->
@@ -126,7 +125,6 @@
     <string name="station_name_label">Name</string>
     <string name="station_url_label">Stream URL</string>
     <string name="station_artwork_url_label">Artwork URL (optional)</string>
-    <string name="station_url_invalid">URL must start with http:// or https://</string>
     <string name="station_updated">Station updated</string>
     <string name="cancel">Cancel</string>
     <string name="add">Add</string>

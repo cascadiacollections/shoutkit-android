@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.core.playback.StationUrls
 
 /** Compose UI test tags exposed by [EditStationSheet]. */
 object EditStationSheetTestTags {
@@ -60,7 +61,10 @@ internal fun EditStationSheet(
     var url by remember(station.id) { mutableStateOf(station.url) }
     var artworkUrl by remember(station.id) { mutableStateOf(station.favicon.orEmpty()) }
 
-    val urlValid = url.startsWith("http://") || url.startsWith("https://")
+    // The rule every other way in for an address uses (StationUrls): a prefix check let
+    // `http://xn--a.example` and `http://%41.example` through and refused `HTTP://`. The
+    // station's own URL, unedited, never blocks a rename.
+    val urlValid = url == station.url || StationUrls.isStationUrl(url.trim())
     val canSave = name.isNotBlank() && urlValid
 
     ModalBottomSheet(
@@ -100,7 +104,7 @@ internal fun EditStationSheet(
                 singleLine = true,
                 isError = !urlValid,
                 supportingText = if (!urlValid) {
-                    { Text(stringResource(R.string.station_url_invalid)) }
+                    { Text(stringResource(R.string.add_station_url_invalid)) }
                 } else {
                     null
                 },

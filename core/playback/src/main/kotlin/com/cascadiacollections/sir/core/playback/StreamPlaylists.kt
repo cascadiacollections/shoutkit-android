@@ -1,7 +1,6 @@
 package com.cascadiacollections.sir.core.playback
 
 import java.util.Locale
-import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** The playlist formats a station URL can point at instead of a stream. */
@@ -120,21 +119,26 @@ object StreamPlaylists {
      * The result must also parse again: OkHttp accepts some non-ASCII hosts whose punycode
      * form it then refuses (`bbc\uFFFDediaom_frouf` becomes `xn--bbciaom_frouf-kr66a`), so
      * without the second parse such an entry reached the player as a URL nothing can open.
+     * An absolute entry is held to the station address rule as written too ([StationUrls]):
+     * OkHttp reads `http:///stream` as the host `stream` and decodes `%41` in a host, and the
+     * add-station field and a backup refuse both.
      */
     fun entryUrl(raw: String, base: String): String? {
         val value = raw.trim()
         val url = when {
             value.isEmpty() || value.length > MAX_ENTRY_LENGTH || unsafeEntryChar.containsMatchIn(value) -> null
-            scheme.containsMatchIn(value) -> value.toHttpUrlOrNull()
+            scheme.containsMatchIn(value) -> value.takeIf(StationUrls::isPlayableStreamUrl)?.toHttpUrlOrNull()
             looksLikePath(value) -> base.toHttpUrlOrNull()?.resolve(value)
             else -> null
         }
-        return url?.takeIf { it.isPlayable() }?.toString()
-            ?.takeIf { it.length <= MAX_ENTRY_LENGTH && isPlayableStreamUrl(it) }
+        return url?.toString()?.takeIf { it.length <= MAX_ENTRY_LENGTH && isPlayableStreamUrl(it) }
     }
 
-    /** Whether [url] may be handed to the player: http(s), a host, and no credentials. */
-    fun isPlayableStreamUrl(url: String): Boolean = url.trim().toHttpUrlOrNull()?.isPlayable() == true
+    /**
+     * Whether [url] may be handed to the player: an http(s) station address with no
+     * credentials ([StationUrls.isPlayableStreamUrl]).
+     */
+    fun isPlayableStreamUrl(url: String): Boolean = StationUrls.isPlayableStreamUrl(url.trim())
 
     /** Parses [text] and keeps only entries that may be played, resolved against [base]. */
     fun entries(text: String, base: String): PlaylistEntries {
@@ -156,8 +160,6 @@ object StreamPlaylists {
 
     private fun looksLikePath(value: String): Boolean =
         pathStart.containsMatchIn(value) && "://" !in value && !keyValue.containsMatchIn(value)
-
-    private fun HttpUrl.isPlayable(): Boolean = host.isNotEmpty() && username.isEmpty() && password.isEmpty()
 
     private fun mediaTypeOf(contentType: String?): String? =
         contentType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)?.ifEmpty { null }
