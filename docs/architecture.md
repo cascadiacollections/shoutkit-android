@@ -215,6 +215,20 @@ setup, HTTP, wake locks, equalizer, sleep timer and media session in one class.
   at white space only (OkHttp writes `'` in a path and `"` in a host as they are), and
   `LogRedaction.DropFragment` takes the fragment off a request before the debug HTTP
   logger, since OkHttp writes a fragment's spaces as they are.
+
+  Radio-Browser records take the same rule (`:core:directory` depends on `:core:playback`
+  for it). Before, a record only needed a non-blank address, so one with
+  `https://xn--a.example/` was listed, played and saved as a favourite whose backup then
+  would not restore. `RadioBrowserDirectory` now drops a record whose `streamUrl` (the
+  trimmed `url_resolved`, or `url` when that is blank) is not a station address, one record
+  at a time, as it drops a nameless one. A good `url` does not rescue a bad `url_resolved`,
+  which is the address played. Lookups by UUID apply it too, so a background refresh never
+  writes such an address into a favourite. `sir://` links carry only a station id; an imported
+  station's id embeds its address, but the link only looks it up among saved and recent
+  stations and never plays the address as given, so links have no address to check. `StationUrlRulesFuzzTest` reads each address as
+  a record through the real client too, beside a well-formed record that must survive: the
+  record is kept exactly when `StationUrls` takes the address, and a kept one survives the
+  Add station field, a backup, and its own favourite saved, backed up and restored.
 - `StreamMetadataResolver` interprets ICY metadata. Stations routinely emit a constant
   placeholder title instead of the current track, so the resolver knows which titles and
   artists are static and reports whether anything user-visible actually changed — the

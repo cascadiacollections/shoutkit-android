@@ -1,6 +1,7 @@
 package com.cascadiacollections.sir.core.directory
 
 import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.core.playback.StationUrls
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
@@ -53,3 +54,12 @@ internal fun Station.normalizedFromDirectory(): Station = copy(
     urlResolved = urlResolved.trim(),
     favicon = StationNameFormatter.normalizeFavicon(favicon)
 )
+
+/**
+ * Whether the address this directory station plays from ([Station.streamUrl], trimmed by
+ * [normalizedFromDirectory]) is a station address ([StationUrls]): the rule the Add station
+ * field, a playlist import and a favourites backup apply. A record that breaks it could be
+ * played and saved as a favourite, and then the favourite's backup would not restore.
+ */
+internal val Station.hasStationStream: Boolean
+    get() = StationUrls.isStationUrl(streamUrl)
