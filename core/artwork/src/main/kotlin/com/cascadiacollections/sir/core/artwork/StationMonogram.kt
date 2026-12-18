@@ -83,7 +83,7 @@ data class StationMonogram(
         private const val HUE_DEGREES = 360u
 
         // Combining marks belong to the word they sit in; see [initials].
-        private val WORD_BOUNDARY = Regex("[^\\p{L}\\p{N}\\p{M}]+")
+        private val WORD_BOUNDARY = Regex("""[^\p{L}\p{N}\p{M}]+""")
         private val MARK_TYPES = setOf(
             Character.NON_SPACING_MARK,
             Character.COMBINING_SPACING_MARK,
