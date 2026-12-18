@@ -1,5 +1,6 @@
 package com.cascadiacollections.sir.core.artwork
 
+import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -32,15 +33,35 @@ data class StationMonogram(
         /**
          * The first letter or digit of each of the first two words. Punctuation is a word
          * boundary, so "Radio-Canada" and "radio canada" both give "RC".
+         *
+         * A combining mark is part of its word, not a boundary: a decomposed "e\u0301cole FM"
+         * gives "ÉF" like the precomposed "école FM", and "हिंदी रेडियो" gives "हर". Splitting at
+         * marks cut such words in two, so the second initial came from inside the first word.
          */
         fun initials(name: String): String {
-            val words = name.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+            val words = name.split(WORD_BOUNDARY).mapNotNull(::initialOf)
             if (words.isEmpty()) return FALLBACK_INITIAL
-            return words.take(2)
-                .joinToString(separator = "") { word ->
-                    String(Character.toChars(word.codePointAt(0)))
-                }
-                .uppercase(Locale.ROOT)
+            return words.take(2).joinToString(separator = "").uppercase(Locale.ROOT)
+        }
+
+        /**
+         * The first letter or digit in [word], skipping any marks it starts with. Marks right
+         * after it are composed into it when that gives one character that stays one when
+         * uppercased (decomposed "e\u0301" becomes "é"); otherwise the bare letter is used.
+         */
+        private fun initialOf(word: String): String? {
+            var index = 0
+            while (index < word.length && !Character.isLetterOrDigit(word.codePointAt(index))) {
+                index += Character.charCount(word.codePointAt(index))
+            }
+            if (index >= word.length) return null
+            val base = String(Character.toChars(word.codePointAt(index)))
+            var end = index + base.length
+            while (end < word.length && Character.getType(word[end]).toByte() in MARK_TYPES) end++
+            val composed = Normalizer.normalize(word.substring(index, end), Normalizer.Form.NFC)
+            val isOneCharacter = composed.codePointCount(0, composed.length) == 1 &&
+                composed.uppercase(Locale.ROOT).let { it.codePointCount(0, it.length) == 1 }
+            return if (isOneCharacter) composed else base
         }
 
         /**
@@ -60,5 +81,13 @@ data class StationMonogram(
         private const val FNV_PRIME = 0x01000193
         private const val BYTE_MASK = 0xFF
         private const val HUE_DEGREES = 360u
+
+        // Combining marks belong to the word they sit in; see [initials].
+        private val WORD_BOUNDARY = Regex("""[^\p{L}\p{N}\p{M}]+""")
+        private val MARK_TYPES = setOf(
+            Character.NON_SPACING_MARK,
+            Character.COMBINING_SPACING_MARK,
+            Character.ENCLOSING_MARK
+        )
     }
 }
