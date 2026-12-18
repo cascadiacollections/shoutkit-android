@@ -8,6 +8,8 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLServerSocketFactory
@@ -57,6 +59,9 @@ class FakeStreamServer(
     /** Requests received, as "METHOD n" where n is the connection's 1-based number. */
     val requests = CopyOnWriteArrayList<String>()
 
+    /** Responses written in full (body included and counted), as "METHOD n", in the order they finished. */
+    private val responded = LinkedBlockingQueue<String>()
+
     val port: Int get() = server.localPort
 
     fun url(path: String = "/stream"): String =
@@ -87,7 +92,9 @@ class FakeStreamServer(
                 while (true) {
                     val method = readRequest(input) ?: return
                     requests += "$method $number"
-                    if (!respond(method, output)) return
+                    val keepAlive = respond(method, output)
+                    responded += "$method $number"
+                    if (!keepAlive) return
                 }
             } catch (_: IOException) {
                 // The client went away.
@@ -152,6 +159,19 @@ class FakeStreamServer(
         bodyBytes.addAndGet(size.toLong())
     }
 
+    /**
+     * Waits for the server to finish writing its next response to [method] and returns it as
+     * "METHOD n". The client can read the last body byte before the server thread has counted it
+     * in [bodyBytes]; once this returns, the count includes that response.
+     */
+    fun awaitResponse(method: String): String {
+        while (true) {
+            val next = responded.poll(AWAIT_RESPONSE_SECONDS, TimeUnit.SECONDS)
+                ?: error("No $method response finished within $AWAIT_RESPONSE_SECONDS s; requests: $requests")
+            if (next.substringBefore(' ') == method) return next
+        }
+    }
+
     private fun readRequest(input: InputStream): String? {
         val head = StringBuilder()
         while (!head.endsWith("\r\n\r\n")) {
@@ -175,6 +195,7 @@ class FakeStreamServer(
         const val SHORT_BODY = 4096
         private const val HEX = 16
         private const val BACKLOG = 16
+        private const val AWAIT_RESPONSE_SECONDS = 10L
         private val LOOPBACK: InetAddress = InetAddress.getLoopbackAddress()
     }
 }
