@@ -26,6 +26,17 @@ class StationMonogramTest {
     }
 
     @Test
+    fun `combining marks do not split a word`() {
+        // Decomposed: "e" + U+0301. Radio-Browser names arrive in either form.
+        assertThat(StationMonogram.initials("e\u0301cole FM")).isEqualTo("ÉF")
+        // A vowel sign is part of the word, not a boundary, so the second initial comes from
+        // the second word rather than from inside the first.
+        assertThat(StationMonogram.initials("हिंदी रेडियो")).isEqualTo("हर")
+        // "j" + U+030C composes to "ǰ", which uppercases to two code points: keep the "J".
+        assertThat(StationMonogram.initials("j\u030Cazz radio")).isEqualTo("JR")
+    }
+
+    @Test
     fun `initials fall back when the name has no letters`() {
         assertThat(StationMonogram.initials("")).isEqualTo(StationMonogram.FALLBACK_INITIAL)
         assertThat(StationMonogram.initials("  ~~ ")).isEqualTo(StationMonogram.FALLBACK_INITIAL)
