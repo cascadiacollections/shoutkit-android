@@ -152,4 +152,38 @@ class StreamRecoveryTest {
         assertThat(recovery.onFailure(FinishedBroadcastPolicy.LIVE_END_FAILURE, playbackWanted = true))
             .isEqualTo(RecoveryDecision.Reconnect(2_000L))
     }
+
+    @Test
+    fun `a rebuffer before a quick hang-up does not hand the spent reconnects back`() {
+        var now = 0L
+        val recovery = StreamRecovery(clock = { now })
+        recovery.onFailure(StreamFailure.Transient, playbackWanted = true)
+        recovery.onFailure(StreamFailure.Transient, playbackWanted = true)
+
+        // The rejoin reaches ready, rebuffers and is ready again, then the server hangs up.
+        recovery.onReady()
+        now += 3_000L
+        recovery.onReady()
+        now += 3_000L
+        recovery.onLiveEnd()
+
+        assertThat(recovery.onFailure(FinishedBroadcastPolicy.LIVE_END_FAILURE, playbackWanted = true))
+            .isEqualTo(RecoveryDecision.Reconnect(8_000L))
+    }
+
+    @Test
+    fun `a stream that rebuffers and then plays a while gets the whole budget`() {
+        var now = 0L
+        val recovery = StreamRecovery(clock = { now })
+        recovery.onFailure(StreamFailure.Transient, playbackWanted = true)
+
+        recovery.onReady()
+        now += ReconnectBudget.STABLE_PLAYBACK_MS - 1_000L
+        recovery.onReady()
+        now += 1_000L
+        recovery.onLiveEnd()
+
+        assertThat(recovery.onFailure(FinishedBroadcastPolicy.LIVE_END_FAILURE, playbackWanted = true))
+            .isEqualTo(RecoveryDecision.Reconnect(2_000L))
+    }
 }
