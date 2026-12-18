@@ -135,6 +135,8 @@ class HeadWarmupBytesTest {
 
             client.newCall(Request.Builder().url(server.url()).build()).execute().use { it.body.bytes() }
 
+            // The GET went out on a second connection: the cancelled one was not pooled.
+            assertThat(server.awaitResponse("GET")).isEqualTo("GET 2")
             assertThat(server.connections.get()).isEqualTo(2)
             assertThat(server.bodyBytes.get()).isEqualTo(FakeStreamServer.SHORT_BODY.toLong())
         }
