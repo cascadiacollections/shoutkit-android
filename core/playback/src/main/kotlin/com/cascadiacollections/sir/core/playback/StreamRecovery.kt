@@ -97,10 +97,17 @@ class StreamRecovery(
     /**
      * The stream is ready again: the next drop starts from 2 s with the whole budget, unless it
      * is a live end that comes too soon ([onLiveEnd]).
+     *
+     * Only the first ready after a drop is recorded. The player reports ready again after every
+     * rebuffer and time-shift seek, and by then the budget has already been reset, so recording
+     * those would forget the reconnects this connection cost and restart the stable-playback
+     * clock: a station that rebuffers once before hanging up would be rejoined forever.
      */
     fun onReady() {
-        readyAtMs = clock()
-        attemptsBeforeReady = backoff.attempt
+        if (readyAtMs == null) {
+            readyAtMs = clock()
+            attemptsBeforeReady = backoff.attempt
+        }
         backoff.reset()
     }
 
