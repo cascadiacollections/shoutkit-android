@@ -252,4 +252,21 @@
     <string name="browse_fewer_genres">收起类型</string>
     <string name="show_visualizer">显示可视化效果</string>
     <string name="show_visualizer_summary">在“正在播放”页面显示实时音量条。开启系统的“移除动画”设置时会隐藏。</string>
+
+    <!-- 设置：反馈 -->
+    <string name="feedback_heading">反馈</string>
+    <string name="shake_to_report">摇一摇反馈</string>
+    <string name="shake_to_report_summary">摇动设备即可打开问题报告。在你主动分享之前，不会发送任何内容。</string>
+    <string name="report_problem">报告问题</string>
+    <string name="report_problem_summary">无需摇动设备，打开与“摇一摇反馈”相同的报告面板。</string>
+    <string name="report_problem_title">报告问题</string>
+    <string name="report_problem_privacy">不会自动发送任何内容。请先核对下方信息，然后再分享报告或打开 GitHub Issue。</string>
+    <string name="report_problem_description_label">出了什么问题？</string>
+    <string name="report_problem_description_hint">简要描述遇到的问题</string>
+    <string name="report_problem_screenshot_preview">屏幕截图预览</string>
+    <string name="report_problem_include_screenshot">包含屏幕截图</string>
+    <string name="report_problem_include_screenshot_summary">在分享内容中附上当前屏幕的截图。</string>
+    <string name="report_problem_shared_heading">将要分享的内容</string>
+    <string name="report_problem_share">分享</string>
+    <string name="report_problem_open_github">打开 GitHub Issue</string>
 </resources>

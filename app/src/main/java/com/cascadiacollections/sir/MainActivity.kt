@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,6 +55,7 @@ import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
 import com.cascadiacollections.sir.ui.FirstRunWelcomeHost
 import com.cascadiacollections.sir.ui.LicensesScreen
 import com.cascadiacollections.sir.ui.RadioUi
+import com.cascadiacollections.sir.ui.ShakeToReportHost
 import com.cascadiacollections.sir.ui.SirAppShell
 import com.cascadiacollections.sir.ui.SirTab
 import com.cascadiacollections.sir.ui.theme.SirTheme
@@ -231,6 +233,7 @@ fun RadioScreen(
     // Shell state
     var selectedTab by rememberSaveable { mutableStateOf(SirTab.LISTEN) }
     var showLicenses by rememberSaveable { mutableStateOf(false) }
+    var reportRequests by rememberSaveable { mutableIntStateOf(0) }
 
     // Cast state
     val castDevicesAvailable by castDeviceDetector?.castDevicesAvailable?.collectAsState()
@@ -317,7 +320,14 @@ fun RadioScreen(
         onClearHeardTracks = { browserViewModel.clearHeardTracks() },
         settingsRepository = settingsRepository,
         castFeatureManager = castFeatureManager,
-        onOpenLicenses = { showLicenses = true }
+        onOpenLicenses = { showLicenses = true },
+        onReportProblem = { reportRequests += 1 }
+    )
+
+    ShakeToReportHost(
+        settingsRepository = settingsRepository,
+        reportRequests = reportRequests,
+        onReportRequest = { reportRequests = 0 }
     )
 
     // Open Source Licenses. This BackHandler is composed after (and thus takes dispatcher

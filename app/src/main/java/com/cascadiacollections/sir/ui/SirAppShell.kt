@@ -75,7 +75,8 @@ fun SirAppShell(
     onOpenLicenses: () -> Unit,
     windowSizeClass: WindowSizeClass,
     modifier: Modifier = Modifier,
-    onToggleFavorite: () -> Unit = {}
+    onToggleFavorite: () -> Unit = {},
+    onReportProblem: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -228,7 +229,8 @@ fun SirAppShell(
                         settingsRepository = settingsRepository,
                         castFeatureManager = castFeatureManager,
                         modifier = contentModifier,
-                        onOpenLicenses = onOpenLicenses
+                        onOpenLicenses = onOpenLicenses,
+                        onReportProblem = onReportProblem
                     )
                 }
             }

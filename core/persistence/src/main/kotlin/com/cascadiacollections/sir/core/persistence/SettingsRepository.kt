@@ -54,6 +54,7 @@ class SettingsRepository(context: Context) :
     private val loopFinishedBroadcastsKey = booleanPreferencesKey("loop_finished_broadcasts")
     private val reportPlaysToDirectoryKey = booleanPreferencesKey("report_plays_to_directory")
     private val fetchAlbumArtworkKey = booleanPreferencesKey("fetch_album_artwork")
+    private val shakeToReportEnabledKey = booleanPreferencesKey("shake_to_report_enabled")
     private val spatialAudioKey = booleanPreferencesKey("spatial_audio")
     private val showVisualizerKey = booleanPreferencesKey("show_visualizer")
     private val hasCompletedFirstRunKey = booleanPreferencesKey("has_completed_first_run")
@@ -261,6 +262,22 @@ class SettingsRepository(context: Context) :
     suspend fun setFetchAlbumArtwork(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[fetchAlbumArtworkKey] = enabled
+        }
+    }
+
+    /**
+     * Whether shaking the device opens the problem-report sheet. [defaultIfUnset] is the
+     * build's default (on for debug and pre-release, off for release) until the user
+     * changes the Settings toggle, which is then persisted for every later launch.
+     */
+    fun shakeToReportEnabled(defaultIfUnset: Boolean): Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[shakeToReportEnabledKey] ?: defaultIfUnset
+    }
+
+    /** Persists whether shake-to-report is [enabled], overriding the build default. */
+    suspend fun setShakeToReportEnabled(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[shakeToReportEnabledKey] = enabled
         }
     }
 

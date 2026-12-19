@@ -91,7 +91,8 @@ fun SettingsContent(
     settingsRepository: SettingsRepository,
     castFeatureManager: CastFeatureManager,
     modifier: Modifier = Modifier,
-    onOpenLicenses: () -> Unit = {}
+    onOpenLicenses: () -> Unit = {},
+    onReportProblem: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -279,6 +280,11 @@ fun SettingsContent(
         ) {
             Text(stringResource(R.string.privacy_policy))
         }
+
+        FeedbackSettingsSection(
+            settingsRepository = settingsRepository,
+            onReportProblem = onReportProblem
+        )
 
         // About (version, source, issues, data attribution, open source licenses)
         AboutSettingsSection(onOpenLicenses = onOpenLicenses)
