@@ -235,6 +235,23 @@
     <string name="show_visualizer_summary">Live level bars on Now Playing. Hidden while the system\'s Remove animations setting is on.</string>
     <string name="loop_finished_broadcasts_summary">Replays a broadcast that ends, like an hourly newscast, instead of stopping. Live stations are unaffected.</string>
 
+    <!-- Settings: Feedback -->
+    <string name="feedback_heading">Feedback</string>
+    <string name="shake_to_report">Shake to Report</string>
+    <string name="shake_to_report_summary">Shake the device to open a problem report. Nothing is sent until you share it.</string>
+    <string name="report_problem">Report a Problem</string>
+    <string name="report_problem_summary">Opens the same report sheet as Shake to Report, without shaking.</string>
+    <string name="report_problem_title">Report a Problem</string>
+    <string name="report_problem_privacy">Nothing is sent automatically. Review the details below, then share the report or open a GitHub issue.</string>
+    <string name="report_problem_description_label">What went wrong?</string>
+    <string name="report_problem_description_hint">A short description of the problem</string>
+    <string name="report_problem_screenshot_preview">Screenshot preview</string>
+    <string name="report_problem_include_screenshot">Include screenshot</string>
+    <string name="report_problem_include_screenshot_summary">Adds a picture of the current screen to the share.</string>
+    <string name="report_problem_shared_heading">What will be shared</string>
+    <string name="report_problem_share">Share</string>
+    <string name="report_problem_open_github">Open GitHub Issue</string>
+
     <!-- Settings: About -->
     <string name="about_heading">About</string>
     <string name="about_version">Version</string>

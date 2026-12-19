@@ -31,6 +31,7 @@ import com.cascadiacollections.sir.BuildConfig
 import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.SpatialAudio
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
+import com.cascadiacollections.sir.report.ShakeToReportDefaults
 import kotlinx.coroutines.launch
 
 /**
@@ -80,6 +81,49 @@ internal fun PlaybackSettingsSection(settingsRepository: SettingsRepository, mod
             checked = showVisualizer,
             onCheckedChange = { enabled -> scope.launch { settingsRepository.setShowVisualizer(enabled) } }
         )
+    }
+}
+
+/**
+ * Settings → Feedback: shake-to-report toggle and an accessible Report a Problem row
+ * that opens the same sheet without using the accelerometer.
+ */
+@Composable
+internal fun FeedbackSettingsSection(
+    settingsRepository: SettingsRepository,
+    onReportProblem: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scope = rememberCoroutineScope()
+    val defaultEnabled = remember {
+        ShakeToReportDefaults.enabledByDefault(
+            debug = BuildConfig.DEBUG,
+            versionName = BuildConfig.VERSION_NAME,
+            buildType = BuildConfig.BUILD_TYPE
+        )
+    }
+    val shakeEnabledFlow = remember(settingsRepository, defaultEnabled) {
+        settingsRepository.shakeToReportEnabled(defaultEnabled)
+    }
+    val shakeEnabled by shakeEnabledFlow.collectAsState(initial = defaultEnabled)
+
+    Column(modifier = modifier) {
+        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+        SettingsSectionHeading(stringResource(R.string.feedback_heading))
+        SettingsSwitchItem(
+            title = stringResource(R.string.shake_to_report),
+            summary = stringResource(R.string.shake_to_report_summary),
+            checked = shakeEnabled,
+            onCheckedChange = { enabled ->
+                scope.launch { settingsRepository.setShakeToReportEnabled(enabled) }
+            }
+        )
+        ListItem(
+            modifier = Modifier.clickable(onClick = onReportProblem),
+            supportingContent = { Text(stringResource(R.string.report_problem_summary)) }
+        ) {
+            Text(stringResource(R.string.report_problem))
+        }
     }
 }
 

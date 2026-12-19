@@ -1,0 +1,71 @@
+package com.cascadiacollections.sir.report
+
+import assertk.assertThat
+import assertk.assertions.isFalse
+import assertk.assertions.isTrue
+import org.junit.Test
+
+class ShakeDetectorTest {
+
+    private val detector = ShakeDetector()
+
+    @Test
+    fun `resting gravity never triggers`() {
+        var triggered = false
+        repeat(SAMPLE_COUNT) { index ->
+            triggered = detector.onSample(0f, 0f, ShakeDetector.GRAVITY_EARTH, index * SAMPLE_STEP_MS) || triggered
+        }
+        assertThat(triggered).isFalse()
+    }
+
+    @Test
+    fun `a gentle tilt never triggers`() {
+        var triggered = false
+        detector.onSample(0f, 0f, ShakeDetector.GRAVITY_EARTH, 0L)
+        for (step in 1..TILT_STEPS) {
+            val fraction = step / TILT_STEPS.toFloat()
+            val x = ShakeDetector.GRAVITY_EARTH * fraction
+            val z = ShakeDetector.GRAVITY_EARTH * (1f - fraction)
+            triggered = detector.onSample(x, 0f, z, step * TILT_STEP_MS) || triggered
+        }
+        assertThat(triggered).isFalse()
+    }
+
+    @Test
+    fun `a multi-reversal shake triggers`() {
+        assertThat(shake(detector, startMs = 0L)).isTrue()
+    }
+
+    @Test
+    fun `a second shake inside the cooldown is ignored`() {
+        assertThat(shake(detector, startMs = 0L)).isTrue()
+        assertThat(shake(detector, startMs = ShakeDetector.DEFAULT_COOLDOWN_MS / 2)).isFalse()
+    }
+
+    @Test
+    fun `a shake after the cooldown triggers again`() {
+        assertThat(shake(detector, startMs = 0L)).isTrue()
+        assertThat(shake(detector, startMs = ShakeDetector.DEFAULT_COOLDOWN_MS + SHAKE_SPAN_MS)).isTrue()
+    }
+
+    private fun shake(detector: ShakeDetector, startMs: Long): Boolean {
+        detector.onSample(0f, 0f, ShakeDetector.GRAVITY_EARTH, startMs)
+        var triggered = false
+        val peaks = floatArrayOf(SHAKE_ACCEL, -SHAKE_ACCEL, SHAKE_ACCEL, -SHAKE_ACCEL)
+        peaks.forEachIndexed { index, x ->
+            val time = startMs + (index + 1) * SHAKE_STEP_MS
+            triggered = detector.onSample(x, 0f, ShakeDetector.GRAVITY_EARTH, time) || triggered
+        }
+        return triggered
+    }
+
+    private companion object {
+        const val SAMPLE_COUNT = 40
+        const val SAMPLE_STEP_MS = 20L
+        const val TILT_STEPS = 30
+        const val TILT_STEP_MS = 40L
+        const val SHAKE_ACCEL = 32f
+        const val SHAKE_STEP_MS = 40L
+        const val SHAKE_SPAN_MS = 200L
+    }
+}

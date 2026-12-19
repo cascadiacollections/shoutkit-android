@@ -193,6 +193,20 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun `settings screen shows shake to report and report a problem`() {
+        composeRule.setContent {
+            SirTheme {
+                SettingsContent(
+                    settingsRepository = createSettingsRepo(),
+                    castFeatureManager = createMockCastManager()
+                )
+            }
+        }
+        composeRule.onNodeWithText("Shake to Report").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Report a Problem").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `settings screen ends with an about section`() {
         composeRule.setContent {
             SirTheme {
