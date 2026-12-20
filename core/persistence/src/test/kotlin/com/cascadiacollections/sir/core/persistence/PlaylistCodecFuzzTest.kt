@@ -60,11 +60,15 @@ class PlaylistCodecFuzzTest {
     @FuzzTest
     fun exportedStationsImportBack(data: FuzzedDataProvider) {
         val stations = List(data.consumeInt(0, MAX_STATIONS)) {
-            // Any name at all (a favourites backup can carry one with line breaks in it),
-            // and the kind of URL the app saves: http(s), no whitespace.
+            // Names may contain line breaks. Encode arbitrary path data as a URL segment
+            // so even a NUL or backslash produces an address a user could have saved.
             val name = data.consumeString(MAX_NAME_LENGTH)
-            val path = data.consumeString(MAX_NAME_LENGTH).filterNot(Char::isWhitespace)
-            val url = "${data.pickValue(SCHEMES)}host.example/$path"
+            val path = data.consumeString(MAX_NAME_LENGTH)
+            val url = "${data.pickValue(SCHEMES)}host.example/".toHttpUrl()
+                .newBuilder()
+                .addPathSegment(path)
+                .build()
+                .toString()
             Station(id = "imported:$url", name = name, url = url)
         }
 
