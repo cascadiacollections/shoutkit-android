@@ -41,10 +41,13 @@ object PlaylistCodec {
                     }
                 }
 
-                line.startsWith("#") || !StationUrls.isStationUrl(line) -> Unit
+                line.startsWith("#") -> Unit
 
                 else -> {
-                    stations += stationFor(url = line, name = pendingName)
+                    if (StationUrls.isStationUrl(line)) {
+                        stations += stationFor(url = line, name = pendingName)
+                    }
+                    // EXTINF belongs to the next entry, even if we skip it.
                     pendingName = null
                 }
             }
