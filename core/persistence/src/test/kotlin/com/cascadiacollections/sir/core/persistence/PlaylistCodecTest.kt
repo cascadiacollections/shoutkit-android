@@ -52,6 +52,22 @@ class PlaylistCodecTest {
     }
 
     @Test
+    fun `M3U titles do not carry over from skipped entries`() {
+        val text = """
+            #EXTM3U
+            #EXTINF:120,Local recording
+            recordings/show.mp3
+            https://example.com/live
+            #EXTINF:-1,Named station
+
+            # A comment between the title and the URL
+            https://example.com/other
+        """.trimIndent()
+
+        assertThat(PlaylistCodec.parseM3u(text).map { it.name }).containsExactly("live", "Named station")
+    }
+
+    @Test
     fun `parses a well-formed PLS playlist regardless of entry order`() {
         val text = """
             [playlist]
