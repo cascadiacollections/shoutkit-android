@@ -154,6 +154,29 @@ class StreamPlaylistsTest {
             .containsExactly("http://a.example/1")
     }
 
+    @Test
+    fun `self-closing trackList ignores playlist-level location and CDATA entries are trimmed`() {
+        val emptyTrackList = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <playlist version="1" xmlns="http://xspf.org/ns/0/">
+              <location>https://example.org/playlist.xspf</location>
+              <trackList/>
+            </playlist>
+        """.trimIndent()
+        assertThat(PlaylistParsers.parseXspf(emptyTrackList)).isEmpty()
+
+        val paddedCdata = """
+            <playlist version="1">
+              <trackList>
+                <track><location><![CDATA[  https://stream.example.org/live.mp3  ]]></location></track>
+                <track><location><![CDATA[   ]]></location></track>
+              </trackList>
+            </playlist>
+        """.trimIndent()
+        assertThat(PlaylistParsers.parseXspf(paddedCdata))
+            .containsExactly("https://stream.example.org/live.mp3")
+    }
+
     // --- ASX ---
 
     @Test
