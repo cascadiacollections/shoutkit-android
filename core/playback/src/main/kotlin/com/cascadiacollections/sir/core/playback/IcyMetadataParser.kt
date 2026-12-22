@@ -98,7 +98,7 @@ object IcyMetadataParser {
         // the title half has to be re-checked for wire format.
         if (fields(title) != null) return parse(title, depth + 1)
 
-        if (info.artist == null && title.lowercase() in adCueMarkers) return IcyTrack.NONE
+        if (isAdCueMarker(title, info.artist)) return IcyTrack.NONE
 
         if (isSoup(title)) return IcyTrack.NONE
 
@@ -106,8 +106,10 @@ object IcyMetadataParser {
     }
 
     private fun parseFields(fields: Map<String, String>, depth: Int): IcyTrack {
-        // A combined field's value may itself be another layer of wire format.
-        val combined = combinedTitleKeys.firstNotNullOfOrNull { fields[it] }
+        // A combined field's value may itself be another layer of wire format. Skip blank
+        // combined values so e.g. `text="" title="Song" artist="Artist"` falls through to
+        // the explicit split fields instead of discarding them.
+        val combined = combinedTitleKeys.firstNotNullOfOrNull { fields[it]?.takeIf(String::isNotBlank) }
         if (combined != null) return parse(combined, depth + 1)
 
         val title = fields["title"]?.trim()?.takeUnless(String::isEmpty)
@@ -115,13 +117,17 @@ object IcyMetadataParser {
         val hasTitleKey = fields.containsKey("title") || fields.containsKey("artist")
         // Recognized wire format with no title-bearing key (cue metadata carrying only
         // TrackId/length, say) is suppressed rather than displayed as a key dump, and so is
-        // a split field that still carries soup (`title=Song='x`).
-        return if (!hasTitleKey || isSoup(title) || isSoup(artist)) {
+        // a split field that still carries soup (`title=Song='x`) or an ad-break cue marker.
+        val hasSoup = isSoup(title) || isSoup(artist)
+        return if (!hasTitleKey || isAdCueMarker(title, artist) || hasSoup) {
             IcyTrack.NONE
         } else {
             IcyTrack(title = title, artist = artist)
         }
     }
+
+    private fun isAdCueMarker(title: String?, artist: String?): Boolean =
+        artist == null && title != null && title.lowercase() in adCueMarkers
 
     private fun isSoup(value: String?): Boolean = value != null && soupMarkers.any { value.contains(it) }
 

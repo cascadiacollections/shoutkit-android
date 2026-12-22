@@ -168,4 +168,25 @@ class IcyMetadataParserTest {
 
         assertThat(track).isEqualTo(IcyTrack(title = "AC/DC=Thunderstruck"))
     }
+
+    @Test
+    fun `blank combined field falls back to non-blank combined or explicit title and artist fields`() {
+        val splitFallback = IcyMetadataParser.parseTrack(
+            "text=\"\" title=\"Boom Boom Pow\" artist=\"Black Eyed Peas\""
+        )
+        assertThat(splitFallback).isEqualTo(IcyTrack(title = "Boom Boom Pow", artist = "Black Eyed Peas"))
+
+        val textFallback = IcyMetadataParser.parseTrack(
+            "StreamTitle='  ';text='Prince - Kiss';"
+        )
+        assertThat(textFallback).isEqualTo(IcyTrack(title = "Kiss", artist = "Prince"))
+    }
+
+    @Test
+    fun `ad cue marker in explicit title field without artist is suppressed`() {
+        assertThat(IcyMetadataParser.parseTrack("title=\"Spot Block Start\",length=\"00:00:30\""))
+            .isEqualTo(IcyTrack.NONE)
+        assertThat(IcyMetadataParser.parseTrack("title=\"Spot Block End\""))
+            .isEqualTo(IcyTrack.NONE)
+    }
 }
