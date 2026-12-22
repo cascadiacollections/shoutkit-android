@@ -23,10 +23,10 @@ object DiagnosticLogRedactor {
 
     private const val REDACTED = "<redacted>"
 
-    private val BEARER = Regex("""(?i)\bBearer\s+\S+""")
-    private val AUTHORIZATION_HEADER = Regex("""(?i)\bAuthorization\s*[:=]\s*\S+(?:\s+\S+)?""")
+    private val BEARER = Regex("""(?i)\bBearer[ \t]+\S+""")
+    private val AUTHORIZATION_HEADER = Regex("""(?i)\bAuthorization[ \t]*[:=][ \t]*\S[^\r\n]*""")
     private val CREDENTIAL_ASSIGNMENT = Regex(
         """(?i)\b(token|access_token|refresh_token|id_token|password|passwd|secret|""" +
-            """api[_-]?key|auth|session|sid|credential)(\s*[:=]\s*)\S+"""
+            """api[_-]?key|auth|session|sid|credential)([ \t]*[:=][ \t]*)(?:"[^"\r\n]*"|'[^'\r\n]*'|\S+)"""
     )
 }
