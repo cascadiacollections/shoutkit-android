@@ -44,9 +44,15 @@ class StationSearchFilters(
 
     /** Stable string used to key caches; equal filters produce equal keys. */
     val cacheKey: String
-        get() = "${bitrateMinKbps ?: ""}-${bitrateMaxKbps ?: ""}-${tag?.lowercase(
-            Locale.ROOT
-        ) ?: ""}-${countryCode ?: ""}"
+        get() = buildString {
+            append(bitrateMinKbps ?: "")
+            append(CACHE_KEY_SEPARATOR)
+            append(bitrateMaxKbps ?: "")
+            append(CACHE_KEY_SEPARATOR)
+            tag?.lowercase(Locale.ROOT)?.let { append(it.length).append(':').append(it) }
+            append(CACHE_KEY_SEPARATOR)
+            countryCode?.let { append(it.length).append(':').append(it) }
+        }
 
     /** Returns `true` when [station] satisfies all active filters (missing metadata passes). */
     fun matches(station: Station): Boolean =
@@ -98,5 +104,7 @@ class StationSearchFilters(
     companion object {
         /** No filtering. */
         val NONE: StationSearchFilters = StationSearchFilters()
+
+        private const val CACHE_KEY_SEPARATOR = '\u001F'
     }
 }
