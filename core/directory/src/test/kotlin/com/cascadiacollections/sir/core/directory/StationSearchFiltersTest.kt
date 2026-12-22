@@ -100,4 +100,17 @@ class StationSearchFiltersTest {
             .isNotEqualTo(StationSearchFilters(bitrateMinKbps = 64).cacheKey)
         assertThat(StationSearchFilters(countryCode = "US").cacheKey).isNotEqualTo(StationSearchFilters.NONE.cacheKey)
     }
+
+    @Test
+    fun `filters with hyphens in tag or countryCode do not collide in equals or cacheKey`() {
+        val left = StationSearchFilters(tag = "alt-123", countryCode = "456")
+        val right = StationSearchFilters(tag = "alt", countryCode = "123-456")
+        assertThat(left).isNotEqualTo(right)
+        assertThat(left.cacheKey).isNotEqualTo(right.cacheKey)
+
+        val trailingHyphenTag = StationSearchFilters(tag = "80s-", countryCode = null)
+        val hyphenCountry = StationSearchFilters(tag = "80s", countryCode = "-")
+        assertThat(trailingHyphenTag).isNotEqualTo(hyphenCountry)
+        assertThat(trailingHyphenTag.cacheKey).isNotEqualTo(hyphenCountry.cacheKey)
+    }
 }
