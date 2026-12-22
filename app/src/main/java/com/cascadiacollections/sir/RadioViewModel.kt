@@ -258,8 +258,17 @@ class RadioViewModel(
             }
 
             TransportAction.PLAY, TransportAction.RETRY -> {
-                // A failed, stalled or cancelled player is idle and must be re-prepared.
-                if (activeController.playbackState == Player.STATE_IDLE) activeController.prepare()
+                // A failed, stalled or cancelled player is idle; a live stream that gave up
+                // after its server closed the connection is ended, and an ended player ignores
+                // prepare() until stopped.
+                when (activeController.playbackState) {
+                    Player.STATE_IDLE -> activeController.prepare()
+
+                    Player.STATE_ENDED -> {
+                        activeController.stop()
+                        activeController.prepare()
+                    }
+                }
                 activeController.play()
             }
         }
