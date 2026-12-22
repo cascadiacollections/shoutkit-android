@@ -142,10 +142,15 @@ class StationConnectionPrewarmer(
  * headers with audio until the socket closes. `Connection: close` ends any HTTP/1.x connection.
  */
 internal fun isPersistentConnection(response: Response): Boolean {
-    val connection = response.header("Connection")
+    val tokens = response.headers("Connection")
+        .asSequence()
+        .flatMap { it.splitToSequence(',') }
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toList()
     return when {
-        connection.equals("close", ignoreCase = true) -> false
-        response.protocol == Protocol.HTTP_1_0 -> connection.equals("keep-alive", ignoreCase = true)
+        tokens.any { it.equals("close", ignoreCase = true) } -> false
+        response.protocol == Protocol.HTTP_1_0 -> tokens.any { it.equals("keep-alive", ignoreCase = true) }
         else -> true
     }
 }

@@ -5,12 +5,14 @@ import assertk.assertions.containsExactly
 import assertk.assertions.containsExactlyInAnyOrder
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
@@ -142,6 +144,24 @@ class StationConnectionPrewarmerTest {
 
         assertThat(overlapped).containsExactly(true, true)
         assertThat(arrived.count == 0L).isTrue()
+    }
+
+    @Test
+    fun `isPersistentConnection parses comma-separated and repeated Connection headers`() {
+        fun response(protocol: Protocol, vararg connectionHeaders: String): Response = Response.Builder()
+            .request(Request.Builder().url("https://first.example/live").head().build())
+            .protocol(protocol)
+            .code(200)
+            .message("OK")
+            .apply { connectionHeaders.forEach { addHeader("Connection", it) } }
+            .body("".toResponseBody())
+            .build()
+
+        assertThat(isPersistentConnection(response(Protocol.HTTP_1_1, "Upgrade, close"))).isFalse()
+        assertThat(isPersistentConnection(response(Protocol.HTTP_1_1, "close", "keep-alive"))).isFalse()
+        assertThat(isPersistentConnection(response(Protocol.HTTP_1_0, "keep-alive, Upgrade"))).isTrue()
+        assertThat(isPersistentConnection(response(Protocol.HTTP_1_0, "keep-alive, close"))).isFalse()
+        assertThat(isPersistentConnection(response(Protocol.HTTP_1_0, "close", "keep-alive"))).isFalse()
     }
 
     private fun prewarmer(
