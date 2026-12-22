@@ -62,7 +62,21 @@ class PeakHoldTest {
         val falling = PeakHold(1)
             .update(one(0.8f), nowNanos = 0)
             .update(one(0.2f), nowNanos = 700 * ms)
-        val regressed = falling.update(one(0.2f), nowNanos = 500 * ms)
+        val regressed = falling.update(one(0.2f), nowNanos = 0)
         assertThat(regressed[0]).isEqualTo(falling[0])
+
+        // The next normal frame at 800 ms must fall for 100 ms (700 -> 800), not 800 ms (0 -> 800).
+        val resumed = regressed.update(one(0.2f), nowNanos = 800 * ms)
+        assertThat(abs(resumed[0] - (falling[0] - PeakHold.FALL_RATE * 0.1f))).isLessThanOrEqualTo(1e-5f)
+    }
+
+    @Test
+    fun `a peak armed on a backward timestamp still holds for the full hold window`() {
+        val atFiveSeconds = PeakHold(1).update(one(0.5f), nowNanos = 5_000 * ms)
+        val regressedPeak = atFiveSeconds.update(one(0.8f), nowNanos = 0)
+        assertThat(regressedPeak[0]).isEqualTo(0.8f)
+
+        val next = regressedPeak.update(one(0.2f), nowNanos = 5_100 * ms)
+        assertThat(next[0]).isEqualTo(0.8f)
     }
 }
