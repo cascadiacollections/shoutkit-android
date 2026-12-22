@@ -20,12 +20,25 @@ class PeakHoldTest {
         assertThat(hold[0]).isEqualTo(0.8f)
 
         hold = hold.update(one(0.2f), nowNanos = 700 * ms)
-        // Past the hold: falls for the 200 ms since the last update.
-        assertThat(abs(hold[0] - (0.8f - 0.9f * 0.2f))).isLessThanOrEqualTo(1e-5f)
+        // Only the 100 ms after the hold expired count toward the fall.
+        assertThat(abs(hold[0] - (0.8f - 0.9f * 0.1f))).isLessThanOrEqualTo(1e-5f)
 
         hold = hold.update(one(0.2f), nowNanos = 1_700 * ms)
         // A level catches a falling cap.
         assertThat(hold[0]).isEqualTo(0.2f)
+    }
+
+    @Test
+    fun `cap decay after hold expiry is independent of frame cadence`() {
+        val hold = PeakHold(1).update(one(0.8f), nowNanos = 0)
+        val quiet = one(0.2f)
+        val sparse = hold.update(quiet, nowNanos = 700 * ms)
+        val frequent = hold.update(quiet, nowNanos = 550 * ms)
+            .update(quiet, nowNanos = 650 * ms)
+            .update(quiet, nowNanos = 700 * ms)
+
+        assertThat(abs(sparse[0] - 0.71f)).isLessThanOrEqualTo(1e-5f)
+        assertThat(abs(frequent[0] - sparse[0])).isLessThanOrEqualTo(1e-5f)
     }
 
     @Test
