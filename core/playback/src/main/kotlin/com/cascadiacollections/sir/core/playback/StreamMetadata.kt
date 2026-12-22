@@ -45,8 +45,9 @@ class StreamMetadataResolver(
      * defaults to whatever the stream reports as its station.
      */
     fun resolve(previous: StreamMetadata, raw: RawStreamMetadata, stationName: String? = null): StreamMetadataUpdate {
-        val station = raw.station?.takeUnless { it.isBlank() } ?: previous.station
-        val stationChanged = !raw.station.isNullOrBlank() && previous.station != raw.station
+        val rawStation = raw.station?.trim()?.takeUnless { it.isEmpty() }
+        val station = rawStation ?: previous.station
+        val stationChanged = rawStation != null && previous.station != rawStation
 
         /** Nothing usable in this update: keep the last known track, note only the station. */
         fun unchanged() = StreamMetadataUpdate(
@@ -66,7 +67,8 @@ class StreamMetadataResolver(
         // overwrote a known artist with an empty subtitle and reported it as a change,
         // rebuilding the notification for nothing.
         val artist = (parsed.artist ?: raw.artist)
-            ?.takeUnless { it.isBlank() || it in staticArtists }
+            ?.trim()
+            ?.takeUnless { it.isEmpty() || it in staticArtists }
 
         // Filtered on the effective pair rather than the parsed one: an artist the player
         // reported is still an artist, and it is what tells a one-token title like "1901"
