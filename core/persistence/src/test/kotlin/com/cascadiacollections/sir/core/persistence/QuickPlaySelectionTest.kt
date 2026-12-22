@@ -73,4 +73,9 @@ class QuickPlaySelectionTest {
         assertThat(QuickPlaySelection.initials("KEXP")).isEqualTo("K")
         assertThat(QuickPlaySelection.initials("  ")).isEmpty()
     }
+
+    @Test
+    fun `initials preserve letters outside the basic multilingual plane`() {
+        assertThat(QuickPlaySelection.initials("𠮷野 FM")).isEqualTo("𠮷F")
+    }
 }
