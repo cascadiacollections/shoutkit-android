@@ -27,9 +27,25 @@ class StationDeepLinkTest {
 
     private fun view(uri: String) = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
 
+    private val newscast = "a5314180-7573-4b46-aafc-51ed2d5b9e71"
+
     @Test
     fun `reads the station id from a station link`() {
-        assertThat(StationDeepLink.stationId(view("sir://station/abc-123"))).isEqualTo("abc-123")
+        assertThat(StationDeepLink.stationId(view("sir://station/$newscast"))).isEqualTo(newscast)
+    }
+
+    @Test
+    fun `ignores invalid or multi-segment station link ids`() {
+        listOf(
+            "sir://station/not-a-station",
+            "sir://station/$newscast/extra",
+            "sir://station/..%2F..%2Fdata",
+            "sir://station/imported:file:%2F%2F%2Fsdcard%2Fx.mp3",
+            "sir://station/curated-UPPER",
+            "sir://station/" + "a".repeat(5000)
+        ).forEach { link ->
+            assertThat(StationDeepLink.stationId(view(link)), link).isNull()
+        }
     }
 
     @Test
@@ -59,7 +75,7 @@ class StationDeepLinkTest {
         assertThat(StationDeepLink.playRequest(welcome)).isNull()
         assertThat(StationDeepLink.welcomeGenre(view("sir://station/abc-123"))).isNull()
         assertThat(StationDeepLink.welcomeGenre(view("sir://play"))).isNull()
-        assertThat(StationDeepLink.stationId(view("sir://station/abc-123"))).isEqualTo("abc-123")
+        assertThat(StationDeepLink.stationId(view("sir://station/$newscast"))).isEqualTo(newscast)
         assertThat(StationDeepLink.playRequest(view("sir://play"))).isEqualTo(PlayRequest.Resume)
     }
 
@@ -85,16 +101,14 @@ class StationDeepLinkTest {
 
     @Test
     fun `forwarding to the TV keeps the link`() {
-        val original = view("sir://station/abc")
+        val original = view("sir://station/$newscast")
         val forwarded = TvActivity.forward(RuntimeEnvironment.getApplication(), original)
 
         assertThat(forwarded.component?.className).isEqualTo(TvActivity::class.java.name)
-        assertThat(StationDeepLink.stationId(forwarded)).isEqualTo("abc")
+        assertThat(StationDeepLink.stationId(forwarded)).isEqualTo(newscast)
     }
 
     // --- sir://play automation links ---
-
-    private val newscast = "a5314180-7573-4b46-aafc-51ed2d5b9e71"
 
     @Test
     fun `a play link with a station uuid asks for that station`() {
