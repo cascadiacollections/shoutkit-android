@@ -402,10 +402,35 @@ class WearNetworkResumeTest {
         assertThat(stops).isEqualTo(0)
     }
 
+    @Test
+    fun `plain play from idle rejoins live stream`() {
+        // Player is idle after Stop or an offline cold-start failure; a plain play() from
+        // Bluetooth, the media notification, or a controller flips playWhenReady without
+        // calling prepare() itself.
+        playWhenReady = true
+        recovery.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+
+        assertThat(prepares).isEqualTo(1)
+        assertThat(state).isEqualTo(Player.STATE_BUFFERING)
+        verify { player.setMediaItem(liveItem, true) }
+    }
+
+    @Test
+    fun `plain play from ended stops and rejoins live stream`() {
+        setState(Player.STATE_ENDED)
+        playWhenReady = true
+        recovery.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+
+        assertThat(stops).isEqualTo(1)
+        assertThat(prepares).isEqualTo(1)
+        assertThat(state).isEqualTo(Player.STATE_BUFFERING)
+        verify { player.setMediaItem(liveItem, true) }
+    }
+
     private fun listenerPressesPlay() {
         playWhenReady = true
         recovery.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-        player.prepare()
+        if (state == Player.STATE_IDLE) player.prepare()
     }
 
     private fun pause() {

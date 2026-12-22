@@ -102,6 +102,34 @@ class WearActivity : ComponentActivity() {
         startService(WearPlaybackService.stopIntent(this))
     }
 
+    private fun togglePlayback(controller: MediaController?) {
+        val ctrl = controller
+        if (ctrl == null) {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, WearPlaybackService::class.java)
+            )
+            return
+        }
+        if (ctrl.isPlaying) {
+            ctrl.pause()
+            return
+        }
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, WearPlaybackService::class.java)
+        )
+        when (ctrl.playbackState) {
+            Player.STATE_IDLE -> ctrl.prepare()
+
+            Player.STATE_ENDED -> {
+                ctrl.stop()
+                ctrl.prepare()
+            }
+        }
+        ctrl.play()
+    }
+
     @Composable
     private fun WearApp() {
         var controller by remember { mutableStateOf<MediaController?>(null) }
@@ -179,22 +207,7 @@ class WearActivity : ComponentActivity() {
                         trackTitle = trackTitle,
                         stations = stations,
                         currentStationId = currentStationId,
-                        onToggle = {
-                            controller?.let { ctrl ->
-                                if (ctrl.isPlaying) {
-                                    ctrl.pause()
-                                } else {
-                                    ContextCompat.startForegroundService(
-                                        this@WearActivity,
-                                        Intent(this@WearActivity, WearPlaybackService::class.java)
-                                    )
-                                    ctrl.play()
-                                }
-                            } ?: ContextCompat.startForegroundService(
-                                this@WearActivity,
-                                Intent(this@WearActivity, WearPlaybackService::class.java)
-                            )
-                        },
+                        onToggle = { togglePlayback(controller) },
                         onStop = ::stop,
                         onPlayStation = ::playStation
                     )

@@ -71,7 +71,18 @@ internal class WearPlaybackRecovery(
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-        if (playWhenReady) return
+        if (playWhenReady) {
+            // Failed while nobody was listening, stopped, or ended when a live stream's server
+            // closed the connection: a plain play() from any route (watch UI, notification,
+            // Bluetooth) has to rejoin rather than sit silent in IDLE or ENDED.
+            val state = player.playbackState
+            if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) {
+                handler.removeCallbacks(reconnect)
+                networkResume.reset()
+                rejoin()
+            }
+            return
+        }
         // A paused stream never reconnects or resumes by itself.
         handler.removeCallbacks(reconnect)
         networkResume.reset()
