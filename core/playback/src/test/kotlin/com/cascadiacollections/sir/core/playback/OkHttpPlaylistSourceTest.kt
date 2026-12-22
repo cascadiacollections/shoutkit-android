@@ -68,6 +68,15 @@ class OkHttpPlaylistSourceTest {
     }
 
     @Test
+    fun `binary bytes arriving in a later chunk within the sniff window are still detected as media`() {
+        val chunked = ChunkedPrefixEndlessSource(prefix = "OggS".encodeToByteArray())
+        assertThat(source { response(it, chunked.body("application/octet-stream")) }.fetch(URL, TIMEOUT))
+            .isEqualTo(PlaylistResponse.Media)
+        assertThat(chunked.served).isLessThanOrEqualTo(StreamPlaylists.MAX_BYTES.toLong())
+        assertThat(chunked.closed).isTrue()
+    }
+
+    @Test
     fun `an endless text body stops at the cap`() {
         val endless = EndlessSource(fill = 'x'.code.toByte())
         assertThat(source { response(it, endless.body("audio/x-mpegurl")) }.fetch(URL, TIMEOUT))
@@ -116,6 +125,38 @@ class OkHttpPlaylistSourceTest {
         }
 
         override fun read(sink: Buffer, byteCount: Long): Long {
+            val n = minOf(byteCount, CHUNK)
+            sink.write(ByteArray(n.toInt()) { fill })
+            served += n
+            return n
+        }
+
+        override fun timeout(): Timeout = Timeout.NONE
+
+        override fun close() {
+            closed = true
+        }
+    }
+
+    /** Serves [prefix] in the first read, then [fill] bytes forever (like a chunked Ogg/ID3 stream). */
+    private class ChunkedPrefixEndlessSource(private val prefix: ByteArray, private val fill: Byte = 0) : Source {
+        var served = 0L
+        var closed = false
+        private var sentPrefix = false
+
+        fun body(type: String, contentLength: Long = -1L) = object : ResponseBody() {
+            override fun contentType() = type.toMediaType()
+            override fun contentLength() = contentLength
+            override fun source(): BufferedSource = this@ChunkedPrefixEndlessSource.buffer()
+        }
+
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            if (!sentPrefix) {
+                sentPrefix = true
+                sink.write(prefix)
+                served += prefix.size
+                return prefix.size.toLong()
+            }
             val n = minOf(byteCount, CHUNK)
             sink.write(ByteArray(n.toInt()) { fill })
             served += n
