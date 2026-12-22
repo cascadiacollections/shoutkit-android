@@ -41,6 +41,27 @@ class TopTracksTest {
     }
 
     @Test
+    fun `artwork comes from the newest hearing that has some regardless of input order`() {
+        val oldest = heard("A", at = now - 3).copy(artworkUrl = "https://art/old")
+        val middle = heard("A", at = now - 2).copy(artworkUrl = "https://art/new")
+        val newest = heard("A", at = now - 1)
+        val permutations = listOf(
+            listOf(oldest, middle, newest),
+            listOf(oldest, newest, middle),
+            listOf(middle, oldest, newest),
+            listOf(middle, newest, oldest),
+            listOf(newest, oldest, middle),
+            listOf(newest, middle, oldest)
+        )
+        for (history in permutations) {
+            val top = rank(history).single()
+            assertThat(top.playCount).isEqualTo(3)
+            assertThat(top.lastHeardMillis).isEqualTo(now - 1)
+            assertThat(top.artworkUrl).isEqualTo("https://art/new")
+        }
+    }
+
+    @Test
     fun `ties break by most recently heard`() {
         val history = listOf(
             heard("A", at = now - 10),

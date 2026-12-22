@@ -73,7 +73,7 @@ object TopTracks {
         timeZone: TimeZone = TimeZone.getDefault()
     ): List<TopTrack> {
         val since = timeframe.sinceMillis(nowMillis, timeZone)
-        val buckets = LinkedHashMap<String, TopTrack>()
+        val buckets = LinkedHashMap<String, Bucket>()
         for (track in history) {
             val title = track.title.takeIf { it.isNotBlank() } ?: continue
             val artist = track.artist?.takeIf { it.isNotBlank() } ?: continue
@@ -83,36 +83,61 @@ object TopTracks {
             // legitimately contain "|" or " - ", which would let distinct tracks collide.
             val key = title.lowercase() + '\u001F' + artist.lowercase()
             val existing = buckets[key]
-            buckets[key] = if (existing == null) {
-                TopTrack(
-                    title,
-                    artist,
+            if (existing == null) {
+                buckets[key] = Bucket(
+                    title = title,
+                    artist = artist,
                     playCount = 1,
                     lastHeardMillis = track.timestampMillis,
-                    artworkUrl = track.artworkUrl
+                    artworkUrl = track.artworkUrl,
+                    artworkTimestampMillis = if (track.artworkUrl != null) track.timestampMillis else Long.MIN_VALUE
                 )
             } else {
-                val isNewer = track.timestampMillis > existing.lastHeardMillis
-                TopTrack(
-                    title = if (isNewer) title else existing.title,
-                    artist = if (isNewer) artist else existing.artist,
-                    playCount = existing.playCount + 1,
-                    lastHeardMillis = maxOf(existing.lastHeardMillis, track.timestampMillis),
-                    artworkUrl = if (isNewer) {
-                        track.artworkUrl ?: existing.artworkUrl
-                    } else {
-                        existing.artworkUrl ?: track.artworkUrl
-                    }
-                )
+                existing.record(title, artist, track)
             }
         }
         return buckets.values
+            .asSequence()
             .filter { it.playCount >= minPlays }
+            .map(Bucket::toTopTrack)
             .sortedWith(
                 compareByDescending<TopTrack> {
                     it.playCount
                 }.thenByDescending { it.lastHeardMillis }
             )
             .take(limit)
+            .toList()
+    }
+
+    private class Bucket(
+        var title: String,
+        var artist: String,
+        var playCount: Int,
+        var lastHeardMillis: Long,
+        var artworkUrl: String?,
+        var artworkTimestampMillis: Long
+    ) {
+        fun record(title: String, artist: String, track: HeardTrack) {
+            playCount++
+            if (track.timestampMillis > lastHeardMillis) {
+                this.title = title
+                this.artist = artist
+                lastHeardMillis = track.timestampMillis
+            }
+            if (track.artworkUrl != null &&
+                (artworkUrl == null || track.timestampMillis > artworkTimestampMillis)
+            ) {
+                artworkUrl = track.artworkUrl
+                artworkTimestampMillis = track.timestampMillis
+            }
+        }
+
+        fun toTopTrack(): TopTrack = TopTrack(
+            title = title,
+            artist = artist,
+            playCount = playCount,
+            lastHeardMillis = lastHeardMillis,
+            artworkUrl = artworkUrl
+        )
     }
 }
