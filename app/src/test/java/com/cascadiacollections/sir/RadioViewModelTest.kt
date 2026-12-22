@@ -3,6 +3,8 @@ package com.cascadiacollections.sir
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
 import assertk.assertThat
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
@@ -11,9 +13,12 @@ import assertk.assertions.isInstanceOf
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
+import com.cascadiacollections.sir.core.playback.StreamFailure
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verifyOrder
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Before
@@ -149,6 +154,37 @@ class RadioViewModelTest {
         val vm = createViewModel()
         // Controller won't connect in test - should not throw
         vm.togglePlayback()
+    }
+
+    @Test
+    fun `togglePlayback retries an ended live stream by stopping before preparing`() {
+        val vm = createViewModel()
+        val mockController = mockk<MediaController>(relaxed = true) {
+            every { playbackState } returns Player.STATE_ENDED
+            every { playWhenReady } returns true
+        }
+        val controllerField = RadioViewModel::class.java.getDeclaredField("controller")
+        controllerField.isAccessible = true
+        controllerField.set(vm, mockController)
+
+        val stateField = RadioViewModel::class.java.getDeclaredField("_uiState")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(vm) as MutableStateFlow<RadioUiState>
+        stateFlow.value = RadioUiState(
+            isConnected = true,
+            isPlayRequested = true,
+            failure = StreamFailure.Transient
+        )
+
+        assertThat(vm.uiState.value.transportAction).isEqualTo(TransportAction.RETRY)
+        vm.togglePlayback()
+
+        verifyOrder {
+            mockController.stop()
+            mockController.prepare()
+            mockController.play()
+        }
     }
 
     @Test

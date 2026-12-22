@@ -3,7 +3,9 @@ package com.cascadiacollections.sir
 import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
@@ -13,6 +15,9 @@ import assertk.assertions.isTrue
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.playback.SleepTimerDuration
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verifyOrder
 import java.time.Duration
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -68,6 +73,34 @@ class RadioPlaybackServiceSelectionTest {
         runBlocking { settings.selectStation(station) }
 
         awaitTrue("re-selecting the paused station plays it") { player.playWhenReady }
+    }
+
+    @Test
+    fun `ACTION_PLAY rejoins an ended live stream on a fresh media source`() {
+        startService()
+        val service = checkNotNull(serviceController).get()
+        val item = MediaItem.Builder().setMediaId(station.url).setUri(station.url).build()
+        val endedPlayer = mockk<ExoPlayer>(relaxed = true) {
+            every { playbackState } returns Player.STATE_ENDED
+            every { playWhenReady } returns true
+            every { currentMediaItem } returns item
+        }
+        val playerField = RadioPlaybackService::class.java.getDeclaredField("player")
+        playerField.isAccessible = true
+        val realPlayer = playerField.get(service) as ExoPlayer
+        playerField.set(service, endedPlayer)
+
+        try {
+            startCommand(Intent().apply { action = RadioPlaybackService.ACTION_PLAY })
+            verifyOrder {
+                endedPlayer.stop()
+                endedPlayer.setMediaItem(item, true)
+                endedPlayer.prepare()
+                endedPlayer.play()
+            }
+        } finally {
+            playerField.set(service, realPlayer)
+        }
     }
 
     // --- sleep timer ---
