@@ -1,6 +1,7 @@
 package com.cascadiacollections.sir.core.persistence
 
 import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
 
 /** How far back a Top Tracks report looks — ShoutKit's `TopTracksTimeframe`. */
@@ -72,16 +73,18 @@ object TopTracks {
         minPlays: Int = MIN_PLAYS,
         timeZone: TimeZone = TimeZone.getDefault()
     ): List<TopTrack> {
+        if (limit <= 0) return emptyList()
         val since = timeframe.sinceMillis(nowMillis, timeZone)
         val buckets = LinkedHashMap<String, Bucket>()
         for (track in history) {
-            val title = track.title.takeIf { it.isNotBlank() } ?: continue
-            val artist = track.artist?.takeIf { it.isNotBlank() } ?: continue
+            val title = track.title.trim().takeIf { it.isNotEmpty() } ?: continue
+            val artist = track.artist?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             if (since != null && track.timestampMillis < since) continue
+            val artworkUrl = track.artworkUrl?.trim()?.takeIf { it.isNotEmpty() }
 
             // A unit separator rather than a printable delimiter: titles and artists can
             // legitimately contain "|" or " - ", which would let distinct tracks collide.
-            val key = title.lowercase() + '\u001F' + artist.lowercase()
+            val key = title.lowercase(Locale.ROOT) + '\u001F' + artist.lowercase(Locale.ROOT)
             val existing = buckets[key]
             if (existing == null) {
                 buckets[key] = Bucket(
@@ -89,11 +92,11 @@ object TopTracks {
                     artist = artist,
                     playCount = 1,
                     lastHeardMillis = track.timestampMillis,
-                    artworkUrl = track.artworkUrl,
-                    artworkTimestampMillis = if (track.artworkUrl != null) track.timestampMillis else Long.MIN_VALUE
+                    artworkUrl = artworkUrl,
+                    artworkTimestampMillis = if (artworkUrl != null) track.timestampMillis else Long.MIN_VALUE
                 )
             } else {
-                existing.record(title, artist, track)
+                existing.record(title, artist, track.timestampMillis, artworkUrl)
             }
         }
         return buckets.values
@@ -117,18 +120,18 @@ object TopTracks {
         var artworkUrl: String?,
         var artworkTimestampMillis: Long
     ) {
-        fun record(title: String, artist: String, track: HeardTrack) {
+        fun record(title: String, artist: String, timestampMillis: Long, artworkUrl: String?) {
             playCount++
-            if (track.timestampMillis > lastHeardMillis) {
+            if (timestampMillis > lastHeardMillis) {
                 this.title = title
                 this.artist = artist
-                lastHeardMillis = track.timestampMillis
+                lastHeardMillis = timestampMillis
             }
-            if (track.artworkUrl != null &&
-                (artworkUrl == null || track.timestampMillis > artworkTimestampMillis)
+            if (artworkUrl != null &&
+                (this.artworkUrl == null || timestampMillis > artworkTimestampMillis)
             ) {
-                artworkUrl = track.artworkUrl
-                artworkTimestampMillis = track.timestampMillis
+                this.artworkUrl = artworkUrl
+                artworkTimestampMillis = timestampMillis
             }
         }
 
