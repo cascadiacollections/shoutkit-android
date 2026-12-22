@@ -70,6 +70,27 @@ class ShakeDetectorTest {
         assertThat(triggered).isFalse()
     }
 
+    @Test
+    fun `non-finite samples do not poison gravity filter`() {
+        assertThat(detector.onSample(Float.NaN, 0f, ShakeDetector.GRAVITY_EARTH, 0L)).isFalse()
+        assertThat(detector.onSample(0f, 0f, ShakeDetector.GRAVITY_EARTH, 20L)).isFalse()
+        assertThat(detector.onSample(Float.POSITIVE_INFINITY, 0f, ShakeDetector.GRAVITY_EARTH, 40L)).isFalse()
+        assertThat(shake(detector, startMs = 100L)).isTrue()
+    }
+
+    @Test
+    fun `backward peak timestamps do not rewind window or falsely trigger`() {
+        detector.onSample(0f, 0f, ShakeDetector.GRAVITY_EARTH, 1_000L)
+        assertThat(detector.onSample(SHAKE_ACCEL, 0f, ShakeDetector.GRAVITY_EARTH, 1_040L)).isFalse()
+        assertThat(detector.onSample(-SHAKE_ACCEL, 0f, ShakeDetector.GRAVITY_EARTH, 1_080L)).isFalse()
+        assertThat(detector.onSample(SHAKE_ACCEL, 0f, ShakeDetector.GRAVITY_EARTH, 1_120L)).isFalse()
+
+        // Two reversals recorded at 1080 and 1120. An out-of-order backward peak at 700
+        // must not rewind lastPeakAtMs or keep stale reversals alive to trigger at 900.
+        assertThat(detector.onSample(-SHAKE_ACCEL, 0f, ShakeDetector.GRAVITY_EARTH, 700L)).isFalse()
+        assertThat(detector.onSample(SHAKE_ACCEL, 0f, ShakeDetector.GRAVITY_EARTH, 900L)).isFalse()
+    }
+
     private fun shake(detector: ShakeDetector, startMs: Long): Boolean {
         detector.onSample(0f, 0f, ShakeDetector.GRAVITY_EARTH, startMs)
         var triggered = false
