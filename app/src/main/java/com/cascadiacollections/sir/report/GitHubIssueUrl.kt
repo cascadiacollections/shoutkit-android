@@ -53,6 +53,10 @@ object GitHubIssueUrl {
                 high = mid - 1
             }
         }
+        // Don't split a UTF-16 surrogate pair: URLEncoder turns a lone high surrogate into %3F.
+        if (low in 1 until text.length && text[low - 1].isHighSurrogate() && text[low].isLowSurrogate()) {
+            low--
+        }
         return text.substring(0, low)
     }
 
