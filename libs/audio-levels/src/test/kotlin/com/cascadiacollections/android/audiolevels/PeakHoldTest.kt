@@ -56,4 +56,13 @@ class PeakHoldTest {
         assertThat(hold.update(AudioLevels(floatArrayOf(0.1f, 0.1f, 0.1f)), nowNanos = ms).peaks)
             .isEqualTo(listOf(0.1f, 0.1f, 0.1f))
     }
+
+    @Test
+    fun `a backward timestamp while falling does not raise the cap`() {
+        val falling = PeakHold(1)
+            .update(one(0.8f), nowNanos = 0)
+            .update(one(0.2f), nowNanos = 700 * ms)
+        val regressed = falling.update(one(0.2f), nowNanos = 500 * ms)
+        assertThat(regressed[0]).isEqualTo(falling[0])
+    }
 }

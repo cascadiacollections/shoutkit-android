@@ -34,7 +34,7 @@ class PeakHold private constructor(
         val base = if (levels.size == values.size) this else PeakHold(levels.size)
         val peaks = base.values.copyOf()
         val held = base.heldSince.copyOf()
-        val elapsedNanos = base.lastUpdate?.let { nowNanos - it } ?: 0L
+        val elapsedNanos = base.lastUpdate?.let { maxOf(0L, nowNanos - it) } ?: 0L
         for (band in 0 until levels.size) {
             val level = levels[band]
             val holding = held[band] != NOT_HELD && nowNanos - held[band] < HOLD_DURATION_NANOS
