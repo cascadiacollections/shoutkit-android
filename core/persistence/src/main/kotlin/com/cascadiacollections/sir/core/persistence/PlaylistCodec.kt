@@ -59,7 +59,7 @@ object PlaylistCodec {
     fun parsePls(text: String): List<Station> {
         val urlsByIndex = mutableMapOf<Int, String>()
         val titlesByIndex = mutableMapOf<Int, String>()
-        val entry = Regex("""^(File|Title)(\d+)=(.*)$""", RegexOption.IGNORE_CASE)
+        val entry = Regex("""^(File|Title)(\d+)\s*=(.*)$""", RegexOption.IGNORE_CASE)
 
         text.removePrefix(BOM).lineSequence().forEach { rawLine ->
             val match = entry.matchEntire(rawLine.trim()) ?: return@forEach
