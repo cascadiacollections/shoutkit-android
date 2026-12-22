@@ -148,6 +148,18 @@ class FavoritesBackupCodecTest {
     }
 
     @Test
+    fun `ids are trimmed before deduplicating and constructing stations`() {
+        val text = """{"schemaVersion":1,"favorites":[
+            {"id":" 9617a958-0601-11e8-ae97-52543be04c81 ","name":"KEXP","streamURL":"https://a/1","genre":"","sortIndex":0},
+            {"id":"9617a958-0601-11e8-ae97-52543be04c81","name":"KEXP Dup","streamURL":"https://a/2","genre":"","sortIndex":1}]}"""
+
+        val stations = FavoritesBackupCodec.decode(text)
+
+        assertThat(stations.map { it.id }).containsExactly("9617a958-0601-11e8-ae97-52543be04c81")
+        assertThat(stations.map { it.name }).containsExactly("KEXP")
+    }
+
+    @Test
     fun `entries whose stream is not an http or https url with a host are left out`() {
         // A backup can come from anywhere, and what it adds is saved and backed up with
         // the app's data, so it gets the rule of the add-station field (ShoutKit #329).

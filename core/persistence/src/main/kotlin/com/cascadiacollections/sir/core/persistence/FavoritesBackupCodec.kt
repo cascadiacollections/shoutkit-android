@@ -110,12 +110,13 @@ object FavoritesBackupCodec {
         val seen = mutableSetOf<String>()
         return document.favorites
             .sortedBy { it.sortIndex }
-            .filter { it.id.isNotBlank() && it.hasUsableStream() && seen.add(it.id) }
-            .map { favorite ->
+            .mapNotNull { favorite ->
+                val id = favorite.id.trim()
+                if (id.isEmpty() || !favorite.hasUsableStream() || !seen.add(id)) return@mapNotNull null
                 val stream = favorite.streamURL?.trim().orEmpty()
                 Station(
-                    id = favorite.id,
-                    name = favorite.name.trim().ifBlank { stream.ifBlank { favorite.id.trim() } },
+                    id = id,
+                    name = favorite.name.trim().ifBlank { stream.ifBlank { id } },
                     url = stream,
                     favicon = favorite.artworkURL?.trim()?.takeIf(StationUrls::isHttpsUrl),
                     tags = favorite.genre.trim()
