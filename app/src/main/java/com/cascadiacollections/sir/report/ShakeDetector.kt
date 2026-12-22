@@ -22,6 +22,7 @@ class ShakeDetector(
     private val gravity = FloatArray(AXIS_COUNT)
     private var gravityReady = false
     private var lastPeakSign = 0
+    private var lastPeakAtMs = NEVER_TRIGGERED
     private val reversalAtMs = ArrayDeque<Long>()
     private var lastTriggerMs = NEVER_TRIGGERED
 
@@ -47,6 +48,7 @@ class ShakeDetector(
         gravity.fill(0f)
         gravityReady = false
         lastPeakSign = 0
+        lastPeakAtMs = NEVER_TRIGGERED
         reversalAtMs.clear()
         lastTriggerMs = NEVER_TRIGGERED
     }
@@ -72,10 +74,12 @@ class ShakeDetector(
 
     private fun recordPeak(linearX: Float, linearY: Float, linearZ: Float, timestampMs: Long): Boolean {
         val peakSign = dominantSign(linearX, linearY, linearZ)
-        if (lastPeakSign != 0 && peakSign != lastPeakSign) {
+        val withinWindow = lastPeakAtMs != NEVER_TRIGGERED && timestampMs - lastPeakAtMs in 0L..windowMs
+        if (lastPeakSign != 0 && peakSign != lastPeakSign && withinWindow) {
             reversalAtMs.addLast(timestampMs)
         }
         lastPeakSign = peakSign
+        lastPeakAtMs = timestampMs
         dropExpiredReversals(timestampMs)
 
         val cooledDown = lastTriggerMs == NEVER_TRIGGERED || timestampMs - lastTriggerMs >= cooldownMs
@@ -84,6 +88,7 @@ class ShakeDetector(
             lastTriggerMs = timestampMs
             reversalAtMs.clear()
             lastPeakSign = 0
+            lastPeakAtMs = NEVER_TRIGGERED
         }
         return triggered
     }
