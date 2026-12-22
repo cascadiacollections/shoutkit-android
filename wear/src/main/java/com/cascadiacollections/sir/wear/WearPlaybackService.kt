@@ -338,6 +338,7 @@ class WearPlaybackService : MediaSessionService() {
     private fun stopPlayback() {
         resolveJob?.cancel()
         recovery?.reset()
+        mediaSession?.player?.pause()
         mediaSession?.player?.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

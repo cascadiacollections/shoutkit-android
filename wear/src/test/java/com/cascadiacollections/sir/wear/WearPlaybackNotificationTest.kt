@@ -120,6 +120,30 @@ class WearPlaybackNotificationTest {
         }
     }
 
+    @Test
+    fun `ACTION_STOP pauses before stopping the player`() {
+        val activePlayer = mockk<Player>(relaxed = true)
+        val mockSession = mockk<MediaSession>(relaxed = true) {
+            every { player } returns activePlayer
+        }
+        val sessionField = WearPlaybackService::class.java.getDeclaredField("mediaSession")
+        sessionField.isAccessible = true
+        val realSession = sessionField.get(service) as MediaSession
+        sessionField.set(service, mockSession)
+
+        try {
+            service.onStartCommand(WearPlaybackService.stopIntent(service), 0, 1)
+            idle()
+
+            verifyOrder {
+                activePlayer.pause()
+                activePlayer.stop()
+            }
+        } finally {
+            sessionField.set(service, realSession)
+        }
+    }
+
     /** What `MediaSessionService` does when the watch app's `MediaController` binds. */
     private fun watchAppBinds() {
         service.addSession(requireNotNull(service.onGetSession(mockk(relaxed = true))))
