@@ -37,16 +37,22 @@ class AudioSpectrumAnalyzer(
 ) {
     init {
         require(bandCount > 0) { "bandCount must be positive" }
-        require(minimumFrequency > 0 && maximumFrequency > minimumFrequency) { "invalid frequency range" }
-        require(floorDecibels < 0) { "floorDecibels must be negative" }
+        require(
+            minimumFrequency.isFinite() &&
+                maximumFrequency.isFinite() &&
+                minimumFrequency > 0 &&
+                maximumFrequency > minimumFrequency
+        ) { "invalid frequency range" }
+        require(floorDecibels.isFinite() && floorDecibels < 0) { "floorDecibels must be negative" }
+        require(tiltPerOctave.isFinite()) { "tiltPerOctave must be finite" }
     }
 
     private val fft = Fft(frameSize)
     private val window = DoubleArray(frameSize) { 0.5 - 0.5 * cos(2 * PI * it / frameSize) }
     private val bandTilts = FloatArray(bandCount) { band ->
-        val center = minimumFrequency *
-            (maximumFrequency / minimumFrequency).pow((band + 0.5f) / bandCount)
-        tiltPerOctave * log2(center / TILT_PIVOT_FREQUENCY)
+        val center = minimumFrequency.toDouble() *
+            (maximumFrequency.toDouble() / minimumFrequency.toDouble()).pow((band + 0.5) / bandCount)
+        (tiltPerOctave * log2(center / TILT_PIVOT_FREQUENCY)).toFloat()
     }
     private val samples = FloatArray(frameSize)
     private val real = DoubleArray(frameSize)
@@ -180,12 +186,14 @@ class AudioSpectrumAnalyzer(
             maximumFrequency: Float
         ): List<IntRange> {
             val nyquistBin = frameSize / 2
-            val binWidth = sampleRate / frameSize
-            val ratio = maximumFrequency / minimumFrequency
+            val binWidth = sampleRate.toDouble() / frameSize
+            val ratio = maximumFrequency.toDouble() / minimumFrequency.toDouble()
             fun binAtEdge(edge: Int): Int {
-                val frequency = minimumFrequency * ratio.pow(edge.toFloat() / bandCount)
+                val frequency = minimumFrequency.toDouble() * ratio.pow(edge.toDouble() / bandCount)
+                val bin = frequency / binWidth
+                if (!bin.isFinite() || bin >= nyquistBin) return nyquistBin
                 // roundToInt rounds half up, which matches Swift's .rounded() for positive values.
-                return (frequency / binWidth).roundToInt().coerceIn(1, nyquistBin)
+                return bin.roundToInt().coerceIn(1, nyquistBin)
             }
             var lower = binAtEdge(0)
             return List(bandCount) { band ->

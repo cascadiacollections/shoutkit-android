@@ -34,4 +34,11 @@ class AutoGainTest {
     fun `silence stays silent`() {
         assertThat(AutoGain().apply(AudioLevels.silent(), nowNanos = 0).levels.isSilent).isTrue()
     }
+
+    @Test
+    fun `a backward timestamp does not inflate the reference`() {
+        val afterLoud = AutoGain().apply(AudioLevels(floatArrayOf(0.8f)), nowNanos = 5 * second).gain
+        val regressed = afterLoud.apply(AudioLevels(floatArrayOf(0.2f)), nowNanos = 0).gain
+        assertThat(regressed.reference).isEqualTo(afterLoud.reference)
+    }
 }
