@@ -35,11 +35,13 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.ui.icons.GraphicEq
 import com.cascadiacollections.sir.ui.icons.WifiOff
+import com.cascadiacollections.sir.ui.theme.SirTheme
 
 /** Compose UI test tags exposed by the Listen Now shelf and popular grid. */
 object ListenNowTestTags {
@@ -232,3 +234,39 @@ private val PLAY_BADGE_SIZE = 28.dp
 
 /** Minimum tile width used by the adaptive popular-stations grid on Browse. */
 internal val POPULAR_TILE_MIN_WIDTH = 160.dp
+
+@Preview(showBackground = true, name = "Recently played shelf")
+@Composable
+private fun RecentlyPlayedShelfPreview() {
+    SirTheme {
+        RecentlyPlayedShelf(
+            stations = PreviewFixtures.stations,
+            selectedStationId = PreviewFixtures.kexp.id,
+            onPlay = {},
+            onHide = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Popular station tile")
+@Composable
+private fun PopularStationTilePreview() {
+    SirTheme {
+        PopularStationTile(
+            station = PreviewFixtures.soma,
+            isSaved = true,
+            isPlaying = false,
+            onPlay = {},
+            onToggleSaved = {},
+            modifier = Modifier.width(POPULAR_TILE_MIN_WIDTH)
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Saved stations notice")
+@Composable
+private fun SavedStationsNoticePreview() {
+    SirTheme {
+        SavedStationsNotice()
+    }
+}

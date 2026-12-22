@@ -77,7 +77,10 @@ object StationShortcuts {
             .build()
 
     /** Whether the launcher can pin a shortcut on request ([requestPin]). */
-    fun canPin(context: Context): Boolean = ShortcutManagerCompat.isRequestPinShortcutSupported(context)
+    fun canPin(context: Context): Boolean =
+        // Layoutlib (Compose Preview) has no ShortcutManager; treat that as "cannot pin"
+        // so station tiles still render instead of crashing the preview.
+        runCatching { ShortcutManagerCompat.isRequestPinShortcutSupported(context) }.getOrDefault(false)
 
     /**
      * Asks the launcher to pin a home-screen shortcut that plays [station] without opening

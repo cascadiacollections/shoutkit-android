@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.cascadiacollections.sir.BuildConfig
@@ -74,6 +75,7 @@ import com.cascadiacollections.sir.core.playback.EqualizerPreset
 import com.cascadiacollections.sir.core.playback.SleepTimerDuration
 import com.cascadiacollections.sir.core.playback.StationUrls
 import com.cascadiacollections.sir.core.playback.StreamConfig
+import com.cascadiacollections.sir.ui.theme.SirTheme
 import java.text.NumberFormat
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -643,4 +645,76 @@ internal suspend fun applySleepTimer(
         context.getString(R.string.sleep_timer_set, context.getString(duration.labelRes))
     }
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+}
+
+@Preview(showBackground = true, name = "Settings", widthDp = 400, heightDp = 800)
+@Composable
+private fun SettingsPreview() {
+    SirTheme {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 32.dp)
+        ) {
+            SettingsSectionHeading(
+                text = stringResource(R.string.sleep_timer),
+                padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 4.dp)
+            )
+            ChoiceChipRow(
+                options = SleepTimerDuration.entries,
+                selected = SleepTimerDuration.THIRTY,
+                label = { stringResource(it.labelRes) },
+                onSelect = {}
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SettingsSectionHeading(
+                text = stringResource(R.string.equalizer),
+                padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 4.dp)
+            )
+            ChoiceChipRow(
+                options = EqualizerPreset.entries,
+                selected = EqualizerPreset.NORMAL,
+                label = { stringResource(it.labelRes) },
+                onSelect = {}
+            )
+            EqualizerBandSliders(
+                gains = EqualizerCurves.displayGainsFor(EqualizerPreset.NORMAL),
+                onGainsChange = {},
+                onGainsSettled = {},
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            HorizontalDivider()
+            SettingsSectionHeading(stringResource(R.string.privacy_heading))
+            SettingsSwitchItem(
+                title = stringResource(R.string.report_plays),
+                summary = stringResource(R.string.report_plays_summary),
+                checked = true,
+                onCheckedChange = {}
+            )
+            SettingsSwitchItem(
+                title = stringResource(R.string.fetch_album_artwork),
+                summary = stringResource(R.string.fetch_album_artwork_summary),
+                checked = true,
+                onCheckedChange = {}
+            )
+            AboutSettingsSection(onOpenLicenses = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Equalizer bands")
+@Composable
+private fun EqualizerBandSlidersPreview() {
+    SirTheme {
+        EqualizerBandSliders(
+            gains = listOf(0.4f, 0.2f, 0f, -0.1f, 0.3f),
+            onGainsChange = {},
+            onGainsSettled = {},
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        )
+    }
 }

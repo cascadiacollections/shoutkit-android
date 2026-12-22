@@ -85,6 +85,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cascadiacollections.sir.AppDirectory
@@ -101,6 +102,7 @@ import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
 import com.cascadiacollections.sir.core.playback.StreamFailure
 import com.cascadiacollections.sir.ui.icons.FilterList
+import com.cascadiacollections.sir.ui.theme.SirTheme
 import kotlinx.coroutines.launch
 
 /** Compose UI test tags exposed by [BrowseScreen] and its filter sheet. */
@@ -809,4 +811,49 @@ internal fun filterSummary(resources: Resources, filters: StationSearchFilters):
         filters.countryCode?.let { resources.getString(R.string.filter_summary_country, it) }
     )
     return resources.getString(R.string.filter_summary, parts.joinToString(", "))
+}
+
+@Preview(showBackground = true, name = "Listen Now", widthDp = 400, heightDp = 800)
+@Composable
+private fun ListenNowPreview() {
+    SirTheme {
+        BrowseContent(
+            state = SearchUiState(
+                genres = PreviewFixtures.genres,
+                popularStations = PreviewFixtures.stations,
+                recentShelf = PreviewFixtures.stations.take(2)
+            ),
+            savedStationIds = setOf(PreviewFixtures.kexp.id),
+            selectedStationId = PreviewFixtures.kexp.id,
+            onQueryChange = {},
+            onSubmit = {},
+            onSelectGenre = {},
+            onFiltersChange = {},
+            onRetry = {},
+            onPlay = {},
+            onToggleSaved = { _, _ -> }
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Browse search results", widthDp = 400, heightDp = 800)
+@Composable
+private fun BrowseSearchResultsPreview() {
+    SirTheme {
+        BrowseContent(
+            state = SearchUiState(
+                query = "kexp",
+                phase = SearchPhase.Results(PreviewFixtures.stations)
+            ),
+            savedStationIds = setOf(PreviewFixtures.npr.id),
+            selectedStationId = PreviewFixtures.kexp.id,
+            onQueryChange = {},
+            onSubmit = {},
+            onSelectGenre = {},
+            onFiltersChange = {},
+            onRetry = {},
+            onPlay = {},
+            onToggleSaved = { _, _ -> }
+        )
+    }
 }
