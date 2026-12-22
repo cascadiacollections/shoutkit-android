@@ -223,6 +223,23 @@ class EqualizerCurvesTest {
         result.forEach { gain -> assertThat(gain).isBetween(-1f, 1f) }
     }
 
+    @Test
+    fun `non-finite custom gains do not produce NaN or poison neighboring bands`() {
+        val normalized = EqualizerCurves.normalizeCustomBands(
+            listOf(Float.NaN, 0.5f, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0f),
+            bandCount = 5
+        )
+        assertThat(normalized).containsExactly(0f, 0.5f, 1f, -1f, 0f)
+
+        val levels = EqualizerCurves.levelsForCustomBands(
+            gains = listOf(0.5f, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY),
+            bandCount = 3,
+            minLevel = minLevel,
+            maxLevel = maxLevel
+        )
+        assertThat(levels).containsExactly(750.toShort(), maxLevel, minLevel)
+    }
+
     // ---- displayGainsFor ----
 
     @Test
