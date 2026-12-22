@@ -20,11 +20,11 @@ class CuratedFallbackDirectory(
 
     override suspend fun search(query: StationQuery, filters: StationSearchFilters): Result<List<Station>> =
         delegate.search(query, filters).orCurated {
-            filters.applyTo(CuratedStations.matching(query.normalizedText, curated))
+            filters.applyTo(CuratedStations.matching(query.normalizedText, curated)).take(query.effectiveLimit)
         }
 
     override suspend fun topStations(limit: Int): Result<List<Station>> =
-        delegate.topStations(limit).orCurated { curated.take(limit) }
+        delegate.topStations(limit).orCurated { curated.take(limit.coerceIn(1, StationQuery.MAX_LIMIT)) }
 
     /**
      * A forced refresh is passed through without a fallback: the user asked for live data,
@@ -38,7 +38,7 @@ class CuratedFallbackDirectory(
 
     override suspend fun stationsByTag(tag: String, limit: Int, filters: StationSearchFilters): Result<List<Station>> =
         delegate.stationsByTag(tag, limit, filters).orCurated {
-            filters.applyTo(CuratedStations.matching(tag, curated)).take(limit)
+            filters.applyTo(CuratedStations.matching(tag, curated)).take(limit.coerceIn(1, StationQuery.MAX_LIMIT))
         }
 
     /** The genre list is never empty: a failure falls back to the bundled genres. */

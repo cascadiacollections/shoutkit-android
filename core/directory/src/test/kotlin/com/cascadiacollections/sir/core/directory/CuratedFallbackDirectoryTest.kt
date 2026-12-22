@@ -96,4 +96,26 @@ class CuratedFallbackDirectoryTest {
 
         assertThat(directory.topStations(5).getOrThrow()).containsExactly(live)
     }
+
+    @Test
+    fun `search fallback respects query effectiveLimit`() = runTest {
+        val directory = CuratedFallbackDirectory(failing)
+
+        // "eclectic" matches multiple curated stations; limit = 1 must return only the first.
+        val stations = directory.search(StationQuery("eclectic", limit = 1)).getOrThrow()
+
+        assertThat(stations).containsExactly(CuratedStations.ALL.first { "eclectic" in it.tagList })
+    }
+
+    @Test
+    fun `topStations and stationsByTag fallbacks clamp non-positive limits instead of failing`() = runTest {
+        val directory = CuratedFallbackDirectory(failing)
+
+        assertThat(directory.topStations(limit = 0).getOrThrow()).containsExactly(CuratedStations.SIR)
+        assertThat(directory.topStations(limit = -3).getOrThrow()).containsExactly(CuratedStations.SIR)
+        assertThat(directory.stationsByTag("eclectic", limit = 0).getOrThrow())
+            .containsExactly(CuratedStations.ALL.first { "eclectic" in it.tagList })
+        assertThat(directory.stationsByTag("eclectic", limit = -1).getOrThrow())
+            .containsExactly(CuratedStations.ALL.first { "eclectic" in it.tagList })
+    }
 }
