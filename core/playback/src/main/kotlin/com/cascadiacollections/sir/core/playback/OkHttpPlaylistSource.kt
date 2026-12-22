@@ -61,14 +61,16 @@ class OkHttpPlaylistSource(
         val source = body.source()
         val buffer = Buffer()
         var verdict: PlaylistResponse? = null
-        var first = true
+        var sniffed = 0L
         while (verdict == null && source.read(buffer, maxBytes + 1L - buffer.size) != -1L) {
+            val sniffEnd = minOf(buffer.size, BINARY_SNIFF_BYTES)
+            val binary = buffer.hasBinaryIn(sniffed, sniffEnd)
+            sniffed = sniffEnd
             verdict = when {
-                first && buffer.hasBinaryStart() -> PlaylistResponse.Media
+                binary -> PlaylistResponse.Media
                 buffer.size > maxBytes -> PlaylistResponse.TooLarge
                 else -> null
             }
-            first = false
         }
         return verdict ?: PlaylistResponse.Body(
             buffer.readString(body.contentType()?.charset() ?: Charsets.UTF_8),
@@ -77,8 +79,7 @@ class OkHttpPlaylistSource(
     }
 
     /** A NUL in the first bytes: audio, not text. */
-    private fun Buffer.hasBinaryStart(): Boolean =
-        (0 until minOf(size, BINARY_SNIFF_BYTES)).any { this[it] == 0.toByte() }
+    private fun Buffer.hasBinaryIn(from: Long, until: Long): Boolean = (from until until).any { this[it] == 0.toByte() }
 
     private companion object {
         const val BINARY_SNIFF_BYTES = 512L
