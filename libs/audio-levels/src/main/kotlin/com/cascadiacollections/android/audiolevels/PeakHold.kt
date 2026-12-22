@@ -34,7 +34,7 @@ class PeakHold private constructor(
         val base = if (levels.size == values.size) this else PeakHold(levels.size)
         val peaks = base.values.copyOf()
         val held = base.heldSince.copyOf()
-        val elapsedSeconds = base.lastUpdate?.let { (nowNanos - it) / NANOS_PER_SECOND } ?: 0f
+        val elapsedNanos = base.lastUpdate?.let { nowNanos - it } ?: 0L
         for (band in 0 until levels.size) {
             val level = levels[band]
             val holding = held[band] != NOT_HELD && nowNanos - held[band] < HOLD_DURATION_NANOS
@@ -47,8 +47,14 @@ class PeakHold private constructor(
                 holding -> Unit
 
                 else -> {
+                    // The first frame after expiry may span both the hold and fall phases.
+                    val fallNanos = if (held[band] == NOT_HELD) {
+                        elapsedNanos
+                    } else {
+                        nowNanos - held[band] - HOLD_DURATION_NANOS
+                    }
                     held[band] = NOT_HELD
-                    peaks[band] = maxOf(level, peaks[band] - FALL_RATE * elapsedSeconds)
+                    peaks[band] = maxOf(level, peaks[band] - FALL_RATE * (fallNanos / NANOS_PER_SECOND))
                 }
             }
         }
