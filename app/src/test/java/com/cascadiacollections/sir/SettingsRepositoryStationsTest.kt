@@ -14,6 +14,7 @@ import com.cascadiacollections.sir.core.model.StationQuery
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.playback.StreamQuality
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -271,5 +272,71 @@ class RadioBrowserViewModelTest {
         vm.playStation(Station(id = "broken", name = "Broken"))
 
         assertThat(vm.uiState.value.selectedStationId).isNull()
+    }
+
+    @Test
+    fun `a slower earlier search does not overwrite a newer search result`() = runBlocking {
+        val first = CompletableDeferred<Result<List<Station>>>()
+        val second = CompletableDeferred<Result<List<Station>>>()
+        val jazz = Station(id = "jazz", name = "Jazz FM", url = "https://example.com/jazz")
+        val rock = Station(id = "rock", name = "Rock FM", url = "https://example.com/rock")
+        val directory = object : RadioDirectory {
+            override suspend fun search(query: StationQuery): Result<List<Station>> = when (query.normalizedText) {
+                "jazz" -> first.await()
+                "rock" -> second.await()
+                else -> Result.success(emptyList())
+            }
+
+            override suspend fun topStations(limit: Int) = Result.success(emptyList<Station>())
+            override suspend fun stationsByTag(tag: String, limit: Int) = Result.success(emptyList<Station>())
+            override suspend fun getStation(id: String) = Result.success(null)
+        }
+        val vm = RadioBrowserViewModel(
+            directory,
+            SettingsRepository(RuntimeEnvironment.getApplication())
+        ).also(coroutineRule::registerViewModel)
+
+        vm.updateSearchQuery("jazz")
+        vm.search()
+        vm.updateSearchQuery("rock")
+        vm.search()
+
+        second.complete(Result.success(listOf(rock)))
+        assertThat(vm.uiState.value.searchResults.map { it.id }).containsExactly("rock")
+        assertThat(vm.uiState.value.isLoading).isFalse()
+
+        // Even if the superseded request finishes later, it must not clobber the newer results.
+        first.complete(Result.success(listOf(jazz)))
+        assertThat(vm.uiState.value.searchResults.map { it.id }).containsExactly("rock")
+        assertThat(vm.uiState.value.isLoading).isFalse()
+        assertThat(vm.uiState.value.error).isNull()
+    }
+
+    @Test
+    fun `blank search cancels in-flight search and clears loading`() = runBlocking {
+        val pending = CompletableDeferred<Result<List<Station>>>()
+        val directory = object : RadioDirectory {
+            override suspend fun search(query: StationQuery) = pending.await()
+            override suspend fun topStations(limit: Int) = Result.success(emptyList<Station>())
+            override suspend fun stationsByTag(tag: String, limit: Int) = Result.success(emptyList<Station>())
+            override suspend fun getStation(id: String) = Result.success(null)
+        }
+        val vm = RadioBrowserViewModel(
+            directory,
+            SettingsRepository(RuntimeEnvironment.getApplication())
+        ).also(coroutineRule::registerViewModel)
+
+        vm.updateSearchQuery("jazz")
+        vm.search()
+        vm.updateSearchQuery("   ")
+        vm.search()
+
+        assertThat(vm.uiState.value.isLoading).isFalse()
+        assertThat(vm.uiState.value.error).isEqualTo("Enter a search query")
+
+        pending.complete(Result.success(listOf(station)))
+        assertThat(vm.uiState.value.searchResults).isEmpty()
+        assertThat(vm.uiState.value.isLoading).isFalse()
+        assertThat(vm.uiState.value.error).isEqualTo("Enter a search query")
     }
 }
