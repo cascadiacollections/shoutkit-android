@@ -27,8 +27,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** The browse tab's idle Listen Now page: Recently Played shelf, genres, Popular grid. */
-@RunWith(RobolectricTestRunner::class)
 // A phone-sized screen, so the grid lays out two columns as on a device.
+@RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class ListenNowContentTest {
 
