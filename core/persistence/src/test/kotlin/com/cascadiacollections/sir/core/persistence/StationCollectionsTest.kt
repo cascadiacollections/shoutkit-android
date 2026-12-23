@@ -94,6 +94,38 @@ class StationCollectionsTest {
     }
 
     @Test
+    fun `playlist import can reuse a url freed by an earlier replacement`() {
+        val originalUrl = "https://example.com/original"
+        val editedUrl = "https://example.com/edited"
+        val original = station("imported:$originalUrl", url = originalUrl)
+        val edited = station("imported:$editedUrl", url = editedUrl)
+        val result = StationCollections.mergePlaylist(
+            listOf(original.copy(url = editedUrl)),
+            listOf(original, edited, edited)
+        )
+
+        assertThat(result.stations).containsExactly(original, edited)
+        assertThat(result.added).isEqualTo(2)
+        assertThat(result.skipped).isEqualTo(1)
+    }
+
+    @Test
+    fun `playlist import still skips a replaced url if another favorite uses it`() {
+        val originalUrl = "https://example.com/original"
+        val editedUrl = "https://example.com/edited"
+        val original = station("imported:$originalUrl", url = originalUrl)
+        val keep = station("keep", url = editedUrl)
+        val result = StationCollections.mergePlaylist(
+            listOf(original.copy(url = editedUrl), keep),
+            listOf(original, station("imported:$editedUrl", url = editedUrl))
+        )
+
+        assertThat(result.stations).containsExactly(original, keep)
+        assertThat(result.added).isEqualTo(1)
+        assertThat(result.skipped).isEqualTo(1)
+    }
+
+    @Test
     fun `an empty playlist import is a no-op`() {
         val current = listOf(station("a"))
 
