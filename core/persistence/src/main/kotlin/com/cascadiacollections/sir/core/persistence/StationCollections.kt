@@ -81,26 +81,27 @@ object StationCollections {
     }
 
     /**
-     * Appends playlist stations, skipping any URL already saved or seen earlier in
+     * Appends playlist stations, skipping any URL still saved or already accepted from
      * [imported]. A station whose id is already saved, but whose URL is new, replaces
      * that row in place — the same rule as [addFavorite] — so the import cannot
-     * duplicate it or move it.
+     * duplicate it or move it. If no other row uses the old URL, a later entry may add it.
      *
-     * Membership is a URL set plus an id index, so a long playlist is one pass rather
-     * than a scan of the saved list per row.
+     * URL and id lookups keep the merge linear in the size of the two lists.
      */
     fun mergePlaylist(current: List<Station>, imported: List<Station>): MergeResult {
         if (imported.isEmpty()) return MergeResult(current, added = 0, skipped = 0)
-        val seenUrls = HashSet<String>(current.size + imported.size)
-        current.forEach { seenUrls.add(it.url) }
+        val savedUrlCounts = current.groupingBy { it.url }.eachCount().toMutableMap()
+        val acceptedUrls = HashSet<String>()
         val indexById = HashMap<String, Int>(current.size)
         current.forEachIndexed { index, station -> indexById.putIfAbsent(station.id, index) }
         val stations = current.toMutableList()
         var added = 0
         for (station in imported) {
-            if (!seenUrls.add(station.url)) continue
+            if (station.url in savedUrlCounts || !acceptedUrls.add(station.url)) continue
             val existing = indexById[station.id]
             if (existing != null) {
+                val oldUrl = stations[existing].url
+                savedUrlCounts.computeIfPresent(oldUrl) { _, count -> if (count > 1) count - 1 else null }
                 stations[existing] = station
             } else {
                 indexById[station.id] = stations.size
