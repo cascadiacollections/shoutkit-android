@@ -33,8 +33,8 @@ import org.robolectric.annotation.Config
  * Compose UI tests for [RadioUi].
  * Validates rendering for different playback states.
  */
-@RunWith(RobolectricTestRunner::class)
 // A phone-sized window, so the whole Now Playing column is on screen without scrolling.
+@RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h914dp")
 class RadioUiTest {
 
