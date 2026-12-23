@@ -35,8 +35,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** The Android TV home: banner, shelves and their load states. */
-@RunWith(RobolectricTestRunner::class)
 // Taller than a real TV (960x540dp) so both shelves are composed without scrolling.
+@RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h1400dp-television")
 class TvHomeScreenTest {
 

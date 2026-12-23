@@ -60,8 +60,10 @@ object QuickPlaySelection {
      * words ("Radio Paradise" → "RP"), or the first letter of a one-word name.
      */
     fun initials(name: String): String = name.split(Regex("[\\s_\\-]+"))
-        .mapNotNull { word -> word.firstOrNull { it.isLetterOrDigit() } }
+        .mapNotNull { word -> letterOrDigit.find(word)?.value }
         .take(2)
         .joinToString("")
         .uppercase(Locale.ROOT)
+
+    private val letterOrDigit = Regex("[\\p{L}\\p{Nd}]")
 }
