@@ -22,6 +22,7 @@ class ShakeDetector(
     private val gravity = FloatArray(AXIS_COUNT)
     private var gravityReady = false
     private var lastPeakSign = 0
+    private var lastPeakAtMs = NEVER_TRIGGERED
     private val reversalAtMs = ArrayDeque<Long>()
     private var lastTriggerMs = NEVER_TRIGGERED
 
@@ -30,14 +31,18 @@ class ShakeDetector(
      * shake that is outside the cooldown.
      */
     fun onSample(x: Float, y: Float, z: Float, timestampMs: Long): Boolean {
-        val triggered = if (!gravityReady) {
-            gravity[0] = x
-            gravity[1] = y
-            gravity[2] = z
-            gravityReady = true
-            false
-        } else {
-            detectShake(x, y, z, timestampMs)
+        val triggered = when {
+            !x.isFinite() || !y.isFinite() || !z.isFinite() -> false
+
+            !gravityReady -> {
+                gravity[0] = x
+                gravity[1] = y
+                gravity[2] = z
+                gravityReady = true
+                false
+            }
+
+            else -> detectShake(x, y, z, timestampMs)
         }
         return triggered
     }
@@ -47,6 +52,7 @@ class ShakeDetector(
         gravity.fill(0f)
         gravityReady = false
         lastPeakSign = 0
+        lastPeakAtMs = NEVER_TRIGGERED
         reversalAtMs.clear()
         lastTriggerMs = NEVER_TRIGGERED
     }
@@ -71,11 +77,14 @@ class ShakeDetector(
     }
 
     private fun recordPeak(linearX: Float, linearY: Float, linearZ: Float, timestampMs: Long): Boolean {
+        if (lastPeakAtMs != NEVER_TRIGGERED && timestampMs < lastPeakAtMs) return false
         val peakSign = dominantSign(linearX, linearY, linearZ)
-        if (lastPeakSign != 0 && peakSign != lastPeakSign) {
+        val withinWindow = lastPeakAtMs != NEVER_TRIGGERED && timestampMs - lastPeakAtMs in 0L..windowMs
+        if (lastPeakSign != 0 && peakSign != lastPeakSign && withinWindow) {
             reversalAtMs.addLast(timestampMs)
         }
         lastPeakSign = peakSign
+        lastPeakAtMs = timestampMs
         dropExpiredReversals(timestampMs)
 
         val cooledDown = lastTriggerMs == NEVER_TRIGGERED || timestampMs - lastTriggerMs >= cooldownMs
@@ -84,12 +93,13 @@ class ShakeDetector(
             lastTriggerMs = timestampMs
             reversalAtMs.clear()
             lastPeakSign = 0
+            lastPeakAtMs = NEVER_TRIGGERED
         }
         return triggered
     }
 
     private fun dropExpiredReversals(timestampMs: Long) {
-        while (reversalAtMs.isNotEmpty() && timestampMs - reversalAtMs.first() > windowMs) {
+        while (reversalAtMs.isNotEmpty() && timestampMs - reversalAtMs.first() !in 0L..windowMs) {
             reversalAtMs.removeFirst()
         }
     }

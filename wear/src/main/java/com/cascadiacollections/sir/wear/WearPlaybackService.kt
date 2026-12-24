@@ -249,9 +249,13 @@ class WearPlaybackService : MediaSessionService() {
         val resolver = playlistResolver
         when {
             player.currentMediaItem?.mediaId == WearStations.mediaId(station) -> {
-                // Idle after a failure: a new source for the same item, as in rejoin.
+                // Idle after a failure, or ended after a live stream closed: stop first so
+                // prepare() isn't ignored, and rebuild the media source for the same item.
                 val item = player.currentMediaItem
-                if (player.playbackState == Player.STATE_IDLE && item != null) player.setMediaItem(item, true)
+                if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+                    if (player.playbackState != Player.STATE_IDLE) player.stop()
+                    if (item != null) player.setMediaItem(item, true) else player.seekToDefaultPosition()
+                }
                 player.prepare()
                 player.play()
             }
@@ -334,6 +338,7 @@ class WearPlaybackService : MediaSessionService() {
     private fun stopPlayback() {
         resolveJob?.cancel()
         recovery?.reset()
+        mediaSession?.player?.pause()
         mediaSession?.player?.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

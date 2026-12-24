@@ -863,12 +863,13 @@ class RadioPlaybackService : MediaLibraryService() {
                     onPlayRequested(PlayTrigger.OTHER)
                     resyncSleepTimer()
                     cancelPausedRelease()
-                    // Released after a long pause, or failed while nobody was listening: the
-                    // player is idle, so a play from any route (Bluetooth, Auto, a plain
-                    // play()) has to rejoin the stream rather than sit silent.
-                    if (player?.playbackState == Player.STATE_IDLE) {
+                    // Released after a long pause, failed while nobody was listening, or ended
+                    // when a live stream's server closed the connection: a play from any route
+                    // (Bluetooth, Auto, a plain play()) has to rejoin rather than sit silent.
+                    val state = player?.playbackState
+                    if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) {
                         player?.rejoinLiveEdge()
-                    } else if (player?.playbackState == Player.STATE_BUFFERING) {
+                    } else if (state == Player.STATE_BUFFERING) {
                         // prepare() then play() never re-enters BUFFERING, so the stall
                         // ceiling would otherwise go unarmed for exactly this attempt.
                         armStallCeiling()
@@ -974,9 +975,10 @@ class RadioPlaybackService : MediaLibraryService() {
                 timeToFirstAudio.noteTrigger(
                     PlayTrigger.fromLabel(intent.getStringExtra(EXTRA_PLAY_TRIGGER)) ?: PlayTrigger.APP
                 )
-                // A stall ceiling give-up leaves the player idle rather than failed, so
-                // resuming it here has to re-prepare rather than just resume.
-                if (player?.playbackState == Player.STATE_IDLE) {
+                // A stall ceiling give-up leaves the player idle, and a live stream that gave
+                // up after its server closed the connection is ended; both must rejoin live.
+                val state = player?.playbackState
+                if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) {
                     player?.rejoinLiveEdge()
                 }
                 player?.play()
@@ -1777,7 +1779,7 @@ class RadioPlaybackService : MediaLibraryService() {
     private suspend fun playSelection() {
         applyStreamSource(resolveStreamSource(), startPlayback = true)
         val p = player ?: return
-        if (p.playbackState == Player.STATE_IDLE) p.rejoinLiveEdge()
+        if (p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED) p.rejoinLiveEdge()
         p.play()
     }
 

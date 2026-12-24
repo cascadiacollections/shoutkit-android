@@ -34,4 +34,16 @@ class AutoGainTest {
     fun `silence stays silent`() {
         assertThat(AutoGain().apply(AudioLevels.silent(), nowNanos = 0).levels.isSilent).isTrue()
     }
+
+    @Test
+    fun `a backward timestamp does not inflate the reference`() {
+        val afterLoud = AutoGain().apply(AudioLevels(floatArrayOf(0.8f)), nowNanos = 5 * second).gain
+        val regressed = afterLoud.apply(AudioLevels(floatArrayOf(0.2f)), nowNanos = 0).gain
+        assertThat(regressed.reference).isEqualTo(afterLoud.reference)
+
+        // Subsequent normal frames must measure decay from the monotonic watermark (5 s),
+        // not from the regressed timestamp (0 s).
+        val resumed = regressed.apply(AudioLevels(floatArrayOf(0.2f)), nowNanos = 5 * second + 100_000_000L).gain
+        assertThat(abs(resumed.reference - (0.8f - AutoGain.DECAY_RATE * 0.1f))).isLessThanOrEqualTo(1e-4f)
+    }
 }

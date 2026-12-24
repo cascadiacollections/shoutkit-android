@@ -94,6 +94,23 @@ class PlaylistCodecTest {
     }
 
     @Test
+    fun `PLS parsing accepts whitespace around equals in File and Title entries`() {
+        val text = """
+            [playlist]
+            File1 = https://example.com/a
+            Title1 = Station A
+            File2	=	https://example.com/b
+            Title2	=	Station B
+        """.trimIndent()
+
+        val stations = PlaylistCodec.parsePls(text)
+
+        assertThat(stations.map { it.name }).containsExactly("Station A", "Station B")
+        assertThat(stations.map { it.url })
+            .containsExactly("https://example.com/a", "https://example.com/b")
+    }
+
+    @Test
     fun `imported stations get a stable id derived from the URL`() {
         val first = PlaylistCodec.parseM3u("https://example.com/a").single()
         val second = PlaylistCodec.parseM3u("#EXTINF:-1,Renamed\nhttps://example.com/a").single()

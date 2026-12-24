@@ -42,9 +42,10 @@ object EqualizerCurves {
                 0.toShort()
             }
         }
+        val sanitized = sanitizeGains(gains)
         return List(bandCount) { band ->
             val position = band.toFloat() / (bandCount - 1).coerceAtLeast(1)
-            val gain = interpolate(gains, position).coerceIn(-1f, 1f)
+            val gain = interpolate(sanitized, position).coerceIn(-1f, 1f)
             val level = if (gain >= 0f) gain * maxLevel else -gain * minLevel
             level.toInt().coerceIn(minLevel.toInt(), maxLevel.toInt()).toShort()
         }
@@ -99,11 +100,16 @@ object EqualizerCurves {
      */
     fun normalizeCustomBands(gains: List<Float>, bandCount: Int = CUSTOM_BAND_COUNT): List<Float> {
         if (gains.isEmpty() || bandCount <= 0) return List(bandCount.coerceAtLeast(0)) { 0f }
+        val sanitized = sanitizeGains(gains)
         return List(bandCount) { band ->
             val position = band.toFloat() / (bandCount - 1).coerceAtLeast(1)
-            interpolate(gains, position).coerceIn(-1f, 1f)
+            interpolate(sanitized, position).coerceIn(-1f, 1f)
         }
     }
+
+    /** Maps NaN to flat (0f) and clamps infinities/out-of-range values before interpolation. */
+    private fun sanitizeGains(gains: List<Float>): List<Float> =
+        gains.map { if (it.isNaN()) 0f else it.coerceIn(-1f, 1f) }
 
     /** Piecewise-linear interpolation of [values] at normalized [position] (0f..1f). */
     private fun interpolate(values: List<Float>, position: Float): Float {

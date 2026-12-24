@@ -88,6 +88,24 @@ class AudioSpectrumAnalyzerTest {
     }
 
     @Test
+    fun `rejects non-finite analyzer parameters and handles extreme finite frequency ratios`() {
+        val invalidFactories: List<() -> AudioSpectrumAnalyzer> = listOf(
+            { AudioSpectrumAnalyzer(maximumFrequency = Float.POSITIVE_INFINITY) },
+            { AudioSpectrumAnalyzer(floorDecibels = Float.NEGATIVE_INFINITY) },
+            { AudioSpectrumAnalyzer(tiltPerOctave = Float.NaN) },
+            { AudioSpectrumAnalyzer(tiltPerOctave = Float.POSITIVE_INFINITY) }
+        )
+        for (factory in invalidFactories) {
+            val threw = runCatching { factory() }.exceptionOrNull() is IllegalArgumentException
+            assertThat(threw).isTrue()
+        }
+
+        val extreme = AudioSpectrumAnalyzer(minimumFrequency = 1e-10f, maximumFrequency = Float.MAX_VALUE)
+        val silent = checkNotNull(extreme.levels(FloatArray(AudioSpectrumAnalyzer.FRAME_SIZE), 48_000))
+        assertThat(silent.isSilent).isTrue()
+    }
+
+    @Test
     fun `every band has at least one bin and bands tile the spectrum`() {
         for (sampleRate in listOf(8_000f, 22_050f, 44_100f, 48_000f, 96_000f)) {
             val bins = AudioSpectrumAnalyzer.bandBins(24, 1024, sampleRate, 40f, 16_000f)

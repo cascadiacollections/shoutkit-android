@@ -31,4 +31,40 @@ class DiagnosticLogRedactorTest {
         val text = "RadioPlaybackService stream stalled after 30s"
         assertThat(DiagnosticLogRedactor.redact(text)).contains("stream stalled")
     }
+
+    @Test
+    fun `multi-token authorization headers and quoted secrets with spaces are redacted`() {
+        val digest =
+            "Authorization: Digest username=\"alice\", realm=\"radio\", nonce=\"n123\", response=\"deadbeef\"\n" +
+                "D/RadioPlaybackService: stream stalled"
+        val redactedDigest = DiagnosticLogRedactor.redact(digest)
+        assertThat(redactedDigest).doesNotContain("alice")
+        assertThat(redactedDigest).doesNotContain("n123")
+        assertThat(redactedDigest).doesNotContain("deadbeef")
+        assertThat(redactedDigest).contains("D/RadioPlaybackService: stream stalled")
+
+        val quoted = "D/Radio: password=\"my secret pass\" secret='top secret token' ok=true"
+        val redactedQuoted = DiagnosticLogRedactor.redact(quoted)
+        assertThat(redactedQuoted).doesNotContain("my secret pass")
+        assertThat(redactedQuoted).doesNotContain("secret pass")
+        assertThat(redactedQuoted).doesNotContain("top secret token")
+        assertThat(redactedQuoted).doesNotContain("secret token")
+        assertThat(redactedQuoted).contains("ok=true")
+    }
+
+    @Test
+    fun `empty credential markers at end of line do not redact the following log line`() {
+        val text = listOf(
+            "D/Http: Authorization:",
+            "D/Player: playing station KEXP",
+            "D/Radio: token=",
+            "D/Player: buffer healthy",
+            "D/Radio: Bearer",
+            "D/Player: reconnect succeeded"
+        ).joinToString("\n")
+        val redacted = DiagnosticLogRedactor.redact(text)
+        assertThat(redacted).contains("D/Player: playing station KEXP")
+        assertThat(redacted).contains("D/Player: buffer healthy")
+        assertThat(redacted).contains("D/Player: reconnect succeeded")
+    }
 }

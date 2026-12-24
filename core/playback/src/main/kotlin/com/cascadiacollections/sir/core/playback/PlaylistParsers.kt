@@ -19,7 +19,7 @@ object PlaylistParsers {
     private val lineBreak = Regex("\r\n|\r|\n")
     private val xmlReference = Regex("""&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,4});""", RegexOption.IGNORE_CASE)
     private val cdata = Regex("""^<!\[CDATA\[([\s\S]*)]]>$""")
-    private val trackList = Regex("""<trackList[\s>]""", RegexOption.IGNORE_CASE)
+    private val trackList = Regex("""<trackList(?:\s|>|/>)""", RegexOption.IGNORE_CASE)
     private val locationOpen = Regex("""<location(?:\s[^>]{0,200})?>""", RegexOption.IGNORE_CASE)
     private val locationClose = Regex("""</location\s*>""", RegexOption.IGNORE_CASE)
     private val asxTagStart = Regex("""<(?:ref|entryref)\s""", RegexOption.IGNORE_CASE)
@@ -159,7 +159,7 @@ object PlaylistParsers {
 
     private fun unwrapCdata(text: String): String {
         val trimmed = text.trim()
-        return cdata.matchEntire(trimmed)?.groupValues?.get(1) ?: decodeXmlText(trimmed)
+        return cdata.matchEntire(trimmed)?.groupValues?.get(1)?.trim() ?: decodeXmlText(trimmed)
     }
 
     private const val BOM = "\uFEFF"

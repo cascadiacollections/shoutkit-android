@@ -41,6 +41,27 @@ class TopTracksTest {
     }
 
     @Test
+    fun `artwork comes from the newest hearing that has some regardless of input order`() {
+        val oldest = heard("A", at = now - 3).copy(artworkUrl = "https://art/old")
+        val middle = heard("A", at = now - 2).copy(artworkUrl = "https://art/new")
+        val newest = heard("A", at = now - 1)
+        val permutations = listOf(
+            listOf(oldest, middle, newest),
+            listOf(oldest, newest, middle),
+            listOf(middle, oldest, newest),
+            listOf(middle, newest, oldest),
+            listOf(newest, oldest, middle),
+            listOf(newest, middle, oldest)
+        )
+        for (history in permutations) {
+            val top = rank(history).single()
+            assertThat(top.playCount).isEqualTo(3)
+            assertThat(top.lastHeardMillis).isEqualTo(now - 1)
+            assertThat(top.artworkUrl).isEqualTo("https://art/new")
+        }
+    }
+
+    @Test
     fun `ties break by most recently heard`() {
         val history = listOf(
             heard("A", at = now - 10),
@@ -98,5 +119,38 @@ class TopTracksTest {
     @Test
     fun `an empty history ranks nothing`() {
         assertThat(rank(emptyList())).isEmpty()
+    }
+
+    @Test
+    fun `non-positive limit returns empty without throwing`() {
+        val history = listOf(heard("A"), heard("B"))
+
+        assertThat(TopTracks.rank(history, TopTracksTimeframe.ALL_TIME, nowMillis = now, limit = 0, timeZone = utc))
+            .isEmpty()
+        assertThat(TopTracks.rank(history, TopTracksTimeframe.ALL_TIME, nowMillis = now, limit = -5, timeZone = utc))
+            .isEmpty()
+    }
+
+    @Test
+    fun `padded title and artist are trimmed before bucketing and display`() {
+        val history = listOf(
+            heard("  Song  ", artist = "  Band  ", at = now - 2),
+            heard("song", artist = "band", at = now - 1)
+        )
+
+        val top = rank(history).single()
+        assertThat(top.playCount).isEqualTo(2)
+        assertThat(top.title).isEqualTo("song")
+        assertThat(top.artist).isEqualTo("band")
+    }
+
+    @Test
+    fun `blank artwork on a newer hearing does not replace valid artwork`() {
+        val history = listOf(
+            heard("A", at = now - 2).copy(artworkUrl = "https://art/valid"),
+            heard("A", at = now - 1).copy(artworkUrl = "   ")
+        )
+
+        assertThat(rank(history).single().artworkUrl).isEqualTo("https://art/valid")
     }
 }

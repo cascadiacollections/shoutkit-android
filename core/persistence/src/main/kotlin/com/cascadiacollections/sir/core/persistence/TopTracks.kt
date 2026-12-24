@@ -1,6 +1,7 @@
 package com.cascadiacollections.sir.core.persistence
 
 import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
 
 /** How far back a Top Tracks report looks — ShoutKit's `TopTracksTimeframe`. */
@@ -72,47 +73,74 @@ object TopTracks {
         minPlays: Int = MIN_PLAYS,
         timeZone: TimeZone = TimeZone.getDefault()
     ): List<TopTrack> {
+        if (limit <= 0) return emptyList()
         val since = timeframe.sinceMillis(nowMillis, timeZone)
-        val buckets = LinkedHashMap<String, TopTrack>()
+        val buckets = LinkedHashMap<String, Bucket>()
         for (track in history) {
-            val title = track.title.takeIf { it.isNotBlank() } ?: continue
-            val artist = track.artist?.takeIf { it.isNotBlank() } ?: continue
+            val title = track.title.trim().takeIf { it.isNotEmpty() } ?: continue
+            val artist = track.artist?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             if (since != null && track.timestampMillis < since) continue
+            val artworkUrl = track.artworkUrl?.trim()?.takeIf { it.isNotEmpty() }
 
             // A unit separator rather than a printable delimiter: titles and artists can
             // legitimately contain "|" or " - ", which would let distinct tracks collide.
-            val key = title.lowercase() + '\u001F' + artist.lowercase()
+            val key = title.lowercase(Locale.ROOT) + '\u001F' + artist.lowercase(Locale.ROOT)
             val existing = buckets[key]
-            buckets[key] = if (existing == null) {
-                TopTrack(
-                    title,
-                    artist,
+            if (existing == null) {
+                buckets[key] = Bucket(
+                    title = title,
+                    artist = artist,
                     playCount = 1,
                     lastHeardMillis = track.timestampMillis,
-                    artworkUrl = track.artworkUrl
+                    artworkUrl = artworkUrl,
+                    artworkTimestampMillis = if (artworkUrl != null) track.timestampMillis else Long.MIN_VALUE
                 )
             } else {
-                val isNewer = track.timestampMillis > existing.lastHeardMillis
-                TopTrack(
-                    title = if (isNewer) title else existing.title,
-                    artist = if (isNewer) artist else existing.artist,
-                    playCount = existing.playCount + 1,
-                    lastHeardMillis = maxOf(existing.lastHeardMillis, track.timestampMillis),
-                    artworkUrl = if (isNewer) {
-                        track.artworkUrl ?: existing.artworkUrl
-                    } else {
-                        existing.artworkUrl ?: track.artworkUrl
-                    }
-                )
+                existing.record(title, artist, track.timestampMillis, artworkUrl)
             }
         }
         return buckets.values
+            .asSequence()
             .filter { it.playCount >= minPlays }
+            .map(Bucket::toTopTrack)
             .sortedWith(
                 compareByDescending<TopTrack> {
                     it.playCount
                 }.thenByDescending { it.lastHeardMillis }
             )
             .take(limit)
+            .toList()
+    }
+
+    private class Bucket(
+        var title: String,
+        var artist: String,
+        var playCount: Int,
+        var lastHeardMillis: Long,
+        var artworkUrl: String?,
+        var artworkTimestampMillis: Long
+    ) {
+        fun record(title: String, artist: String, timestampMillis: Long, artworkUrl: String?) {
+            playCount++
+            if (timestampMillis > lastHeardMillis) {
+                this.title = title
+                this.artist = artist
+                lastHeardMillis = timestampMillis
+            }
+            if (artworkUrl != null &&
+                (this.artworkUrl == null || timestampMillis > artworkTimestampMillis)
+            ) {
+                this.artworkUrl = artworkUrl
+                artworkTimestampMillis = timestampMillis
+            }
+        }
+
+        fun toTopTrack(): TopTrack = TopTrack(
+            title = title,
+            artist = artist,
+            playCount = playCount,
+            lastHeardMillis = lastHeardMillis,
+            artworkUrl = artworkUrl
+        )
     }
 }

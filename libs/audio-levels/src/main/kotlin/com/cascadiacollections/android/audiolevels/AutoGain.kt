@@ -20,11 +20,12 @@ class AutoGain private constructor(val reference: Float, private val lastUpdate:
 
     /** Advances the reference to [nowNanos] and scales [levels] by it, clamped to `0..1`. */
     fun apply(levels: AudioLevels, nowNanos: Long): Applied {
-        val elapsedSeconds = lastUpdate?.let { (nowNanos - it) / NANOS_PER_SECOND } ?: 0f
+        val effectiveNow = lastUpdate?.let { maxOf(it, nowNanos) } ?: nowNanos
+        val elapsedSeconds = lastUpdate?.let { (effectiveNow - it) / NANOS_PER_SECOND } ?: 0f
         val loudest = (0 until levels.size).maxOfOrNull { levels[it] } ?: 0f
         val next = maxOf(MINIMUM_REFERENCE, loudest, reference - DECAY_RATE * elapsedSeconds)
         val scaled = AudioLevels(FloatArray(levels.size) { minOf(1f, levels[it] / next) })
-        return Applied(scaled, AutoGain(next, nowNanos))
+        return Applied(scaled, AutoGain(next, effectiveNow))
     }
 
     override fun equals(other: Any?): Boolean =

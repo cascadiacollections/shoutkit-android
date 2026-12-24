@@ -209,4 +209,33 @@ class StreamMetadataResolverTest {
         assertThat(update.metadata.trackTitle).isEqualTo("Dreams")
         assertThat(update.notifyChanged).isTrue()
     }
+
+    @Test
+    fun `padded placeholder artist is trimmed and dropped`() {
+        val update = resolver.resolve(
+            StreamMetadata(),
+            RawStreamMetadata(title = "Song", artist = "  Live Internet Radio  ")
+        )
+
+        assertThat(update.metadata.trackTitle).isEqualTo("Song")
+        assertThat(update.metadata.artist).isNull()
+    }
+
+    @Test
+    fun `padded artist and station are trimmed and do not spuriously notify`() {
+        val first = resolver.resolve(
+            StreamMetadata(),
+            RawStreamMetadata(title = "Song", artist = "  Band  ", station = "  SIR FM  ")
+        )
+        assertThat(first.metadata.artist).isEqualTo("Band")
+        assertThat(first.metadata.station).isEqualTo("SIR FM")
+        assertThat(first.notifyChanged).isTrue()
+
+        val second = resolver.resolve(
+            first.metadata,
+            RawStreamMetadata(title = "Song", artist = "Band", station = "  SIR FM  ")
+        )
+        assertThat(second.metadata).isEqualTo(first.metadata)
+        assertThat(second.notifyChanged).isFalse()
+    }
 }

@@ -71,6 +71,10 @@ class RadioBrowserViewModel(
     /** The in-flight browse seed, cancelled as soon as the user runs a real search. */
     private var seedJob: Job? = null
 
+    /** The in-flight search, cancelled when another search or blank submission supersedes it. */
+    private var searchJob: Job? = null
+    private var searchGeneration = 0
+
     init {
         // These three collectors, the browse seed and search all write _uiState
         // concurrently. `update` applies each change to the value current at the moment
@@ -138,23 +142,29 @@ class RadioBrowserViewModel(
 
     /** Executes a directory search for the current [RadioBrowserUiState.searchQuery]. */
     fun search() {
+        // Any in-flight seed or earlier search is superseded and must not overwrite the state
+        // of this submission.
+        seedJob?.cancel()
+        seedJob = null
+        searchJob?.cancel()
+        searchJob = null
+        val generation = ++searchGeneration
+
         val query = _uiState.value.searchQuery.trim()
         if (query.isEmpty()) {
             _uiState.update {
-                it.copy(searchResults = emptyList(), error = "Enter a search query")
+                it.copy(searchResults = emptyList(), isLoading = false, error = "Enter a search query")
             }
             return
         }
 
-        // The user has asked for something specific, so the seed is now irrelevant — and
-        // must not report completion over this search's loading state.
-        seedJob?.cancel()
-        seedJob = null
-
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
 
-            directory.search(query)
+            val result = directory.search(query)
+            ensureActive()
+            if (generation != searchGeneration) return@launch
+            result
                 .onSuccess { stations ->
                     _uiState.update {
                         it.copy(
