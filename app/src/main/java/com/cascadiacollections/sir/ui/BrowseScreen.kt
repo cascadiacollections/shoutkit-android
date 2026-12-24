@@ -81,7 +81,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -616,18 +615,6 @@ private fun FilterButton(active: Boolean, onClick: () -> Unit) {
             Icon(Icons.Default.FilterList, contentDescription = description)
         }
     }
-}
-
-@Composable
-private fun SectionHeader(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .semantics { heading() }
-    )
 }
 
 @Composable

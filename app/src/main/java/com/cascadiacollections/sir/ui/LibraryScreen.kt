@@ -70,7 +70,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -758,19 +757,6 @@ private fun RecentlyHeardRow(count: Int, onClick: () -> Unit) {
     ) {
         Text(stringResource(R.string.recently_heard))
     }
-}
-
-/** A section title, marked as a heading for TalkBack's heading navigation. */
-@Composable
-private fun SectionHeader(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
-            .semantics { heading() }
-    )
 }
 
 /**
