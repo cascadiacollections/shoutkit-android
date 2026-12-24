@@ -126,6 +126,8 @@ class WearActivity : ComponentActivity() {
                 ctrl.stop()
                 ctrl.prepare()
             }
+
+            Player.STATE_BUFFERING, Player.STATE_READY -> Unit
         }
         ctrl.play()
     }
