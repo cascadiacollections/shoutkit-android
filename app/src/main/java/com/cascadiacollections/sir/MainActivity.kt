@@ -46,10 +46,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import com.cascadiacollections.sir.core.directory.RadioDirectory
 import com.cascadiacollections.sir.core.directory.Tag
-import com.cascadiacollections.sir.core.persistence.RecentShelfStore
+import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
 import com.cascadiacollections.sir.ui.FirstRunWelcomeHost
@@ -59,6 +60,7 @@ import com.cascadiacollections.sir.ui.ShakeToReportHost
 import com.cascadiacollections.sir.ui.SirAppShell
 import com.cascadiacollections.sir.ui.SirTab
 import com.cascadiacollections.sir.ui.theme.SirTheme
+import com.cascadiacollections.sir.ui.wantsListenSuggestions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -269,6 +271,15 @@ fun RadioScreen(
     }
     val uiState by viewModel.uiState.collectAsState()
     val browserState by browserViewModel.uiState.collectAsState()
+    val yourStations by browserViewModel.yourStations.collectAsState()
+    val savedStationIds = remember(browserState.savedStations) {
+        browserState.savedStations.mapTo(HashSet()) { it.id }
+    }
+    // The stations "Hide from Recently Played" can act on: saved ones too, which stay on the
+    // listen tab but leave the recents lists of the TV, the car and the watch.
+    val hideableStationIds = remember(browserState.recentStations, browserState.hiddenRecentStationIds) {
+        browserState.shownRecentStations.mapTo(HashSet()) { it.id }
+    }
 
     // Runtime permission requests: POST_NOTIFICATIONS (API 33+), BLUETOOTH_CONNECT (API 31+)
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -321,7 +332,17 @@ fun RadioScreen(
         settingsRepository = settingsRepository,
         castFeatureManager = castFeatureManager,
         onOpenLicenses = { showLicenses = true },
-        onReportProblem = { reportRequests += 1 }
+        onReportProblem = { reportRequests += 1 },
+        yourStations = yourStations,
+        listenSuggestions = listenSuggestions(yourStations),
+        savedStationIds = savedStationIds,
+        onPlayStation = browserViewModel::playStation,
+        onStationSaveToggle = { station, isSaved ->
+            if (isSaved) browserViewModel.removeStation(station.id) else browserViewModel.saveStation(station)
+        },
+        hideableStationIds = hideableStationIds,
+        onHideRecentStation = { browserViewModel.hideRecentStation(it.id) },
+        onUnhideRecentStation = { browserViewModel.unhideRecentStation(it.id) }
     )
 
     ShakeToReportHost(
@@ -348,7 +369,7 @@ fun RadioScreen(
     LaunchedEffect(linkedGenre) {
         val genre = linkedGenre ?: return@LaunchedEffect
         genreOwner?.let { owner ->
-            selectBrowseGenre(genre, owner, AppDirectory.instance, settingsRepository)
+            selectBrowseGenre(genre, owner, AppDirectory.instance)
         }
         selectedTab = SirTab.BROWSE
         settingsRepository.consumeBrowseGenre()
@@ -358,7 +379,7 @@ fun RadioScreen(
             repository = settingsRepository,
             onChooseGenre = { genre ->
                 genreOwner?.let { owner ->
-                    selectBrowseGenre(genre, owner, AppDirectory.instance, settingsRepository)
+                    selectBrowseGenre(genre, owner, AppDirectory.instance)
                 }
                 selectedTab = SirTab.BROWSE
             }
@@ -381,20 +402,34 @@ fun RadioScreen(
 }
 
 /**
+ * Popular stations for the listen tab of a listener who has few stations of their own yet
+ * ([own] is `null` while those are still being read): something real to tap on a first run.
+ * They come from the browse tab's view model, so the two tabs show the same list from one
+ * request, and a listener with stations asks for nothing here. Which of them are shown, and
+ * for how long, is the screen's business ([com.cascadiacollections.sir.ui.HeldSuggestions]).
+ */
+@Composable
+private fun listenSuggestions(own: List<Station>?): List<Station> =
+    if (wantsListenSuggestions(own)) popularStations() else emptyList()
+
+@Composable
+private fun popularStations(
+    searchViewModel: SearchViewModel = viewModel(factory = SearchViewModel.Factory(AppDirectory.instance))
+): List<Station> {
+    val state by searchViewModel.uiState.collectAsState()
+    return state.popularStations
+}
+
+/**
  * Selects [genre] on the activity's [SearchViewModel], the same instance Browse uses,
  * so the chip confirmed on the welcome is already loaded when that tab appears.
  * Allow-listed again here: this is the last step before a directory lookup.
  */
-internal fun selectBrowseGenre(
-    genre: String,
-    owner: ViewModelStoreOwner,
-    directory: RadioDirectory,
-    shelf: RecentShelfStore
-) {
+internal fun selectBrowseGenre(genre: String, owner: ViewModelStoreOwner, directory: RadioDirectory) {
     val allowed = allowListedGenre(genre) ?: return
     ViewModelProvider(
         owner,
-        SearchViewModel.Factory(directory, shelf)
+        SearchViewModel.Factory(directory)
     )[SearchViewModel::class.java].selectGenre(Tag(allowed))
 }
 
