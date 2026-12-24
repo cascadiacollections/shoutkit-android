@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -39,6 +39,7 @@ import com.cascadiacollections.sir.core.artwork.StationMonogram
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.playback.StreamFailure
 import com.cascadiacollections.sir.ui.icons.Pause
+import com.cascadiacollections.sir.ui.icons.Stop
 
 /**
  * Album art when the iTunes lookup found some, otherwise the station's own artwork,
@@ -56,11 +57,12 @@ internal fun NowPlayingArtwork(
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.size(size).clip(shape)) {
+        // The station's artwork is always underneath, so while a track's art is on its way
+        // (or the system has turned the crossfade off) the square is never empty.
+        StationArtworkImage(station = station, stationName = stationName, size = size)
         Crossfade(targetState = albumArtUrl, label = "nowPlayingArtwork") { url ->
             var albumFailed by remember(url) { mutableStateOf(false) }
-            if (url == null || albumFailed) {
-                StationArtworkImage(station = station, stationName = stationName, size = size)
-            } else {
+            if (url != null && !albumFailed) {
                 AsyncImage(
                     model = sizedRequest(url, size),
                     contentDescription = null,
@@ -82,24 +84,38 @@ internal fun NowPlayingArtwork(
 internal fun StationArtworkImage(station: Station?, stationName: String, size: Dp, modifier: Modifier = Modifier) {
     val favicon = station?.favicon?.takeIf { it.isNotBlank() }
     var faviconFailed by remember(station?.id, favicon) { mutableStateOf(false) }
-    if (favicon == null || faviconFailed) {
+    var faviconLoaded by remember(station?.id, favicon) { mutableStateOf(false) }
+    val monogram: @Composable (Modifier) -> Unit = { monogramModifier ->
         StationMonogramTile(
-            monogram = StationMonogram.of(
-                station?.id,
-                station?.name?.takeIf {
-                    it.isNotBlank()
-                } ?: stationName
-            ),
+            monogram = StationMonogram.of(station?.id, station?.name?.takeIf { it.isNotBlank() } ?: stationName),
             size = size,
-            modifier = modifier
+            modifier = monogramModifier
         )
-    } else {
+    }
+    if (favicon == null || faviconFailed) {
+        monogram(modifier)
+        return
+    }
+    Box(modifier = modifier.size(size)) {
+        // Until the logo has arrived the station is its monogram, never an empty square.
+        if (!faviconLoaded) monogram(Modifier)
         AsyncImage(
             model = sizedRequest(favicon, size),
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            onSuccess = { faviconLoaded = true },
             onError = { faviconFailed = true },
-            modifier = modifier.size(size)
+            // A logo with a transparent background sits on a tile like every other station's
+            // instead of floating on the page.
+            modifier = Modifier
+                .size(size)
+                .then(
+                    if (faviconLoaded) {
+                        Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    } else {
+                        Modifier
+                    }
+                )
         )
     }
 }
@@ -167,8 +183,12 @@ internal fun StreamFailure.displayMessageRes(short: Boolean): Int = when (this) 
 internal val TransportAction.icon: ImageVector
     get() = when (this) {
         TransportAction.PLAY -> Icons.Default.PlayArrow
+
         TransportAction.PAUSE -> Icons.Default.Pause
-        TransportAction.CANCEL -> Icons.Default.Close
+
+        // Stop, not a cross: it stops the attempt, it does not dismiss anything.
+        TransportAction.CANCEL -> Icons.Default.Stop
+
         TransportAction.RETRY -> Icons.Default.Refresh
     }
 

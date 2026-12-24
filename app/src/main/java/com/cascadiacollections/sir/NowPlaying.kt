@@ -3,6 +3,7 @@ package com.cascadiacollections.sir
 import android.os.Bundle
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import com.cascadiacollections.sir.core.directory.GenreCuration
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.playback.StreamFailure
 import java.util.Locale
@@ -101,9 +102,13 @@ fun RadioUiState.trackLine(locale: Locale = Locale.getDefault()): String? {
     }
 }
 
-/** The station's first tag, capitalised — "jazz,smooth jazz" reads as "Jazz". */
+/**
+ * What kind of station it is, capitalised: its first tag that is a genre ("hls,public radio"
+ * reads as "Public radio"), or failing that its first tag.
+ */
 fun Station.genreLabel(locale: Locale = Locale.getDefault()): String? =
-    tagList.firstOrNull()?.replaceFirstChar { it.titlecase(locale) }
+    (GenreCuration.primaryGenre(tagList)?.name ?: tagList.firstOrNull())
+        ?.replaceFirstChar { it.titlecase(locale) }
 
 /**
  * Applies the player's transport state. Buffering only counts while playback is requested,

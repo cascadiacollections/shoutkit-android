@@ -155,6 +155,7 @@
     <!-- Share -->
     <string name="share">Share</string>
     <string name="share_now_playing">Now playing on Shoutkit: %1$s</string>
+    <string name="share_station">Listen to %1$s on Shoutkit</string>
 
     <!-- Track history -->
     <string name="track_history_title">Track history</string>
@@ -300,6 +301,12 @@
     <string name="directory_unavailable">Directory unavailable</string>
     <string name="try_again">Try again</string>
     <string name="showing_saved_stations">Showing saved stations</string>
+
+    <!-- Listen: the listener's own stations under the player -->
     <string name="browse_more_genres">More genres</string>
     <string name="browse_fewer_genres">Fewer genres</string>
+    <string name="your_stations">Your Stations</string>
+    <string name="find_stations">Find stations</string>
+    <!-- Browse: search results the listener already has, then the directory's -->
+    <string name="search_all_stations">All Stations</string>
 </resources>

@@ -124,6 +124,83 @@ class RadioBrowserViewModelLibraryActionsTest {
     }
 
     @Test
+    fun `your stations load as an empty list for a listener with none`() {
+        val vm = RadioBrowserViewModel(EmptyDirectory, repo)
+        coroutineRule.registerViewModel(vm)
+
+        vm.awaitYourStations("loaded") { it != null }
+        assertThat(vm.yourStations.value).isEqualTo(emptyList())
+    }
+
+    @Test
+    fun `your stations stop at the listen tab's limit`() {
+        val vm = viewModel()
+        val many = List(RadioBrowserViewModel.YOUR_STATIONS_LIMIT + 3) { station("s$it") }
+        many.forEach(vm::saveStation)
+        vm.awaitState("all saved") { it.savedStations.size == many.size }
+
+        vm.awaitYourStations("capped") { it?.size == RadioBrowserViewModel.YOUR_STATIONS_LIMIT }
+        assertThat(vm.yourStations.value?.map { it.id })
+            .isEqualTo(many.take(RadioBrowserViewModel.YOUR_STATIONS_LIMIT).map { it.id })
+    }
+
+    @Test
+    fun `the state says which recents are hidden, for the lists that leave them out`() {
+        val vm = viewModel()
+        listOf(a, b).forEach(vm::playStation)
+        vm.awaitState("two recents") { it.recentStations.size == 2 }
+
+        vm.hideRecentStation("a")
+        vm.awaitState("a hidden") { "a" in it.hiddenRecentStationIds }
+
+        assertThat(vm.uiState.value.shownRecentStations.map { it.id }).containsExactly("b")
+        assertThat(vm.uiState.value.recentStations.map { it.id }).containsExactly("b", "a")
+    }
+
+    @Test
+    fun `your stations are the saved ones in order, then unsaved recents, newest first`() {
+        val vm = viewModel()
+        listOf(b, a).forEach(vm::saveStation)
+        vm.awaitState("two saved") { it.savedStations.size == 2 }
+        listOf(a, c, station("d")).forEach(vm::playStation)
+
+        vm.awaitYourStations("saved then recents") { list -> list?.map { it.id } == listOf("b", "a", "d", "c") }
+    }
+
+    @Test
+    fun `hiding takes an unsaved recent out of your stations, undo and replaying bring it back`() {
+        val vm = viewModel()
+        vm.saveStation(a)
+        listOf(b, c).forEach(vm::playStation)
+        vm.awaitYourStations("a, c, b") { list -> list?.map { it.id } == listOf("a", "c", "b") }
+
+        vm.hideRecentStation("b")
+        vm.awaitYourStations("b hidden") { list -> list?.map { it.id } == listOf("a", "c") }
+        // The Library's history keeps it.
+        assertThat(vm.uiState.value.recentStations.map { it.id }).containsExactly("c", "b")
+
+        vm.unhideRecentStation("b")
+        vm.awaitYourStations("b back") { list -> list?.map { it.id } == listOf("a", "c", "b") }
+
+        vm.hideRecentStation("b")
+        vm.awaitYourStations("b hidden again") { list -> list?.map { it.id } == listOf("a", "c") }
+        vm.playStation(b)
+        vm.awaitYourStations("b replayed") { list -> list?.map { it.id } == listOf("a", "b", "c") }
+    }
+
+    @Test
+    fun `hiding never removes a saved station from your stations`() {
+        val vm = viewModel()
+        vm.saveStation(a)
+        vm.playStation(a)
+        vm.awaitYourStations("a") { list -> list?.map { it.id } == listOf("a") }
+
+        vm.hideRecentStation("a")
+        vm.saveStation(b)
+        vm.awaitYourStations("a and b") { list -> list?.map { it.id } == listOf("a", "b") }
+    }
+
+    @Test
     fun `exported backup lists saved stations in order`() {
         val vm = viewModel()
         listOf(b, a).forEach(vm::saveStation)
@@ -142,6 +219,14 @@ class RadioBrowserViewModelLibraryActionsTest {
     private fun RadioBrowserViewModel.awaitState(what: String, predicate: (RadioBrowserUiState) -> Boolean) {
         val deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(5)
         while (!predicate(uiState.value)) {
+            assertThat(System.currentTimeMillis(), name = "timed out waiting for: $what").isLessThan(deadline)
+            Thread.sleep(10)
+        }
+    }
+
+    private fun RadioBrowserViewModel.awaitYourStations(what: String, predicate: (List<Station>?) -> Boolean) {
+        val deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(5)
+        while (!predicate(yourStations.value)) {
             assertThat(System.currentTimeMillis(), name = "timed out waiting for: $what").isLessThan(deadline)
             Thread.sleep(10)
         }

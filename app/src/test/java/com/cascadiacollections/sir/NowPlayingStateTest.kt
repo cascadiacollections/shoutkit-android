@@ -241,6 +241,14 @@ class NowPlayingStateTest {
     }
 
     @Test
+    fun `the genre line skips tags that are not genres, and falls back to the first tag`() {
+        val station = Station(id = "s", name = "Station", url = "https://s", tags = "hls,jazz")
+        assertThat(station.genreLabel(Locale.US)).isEqualTo("Jazz")
+        assertThat(station.copy(tags = "hls,aac").genreLabel(Locale.US)).isEqualTo("Hls")
+        assertThat(station.copy(tags = "").genreLabel(Locale.US)).isNull()
+    }
+
+    @Test
     fun `only stations with an id can be favourited`() {
         assertThat(connected.canFavorite).isFalse()
         assertThat(connected.copy(station = Station(name = "Imported", url = "https://i")).canFavorite).isFalse()

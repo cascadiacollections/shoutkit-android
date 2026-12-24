@@ -145,6 +145,7 @@
     <!-- Share -->
     <string name="share">分享</string>
     <string name="share_now_playing">正在 Shoutkit 上播放：%1$s</string>
+    <string name="share_station">在 Shoutkit 上收听 %1$s</string>
     <string name="track_history_title">播放记录</string>
     <string name="track_history_empty">听过的曲目会显示在这里。</string>
     <string name="copy_track">复制曲目信息</string>
@@ -248,8 +249,6 @@
     <string name="directory_unavailable">电台目录不可用</string>
     <string name="try_again">再试一次</string>
     <string name="showing_saved_stations">正在显示已保存的电台</string>
-    <string name="browse_more_genres">更多类型</string>
-    <string name="browse_fewer_genres">收起类型</string>
     <string name="show_visualizer">显示可视化效果</string>
     <string name="show_visualizer_summary">在“正在播放”页面显示实时音量条。开启系统的“移除动画”设置时会隐藏。</string>
 
@@ -269,4 +268,9 @@
     <string name="report_problem_shared_heading">将要分享的内容</string>
     <string name="report_problem_share">分享</string>
     <string name="report_problem_open_github">打开 GitHub Issue</string>
+    <string name="browse_more_genres">更多类型</string>
+    <string name="browse_fewer_genres">收起类型</string>
+    <string name="your_stations">你的电台</string>
+    <string name="find_stations">查找电台</string>
+    <string name="search_all_stations">全部电台</string>
 </resources>
