@@ -36,11 +36,11 @@ internal object StationDeepLink {
     private val BUNDLED_ID = Regex("^(sir-default|curated-[a-z0-9-]+)$")
     private const val IMPORTED_ID_PREFIX = "imported:"
 
-    /** The station id an [Intent] links to, or null when it isn't a station link. */
+    /** The station id an [Intent] links to, or null when it isn't a valid station link. */
     fun stationId(intent: Intent?): String? {
         val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return null
         if (uri.scheme != SCHEME || uri.host != HOST_STATION) return null
-        return uri.lastPathSegment?.takeIf { it.isNotBlank() }
+        return uri.pathSegments.singleOrNull()?.takeIf(::isValidId)
     }
 
     /**
