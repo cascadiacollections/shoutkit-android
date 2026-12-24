@@ -1,17 +1,22 @@
 package com.cascadiacollections.sir.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import assertk.assertThat
+import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isTrue
 import com.cascadiacollections.sir.BuildConfig
 import com.cascadiacollections.sir.CastFeatureManager
 import com.cascadiacollections.sir.CastModuleState
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
+import com.cascadiacollections.sir.core.playback.SleepTimerDuration
 import com.cascadiacollections.sir.ui.theme.SirTheme
 import io.mockk.every
 import io.mockk.mockk
@@ -52,6 +57,27 @@ class SettingsScreenTest {
             }
         }
         composeRule.onNodeWithText("Sleep Timer").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun `every sleep timer choice is on screen, none past the edge`() {
+        composeRule.setContent {
+            SirTheme {
+                SettingsContent(
+                    settingsRepository = createSettingsRepo(),
+                    castFeatureManager = createMockCastManager()
+                )
+            }
+        }
+        val width = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.right
+        SleepTimerDuration.entries.forEach { duration ->
+            val label = RuntimeEnvironment.getApplication().getString(duration.labelRes)
+            val bounds = composeRule.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertThat(bounds.right).isLessThanOrEqualTo(width)
+        }
+        composeRule.onNodeWithText("Off").assertIsSelected()
+        composeRule.onNodeWithText("15 minutes").assertIsNotSelected()
     }
 
     @Test
