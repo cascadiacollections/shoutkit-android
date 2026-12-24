@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -482,8 +483,15 @@ private fun LazyListScope.librarySavedStations(
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionHeader(stringResource(R.string.saved_stations), Modifier.weight(1f))
             if (savedStations.size > 1) {
-                // Down by half the header's extra top padding, onto the header's own line.
-                TextButton(onClick = onToggleReorder, modifier = Modifier.padding(top = 8.dp)) {
+                // Down by half the header's extra top padding, onto the header's own line. As
+                // tall as a touch target in its own right: a text button's own height falls a
+                // fraction of a dp short of 48, and its node is what a switch or TalkBack acts on.
+                TextButton(
+                    onClick = onToggleReorder,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .heightIn(min = MIN_TOUCH_TARGET)
+                ) {
                     Text(stringResource(if (reordering) R.string.done else R.string.reorder_stations))
                 }
             }
@@ -989,3 +997,6 @@ private fun TopTrackRowPreview() {
         }
     }
 }
+
+/** The least a control may measure in either direction and still be easy to hit. */
+private val MIN_TOUCH_TARGET = 48.dp
