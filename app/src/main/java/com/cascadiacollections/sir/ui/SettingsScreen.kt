@@ -5,11 +5,12 @@ package com.cascadiacollections.sir.ui
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -28,7 +31,9 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -142,7 +147,7 @@ fun SettingsContent(
         // Sleep Timer
         SettingsSectionHeading(
             text = stringResource(R.string.sleep_timer),
-            padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 4.dp)
+            padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp)
         )
         ChoiceChipRow(
             options = SleepTimerDuration.entries,
@@ -156,7 +161,7 @@ fun SettingsContent(
         // Equalizer
         SettingsSectionHeading(
             text = stringResource(R.string.equalizer),
-            padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 4.dp)
+            padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp)
         )
         // A chip per preset. While the sliders hold a curve of the listener's own, none is
         // selected and "Custom" leads the row; picking a preset replaces that curve.
@@ -588,11 +593,13 @@ internal fun EqualizerBandSliders(
 }
 
 /**
- * One choice out of a few, as a row of chips that scrolls sideways when it runs out of width:
- * every option is visible and one tap away, where a dropdown hid them behind a field.
- * [leadingLabel], when set, is a selected chip ahead of the options for a state none of them
- * names (the equalizer's "Custom").
+ * One choice out of a few, as chips that wrap onto as many rows as they need: every option is
+ * on screen and one tap away, where a dropdown hid them behind a field and a row that scrolled
+ * sideways hid the last of them past the edge. The selected chip carries a check mark, so the
+ * choice does not rest on its tint. [leadingLabel], when set, is a selected chip ahead of the
+ * options for a state none of them names (the equalizer's "Custom").
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> ChoiceChipRow(
     options: List<T>,
@@ -602,24 +609,33 @@ private fun <T> ChoiceChipRow(
     modifier: Modifier = Modifier,
     leadingLabel: String? = null
 ) {
-    Row(
+    FlowRow(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (leadingLabel != null) {
-            FilterChip(selected = true, onClick = {}, label = { Text(leadingLabel) })
+            ChoiceChip(text = leadingLabel, isSelected = true, onClick = {})
         }
         options.forEach { option ->
-            FilterChip(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                label = { Text(label(option)) }
-            )
+            ChoiceChip(text = label(option), isSelected = option == selected, onClick = { onSelect(option) })
         }
     }
+}
+
+@Composable
+private fun ChoiceChip(text: String, isSelected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = isSelected,
+        onClick = onClick,
+        label = { Text(text) },
+        leadingIcon = if (isSelected) {
+            { Icon(Icons.Default.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }
+        } else {
+            null
+        }
+    )
 }
 
 /**
@@ -658,7 +674,7 @@ private fun SettingsPreview() {
         ) {
             SettingsSectionHeading(
                 text = stringResource(R.string.sleep_timer),
-                padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 4.dp)
+                padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp)
             )
             ChoiceChipRow(
                 options = SleepTimerDuration.entries,
@@ -669,7 +685,7 @@ private fun SettingsPreview() {
             Spacer(modifier = Modifier.height(16.dp))
             SettingsSectionHeading(
                 text = stringResource(R.string.equalizer),
-                padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 4.dp)
+                padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp)
             )
             ChoiceChipRow(
                 options = EqualizerPreset.entries,

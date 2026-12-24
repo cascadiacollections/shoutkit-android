@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.cascadiacollections.sir.PlaybackStatus
@@ -63,13 +64,26 @@ fun StationRow(
         ),
         supportingContent = when {
             isPlaying -> {
-                { Text(stringResource(selectedLabel)) }
+                {
+                    Text(
+                        text = stringResource(selectedLabel),
+                        // A failure in the error colour, as on the player and its tile.
+                        color = if (playback == PlaybackStatus.FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            Color.Unspecified
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             subtitle.isNullOrEmpty() -> null
 
             else -> {
-                { Text(subtitle) }
+                // Two lines, so "Genre · 128 kbps" is whole at large text sizes too.
+                { Text(subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         },
         leadingContent = {
@@ -83,9 +97,13 @@ fun StationRow(
         },
         trailingContent = trailing
     ) {
+        // Two lines at most: some directory entries are a paragraph of keywords, and one of
+        // those used to take most of a screen.
         Text(
             text = station.name,
-            color = if (isPlaying) MaterialTheme.colorScheme.primary else Color.Unspecified
+            color = if (isPlaying) MaterialTheme.colorScheme.primary else Color.Unspecified,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

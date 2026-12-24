@@ -11,15 +11,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -64,12 +66,7 @@ fun MiniPlayer(
     val isIdle = !state.isConnected
     val stationName = state.station?.name?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.station_name)
-    val failure = state.displayedFailure
-    val subtitle = when (state.status) {
-        PlaybackStatus.FAILED -> failure?.let { stringResource(it.displayMessageRes(short = true)) }
-        PlaybackStatus.RECONNECTING -> stringResource(R.string.stream_reconnecting)
-        else -> null
-    } ?: state.trackLine() ?: stringResource(R.string.track_live_radio)
+    val subtitle = miniPlayerSubtitle(state)
     val action = state.transportAction
 
     Surface(
@@ -89,19 +86,20 @@ fun MiniPlayer(
                     albumArtUrl = state.albumArtUrl,
                     station = state.station,
                     stationName = stationName,
-                    size = 40.dp,
-                    shape = RoundedCornerShape(8.dp)
+                    size = 48.dp,
+                    shape = RoundedCornerShape(12.dp)
                 )
                 // One accessibility element: "<station>, <track or status>".
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 12.dp)
+                        // The end gap keeps a long track line off the level bars beside it.
+                        .padding(start = 12.dp, end = 8.dp)
                         .semantics(mergeDescendants = true) {}
                 ) {
                     Text(
                         text = stationName,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         color = if (isIdle) {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
@@ -122,28 +120,18 @@ fun MiniPlayer(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                // Five bars folded from the same 24-band stream Now Playing draws, as in the
-                // iOS mini player (spec, "Compact meters"). Hidden by the Settings switch or
-                // when the system removes animations.
-                if (showVisualizer && !rememberReduceMotion()) {
-                    LiveLevelMeter(
-                        active = state.status == PlaybackStatus.LIVE,
-                        levels = audioLevels,
-                        modifier = Modifier.size(width = 22.dp, height = 16.dp),
-                        displayBandCount = MINI_METER_BARS,
-                        showPeaks = false,
-                        barSpacing = 2.dp,
-                        minimumBarHeight = 2.dp
-                    )
-                }
+                if (showVisualizer && state.status == PlaybackStatus.LIVE) MiniMeter(audioLevels)
                 // The label names the action ("Pause"); the state says what is happening now.
                 val playbackState = stringResource(state.transportStateRes)
-                IconButton(
+                // Filled in the primary colour: the bar's one action, as on the Listen tab.
+                FilledIconButton(
                     onClick = onToggle,
                     enabled = !isIdle,
-                    modifier = Modifier.semantics {
-                        if (!isIdle) stateDescription = playbackState
-                    }
+                    modifier = Modifier
+                        .padding(start = 8.dp, end = 12.dp)
+                        .semantics {
+                            if (!isIdle) stateDescription = playbackState
+                        }
                 ) {
                     Icon(
                         imageVector = action.icon,
@@ -162,6 +150,45 @@ fun MiniPlayer(
             }
         }
     }
+}
+
+/** What the mini player says under the station's name: the state when there is one to tell, else the track. */
+@Composable
+@ReadOnlyComposable
+private fun miniPlayerSubtitle(state: RadioUiState): String {
+    val status = when (state.status) {
+        PlaybackStatus.FAILED -> state.displayedFailure?.let { stringResource(it.displayMessageRes(short = true)) }
+
+        PlaybackStatus.RECONNECTING -> stringResource(R.string.stream_reconnecting)
+
+        // In words too: the bar along the top edge is thin, and still when animations are off.
+        PlaybackStatus.CONNECTING -> stringResource(R.string.status_connecting).takeIf { state.isConnected }
+
+        else -> null
+    }
+    return status ?: state.trackLine() ?: stringResource(R.string.track_live_radio)
+}
+
+/**
+ * Five bars folded from the same 24-band stream Now Playing draws (spec, "Compact meters"),
+ * shown only while there is sound: at rest they were a row of dots that read as a loading mark.
+ * Left out when the system removes animations, and at large text sizes, where the station
+ * name needs the width.
+ */
+@Composable
+private fun MiniMeter(audioLevels: Flow<AudioLevels>) {
+    val reduceMotion = rememberReduceMotion()
+    val largeText = LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE
+    if (reduceMotion || largeText) return
+    LiveLevelMeter(
+        active = true,
+        levels = audioLevels,
+        modifier = Modifier.size(width = 22.dp, height = 16.dp),
+        displayBandCount = MINI_METER_BARS,
+        showPeaks = false,
+        barSpacing = 2.dp,
+        minimumBarHeight = 2.dp
+    )
 }
 
 /** The mini player's bar count, as on iOS. */

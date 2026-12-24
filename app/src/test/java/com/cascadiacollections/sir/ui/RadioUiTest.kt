@@ -240,16 +240,17 @@ class RadioUiTest {
     }
 
     @Test
-    fun `apple music overflow only appears with a track page`() {
+    fun `the overflow always opens, and its Apple Music entry waits for a track page`() {
         var url by mutableStateOf<String?>(null)
         composeRule.setContent {
             SirTheme {
                 NowPlayingOverflow(trackViewUrl = url)
             }
         }
-        composeRule.onNodeWithContentDescription("More options").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("More options").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("Open in Apple Music").assertIsNotEnabled()
         url = "https://music.apple.com/us/album/x"
-        composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.onNodeWithText("Open in Apple Music").assertIsEnabled()
         composeRule.onNodeWithText("Open in Apple Music").assertIsDisplayed()
     }
 

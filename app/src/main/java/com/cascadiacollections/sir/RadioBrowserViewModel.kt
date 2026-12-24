@@ -14,8 +14,11 @@ import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -33,11 +36,21 @@ data class RadioBrowserUiState(
     val savedStations: List<Station> = emptyList(),
     /** Recently played stations ordered newest first. */
     val recentStations: List<Station> = emptyList(),
+    /** Ids of recents the listener hid from "Recently Played" (the Library's history keeps them). */
+    val hiddenRecentStationIds: Set<String> = emptySet(),
     /** Directory ID of the currently selected station, or `null` for the built-in stream. */
     val selectedStationId: String? = null,
     /** Persisted Recently Heard tracks, newest first. */
     val heardTracks: List<HeardTrack> = emptyList()
-)
+) {
+    /** [recentStations] without the ones hidden from "Recently Played": what the recents lists show. */
+    val shownRecentStations: List<Station>
+        get() = if (hiddenRecentStationIds.isEmpty()) {
+            recentStations
+        } else {
+            recentStations.filterNot { it.id in hiddenRecentStationIds }
+        }
+}
 
 /** Outcome of [RadioBrowserViewModel.importPlaylist], reported back to the UI for a toast. */
 sealed interface PlaylistImportResult {
@@ -68,6 +81,23 @@ class RadioBrowserViewModel(
     /** Reactive snapshot of browser search results, library collections, and track history. */
     val uiState: StateFlow<RadioBrowserUiState> = _uiState.asStateFlow()
 
+    /**
+     * The Listen tab's "Your stations": favourites in the listener's own order, then recently
+     * played stations that are not saved, newest first, minus the ones hidden from the recents.
+     * The same rule Android Auto's "Your Stations" uses ([AutoBrowseTree.yourStations]), so the
+     * phone and the car list the same stations in the same order.
+     *
+     * `null` until the saved stations, recents and hidden ids have all been read, so the
+     * screen can tell "nothing yet" from "still loading" and never flashes its empty state.
+     */
+    val yourStations: StateFlow<List<Station>?> = combine(
+        settingsRepository.savedStations,
+        settingsRepository.recentStations,
+        settingsRepository.hiddenRecentStationIds
+    ) { saved, recents, hidden ->
+        AutoBrowseTree.yourStations(saved, recents, hidden, YOUR_STATIONS_LIMIT)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     /** The in-flight browse seed, cancelled as soon as the user runs a real search. */
     private var seedJob: Job? = null
 
@@ -89,6 +119,11 @@ class RadioBrowserViewModel(
         viewModelScope.launch {
             settingsRepository.recentStations.collect { stations ->
                 _uiState.update { it.copy(recentStations = stations) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.hiddenRecentStationIds.collect { ids ->
+                _uiState.update { it.copy(hiddenRecentStationIds = ids) }
             }
         }
         viewModelScope.launch {
@@ -262,6 +297,23 @@ class RadioBrowserViewModel(
         }
     }
 
+    /**
+     * Takes the recently played station with [stationId] out of "Your stations" (and Android
+     * Auto's list). The Library's history keeps it, and playing it again brings it back.
+     */
+    fun hideRecentStation(stationId: String) {
+        viewModelScope.launch {
+            settingsRepository.hideRecentStation(stationId)
+        }
+    }
+
+    /** Undoes [hideRecentStation]. */
+    fun unhideRecentStation(stationId: String) {
+        viewModelScope.launch {
+            settingsRepository.unhideRecentStation(stationId)
+        }
+    }
+
     /** Clears all recently played stations from persisted history. */
     fun clearRecentStations() {
         viewModelScope.launch {
@@ -377,6 +429,11 @@ class RadioBrowserViewModel(
 
     /** Renders the current saved stations as M3U text for export/backup. */
     fun exportPlaylist(): String = PlaylistCodec.toM3u(_uiState.value.savedStations)
+
+    companion object {
+        /** How many stations the Listen tab offers: enough for a few screens, not the whole library. */
+        const val YOUR_STATIONS_LIMIT: Int = 24
+    }
 
     /** [ViewModelProvider.Factory] constructing [RadioBrowserViewModel] with explicit dependencies. */
     class Factory(

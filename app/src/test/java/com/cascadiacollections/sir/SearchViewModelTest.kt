@@ -3,6 +3,7 @@ package com.cascadiacollections.sir
 import androidx.lifecycle.SavedStateHandle
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.containsNone
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
@@ -49,8 +50,45 @@ class SearchViewModelTest {
         val state = vm.uiState.value
         assertThat(state.phase).isEqualTo(SearchPhase.Idle)
         assertThat(state.popularStations).containsExactly(POPULAR)
-        assertThat(state.genres).containsExactly(Tag("synthwave", 12))
+        assertThat(state.genres.first()).isEqualTo(Tag("techno", 12))
         assertThat(state.showsGenres).isTrue()
+    }
+
+    @Test
+    fun `places and filler in the live tag list are not offered as genres`() = test {
+        directory.topTagsResult = Result.success(
+            listOf(Tag("pop", 9), Tag("usa", 8), Tag("music", 7), Tag("south-america", 6), Tag("jazz", 5))
+        )
+        val vm = viewModel()
+        runCurrent()
+
+        val names = vm.uiState.value.genres.map { it.name }
+        assertThat(names.take(2)).containsExactly("pop", "jazz")
+        assertThat(names).containsNone("usa", "music", "south-america")
+    }
+
+    @Test
+    fun `a typed name lists station names ahead of keyword lists`() = test {
+        val keywords = "JAZZ - Smooth Jazz, Lounge, Chill, Bossa Nova and the Best Jazz Hits 24/7 Online"
+        directory.searchResult = { Result.success(listOf(station(keywords), station("Radio Swiss Jazz"))) }
+        val vm = viewModel()
+        vm.onQueryChange("jazz")
+        settle()
+
+        val phase = vm.uiState.value.phase as SearchPhase.Results
+        assertThat(phase.stations.map { it.name }).containsExactly("Radio Swiss Jazz", keywords)
+    }
+
+    @Test
+    fun `a genre's stations keep the directory's order`() = test {
+        val keywords = "JAZZ - Smooth Jazz, Lounge, Chill, Bossa Nova and the Best Jazz Hits 24/7 Online"
+        directory.tagResult = { Result.success(listOf(station(keywords), station("Radio Swiss Jazz"))) }
+        val vm = viewModel()
+        vm.selectGenre(Tag("jazz"))
+        runCurrent()
+
+        val phase = vm.uiState.value.phase as SearchPhase.Results
+        assertThat(phase.stations.map { it.name }).containsExactly(keywords, "Radio Swiss Jazz")
     }
 
     @Test
@@ -296,15 +334,15 @@ class SearchViewModelTest {
         runCurrent()
         assertThat(vm.uiState.value.genres).isEqualTo(Tag.CURATED)
 
-        directory.topTagsResult = Result.success(listOf(Tag("synthwave", 12)))
+        directory.topTagsResult = Result.success(listOf(Tag("techno", 12)))
         vm.retryFailed()
         runCurrent()
-        assertThat(vm.uiState.value.genres).containsExactly(Tag("synthwave", 12))
+        assertThat(vm.uiState.value.genres.first()).isEqualTo(Tag("techno", 12))
 
         directory.topTagsResult = Result.failure(RuntimeException("not asked again"))
         vm.retryFailed()
         runCurrent()
-        assertThat(vm.uiState.value.genres).containsExactly(Tag("synthwave", 12))
+        assertThat(vm.uiState.value.genres.first()).isEqualTo(Tag("techno", 12))
         assertThat(directory.topTagsCalls).isEqualTo(2)
     }
 
@@ -422,7 +460,7 @@ class SearchViewModelTest {
         var tagResult: (String) -> Result<List<Station>> = {
             Result.success(listOf(station("tag $it")))
         }
-        var topTagsResult: Result<List<Tag>> = Result.success(listOf(Tag("synthwave", 12)))
+        var topTagsResult: Result<List<Tag>> = Result.success(listOf(Tag("techno", 12)))
 
         override suspend fun search(query: StationQuery): Result<List<Station>> =
             search(query, StationSearchFilters.NONE)

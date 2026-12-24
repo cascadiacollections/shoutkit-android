@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEqualTo
 import assertk.assertions.isLessThan
 import assertk.assertions.isTrue
 import com.cascadiacollections.sir.SearchUiState
@@ -26,8 +27,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The browse tab's idle Listen Now page: Recently Played shelf, genres, Popular grid. */
-// A phone-sized screen, so the grid lays out two columns as on a device.
+/** The browse tab's idle page: genres, then the Popular grid. */
+// A phone-sized screen, so the grid lays out three columns as on a device.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class ListenNowContentTest {
@@ -36,8 +37,6 @@ class ListenNowContentTest {
     val composeRule = createComposeRule()
 
     private val played = mutableListOf<String>()
-    private val hidden = mutableListOf<String>()
-    private val undone = mutableListOf<String>()
     private val toggled = mutableListOf<Pair<String, Boolean>>()
     private var retriedPopular = false
 
@@ -58,39 +57,43 @@ class ListenNowContentTest {
                     onRetry = {},
                     onPlay = { played += it.id },
                     onToggleSaved = { s, isSaved -> toggled += s.id to isSaved },
-                    onRetryPopular = { retriedPopular = true },
-                    onHideRecent = { hidden += it.id },
-                    onUndoHideRecent = { undone += it.id }
+                    onRetryPopular = { retriedPopular = true }
                 )
             }
         }
     }
 
     @Test
-    fun `the shelf, genres and titled grid appear in order`() {
-        setContent(
-            SearchUiState(
-                recentShelf = listOf(station("r", "Recent One")),
-                popularStations = listOf(station("p", "Pop One"))
-            )
-        )
+    fun `genres come before the titled grid, with nothing of the listener's own above them`() {
+        setContent(SearchUiState(popularStations = listOf(station("p", "Pop One"))))
 
-        val shelfTop = composeRule.onNodeWithText("Recently Played").fetchSemanticsNode().boundsInRoot.top
         val genresTop = composeRule.onNodeWithText("Browse by Genre").fetchSemanticsNode().boundsInRoot.top
-        val popularTop = composeRule.onNodeWithText("Popular stations").fetchSemanticsNode().boundsInRoot.top
-        assertThat(shelfTop).isLessThan(genresTop)
+        val popularTop = composeRule.onNodeWithText("Popular Stations").fetchSemanticsNode().boundsInRoot.top
         assertThat(genresTop).isLessThan(popularTop)
+        composeRule.onNodeWithText("Recently Played").assertDoesNotExist()
         composeRule.onNodeWithText("Pop One").assertIsDisplayed()
     }
 
     @Test
     fun `tapping a tile plays it`() {
-        setContent(SearchUiState(recentShelf = listOf(station("r")), popularStations = listOf(station("p"))))
+        setContent(SearchUiState(popularStations = listOf(station("p"), station("q"))))
 
-        composeRule.onNodeWithTag(ListenNowTestTags.recentTile("r")).performClick()
         composeRule.onNodeWithTag(ListenNowTestTags.popularTile("p")).performClick()
+        composeRule.onNodeWithTag(ListenNowTestTags.popularTile("q")).performClick()
 
-        assertThat(played).containsExactly("r", "p")
+        assertThat(played).containsExactly("p", "q")
+    }
+
+    @Test
+    fun `a phone shows three stations across`() {
+        setContent(SearchUiState(popularStations = List(6) { station("s$it") }))
+
+        fun top(id: String) =
+            composeRule.onNodeWithTag(ListenNowTestTags.popularTile(id)).fetchSemanticsNode().boundsInRoot.top
+
+        assertThat(top("s1")).isEqualTo(top("s0"))
+        assertThat(top("s2")).isEqualTo(top("s0"))
+        assertThat(top("s0")).isLessThan(top("s3"))
     }
 
     @Test
@@ -103,43 +106,18 @@ class ListenNowContentTest {
     }
 
     @Test
-    fun `hiding from the shelf offers undo`() {
-        setContent(SearchUiState(recentShelf = listOf(station("r"))))
-
-        composeRule.onNodeWithTag(ListenNowTestTags.recentTile("r")).performTouchInput {
-            longClick()
-        }
-        composeRule.onNodeWithText("Hide from Recently Played").performClick()
-        assertThat(hidden).containsExactly("r")
-
-        composeRule.onNodeWithText("Removed").assertIsDisplayed()
-        composeRule.onNodeWithText("Undo").performClick()
-        composeRule.waitForIdle()
-        assertThat(undone).containsExactly("r")
-    }
-
-    @Test
     fun `long-press actions are also accessibility actions`() {
-        setContent(SearchUiState(recentShelf = listOf(station("r")), popularStations = listOf(station("p"))))
+        setContent(SearchUiState(popularStations = listOf(station("p"))))
 
-        fun actionsOf(tag: String) =
-            composeRule.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.CustomActions]
-
-        // Each tile's own action first, then the automation link and home-screen shortcut.
-        val recentActions = actionsOf(ListenNowTestTags.recentTile("r"))
-        assertThat(recentActions.map { it.label })
-            .containsExactly("Hide from Recently Played", "Copy automation link", "Add to home screen")
-        val popularActions = actionsOf(ListenNowTestTags.popularTile("p"))
-        assertThat(popularActions.map { it.label })
+        // The tile's own action first, then the automation link and home-screen shortcut.
+        val actions = composeRule.onNodeWithTag(ListenNowTestTags.popularTile("p"))
+            .fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertThat(actions.map { it.label })
             .containsExactly("Add to My Stations", "Copy automation link", "Add to home screen")
-        val hide = recentActions.first()
-        val save = popularActions.first()
 
         composeRule.runOnIdle {
-            val _ = hide.action()
-            save.action()
+            val _ = actions.first().action()
         }
-        assertThat(hidden).containsExactly("r")
         assertThat(toggled).containsExactly("p" to false)
     }
 
@@ -179,7 +157,7 @@ class ListenNowContentTest {
     fun `a failed refresh over shown stations keeps them with a notice`() {
         setContent(SearchUiState(popularLoadFailed = true, popularStations = listOf(station("p", "Kept"))))
 
-        composeRule.onNodeWithText("Showing saved stations").assertIsDisplayed()
+        composeRule.onNodeWithText("Showing stations from your last visit").assertIsDisplayed()
         composeRule.onNodeWithText("Kept").assertIsDisplayed()
         composeRule.onNodeWithText("Directory unavailable").assertDoesNotExist()
     }
