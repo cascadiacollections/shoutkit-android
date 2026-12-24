@@ -92,6 +92,7 @@
     <string name="save_station">Save station</string>
     <string name="remove_station">Remove station</string>
     <string name="library_empty">Stations you save or play will show up here.</string>
+    <string name="your_stations_next_visit">Stations you play will be here next time.</string>
     <string name="browse_genres_header">Browse by Genre</string>
     <string name="popular_stations">Popular Stations</string>
     <string name="tv_stop">Stop</string>

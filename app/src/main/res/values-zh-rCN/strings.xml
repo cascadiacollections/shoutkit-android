@@ -86,6 +86,7 @@
     <string name="save_station">保存电台</string>
     <string name="remove_station">移除电台</string>
     <string name="library_empty">你保存或播放过的电台会显示在这里。</string>
+    <string name="your_stations_next_visit">你播放过的电台下次会显示在这里。</string>
     <string name="browse_genres_header">按风格浏览</string>
     <string name="popular_stations">热门电台</string>
     <string name="tv_stop">停止</string>

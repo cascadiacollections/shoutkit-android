@@ -229,11 +229,16 @@ internal fun yourStationActions(
 internal fun suggestionActions(station: Station, onSave: () -> Unit): List<TileAction> =
     listOf(TileAction(stringResource(R.string.add_to_my_stations), onSave)) + stationAutomationActions(station)
 
-/** Nothing saved and nothing played yet: say so. Suggestions and "Find stations" follow it. */
+/**
+ * Nothing saved and nothing played yet: say so. Suggestions and "Find stations" follow it.
+ * [playedThisVisit]: the listener has just played or saved a suggestion, which stays where it
+ * was tapped until the screen is next opened, so the sentence says when it will be here
+ * instead of going on promising what has visibly not happened.
+ */
 @Composable
-internal fun YourStationsEmpty(modifier: Modifier = Modifier) {
+internal fun YourStationsEmpty(modifier: Modifier = Modifier, playedThisVisit: Boolean = false) {
     Text(
-        text = stringResource(R.string.library_empty),
+        text = stringResource(if (playedThisVisit) R.string.your_stations_next_visit else R.string.library_empty),
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier

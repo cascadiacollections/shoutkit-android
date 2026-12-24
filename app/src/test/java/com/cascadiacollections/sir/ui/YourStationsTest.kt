@@ -461,18 +461,29 @@ class YourStationsTest {
     }
 
     @Test
-    @Config(sdk = [34], qualifiers = "w360dp-h740dp")
-    fun `on a narrow phone a failure takes the name's second line, not more height`() {
+    fun `a failure leaves the station's name both its lines`() {
         val long = station("long", "Radio Paradise Main Mix 320k AAC")
         stations = listOf(long)
-        state = RadioUiState(isConnected = true, isPlaying = true, station = long, trackTitle = "Song")
-        setContent()
-        val before = top("long")
-
         state = RadioUiState(isConnected = true, isError = true, station = long, failure = StreamFailure.Unplayable)
+        setContent()
+
+        // The name says which station failed; on a narrow phone the message may take a third line.
+        assertThat(maxLinesOf("Radio Paradise Main Mix 320k AAC")).isEqualTo(2)
+        composeRule.onNodeWithText("The stream stopped unexpectedly. Tap to retry.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a new listener who plays a suggestion is told when it will be among their stations`() {
+        suggestions = List(6) { station("p$it") }
+        setContent()
+        composeRule.onNodeWithText("Stations you save or play will show up here.").assertIsDisplayed()
+
+        // Played: theirs now, but held where it was tapped for the rest of the visit.
+        stations = listOf(station("p2"))
         composeRule.waitForIdle()
 
-        assertThat(top("long")).isEqualTo(before)
-        composeRule.onNodeWithText("The stream stopped unexpectedly. Tap to retry.").assertIsDisplayed()
+        composeRule.onNodeWithText("Stations you save or play will show up here.").assertDoesNotExist()
+        composeRule.onNodeWithText("Stations you play will be here next time.").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(YourStationsTestTags.tile("p2")).assertCountEquals(1)
     }
 }

@@ -87,11 +87,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -263,6 +261,7 @@ fun ListenScreen(
     val yourStations = YourStationsSlot(
         stations = shown.own,
         suggestions = shown.suggestions,
+        ownAmongSuggestions = shown.ownAmongSuggestions,
         savedStationIds = savedStationIds,
         hideableStationIds = hideableStationIds,
         selectedStationId = state.station?.id,
@@ -302,8 +301,12 @@ fun ListenScreen(
     }
 }
 
-/** What the listen tab lists: the listener's [own] stations (`null` while being read) and [suggestions]. */
-private class ListenStations(val own: List<Station>?, val suggestions: List<Station>)
+/**
+ * What the listen tab lists: the listener's [own] stations (`null` while being read) and
+ * [suggestions]. [ownAmongSuggestions] is true when the listener has stations but every one of
+ * them is being shown where it was offered, among the suggestions.
+ */
+private class ListenStations(val own: List<Station>?, val suggestions: List<Station>, val ownAmongSuggestions: Boolean)
 
 /**
  * [stations] and [suggestions] held still for one visit of the screen: tiles keep their
@@ -322,7 +325,12 @@ private fun rememberListenStations(stations: List<Station>?, suggestions: List<S
         val settled = stations?.let { list -> order.settle(list) { it.id } }
         val offered = if (settled == null) emptyList() else held.hold(settled, suggestions)
         val offeredIds = offered.mapTo(HashSet()) { it.id }
-        ListenStations(own = settled?.filterNot { it.id in offeredIds }, suggestions = offered)
+        val own = settled?.filterNot { it.id in offeredIds }
+        ListenStations(
+            own = own,
+            suggestions = offered,
+            ownAmongSuggestions = own?.isEmpty() == true && !settled.isNullOrEmpty()
+        )
     }
 }
 
@@ -417,6 +425,7 @@ private fun TwoPaneListen(
 private class YourStationsSlot(
     val stations: List<Station>?,
     val suggestions: List<Station>,
+    val ownAmongSuggestions: Boolean,
     val savedStationIds: Set<String>,
     val hideableStationIds: Set<String>,
     val selectedStationId: String?,
@@ -461,7 +470,7 @@ private fun YourStationsGrid(
         }
         if (stations.isEmpty()) {
             // Under the heading, so "here" in "will show up here" has something to point at.
-            item(key = "empty", span = fullSpan) { YourStationsEmpty() }
+            item(key = "empty", span = fullSpan) { YourStationsEmpty(playedThisVisit = slot.ownAmongSuggestions) }
         }
         // Keys carry a prefix: an id is whatever a directory or an imported backup says it is,
         // and one that matched a fixed key ("player") would be a duplicate key, which crashes.
@@ -739,8 +748,9 @@ private fun StatusRow(
  *
  * With [reserveLines] the block is always as tall as two lines of name over two of track, so
  * the card is the same height for every station and state and tapping a tile does not move
- * the grid under the thumb that tapped it. A failure is never cut short: one that needs more
- * than two lines takes the name's second line, and only past that does the card grow.
+ * the grid under the thumb that tapped it. A failure is never cut short and never takes a
+ * line from the name, which says which station failed: where the message needs a third line
+ * under a two-line name (a narrow phone), the card grows by that line.
  */
 @Composable
 private fun NameAndTrack(
@@ -758,18 +768,18 @@ private fun NameAndTrack(
     val underStyle = (if (large) typography.bodyLarge else typography.bodyMedium).copy(textAlign = textAlign)
     val message = failure?.let { stringResource(it.displayMessageRes(short = false)) }
     val reserved = if (reserveLines) Modifier.heightIn(min = nameAndTrackHeight(nameStyle, underStyle)) else Modifier
-    BoxWithConstraints(modifier = Modifier.semantics(mergeDescendants = true) {}) {
-        val nameLines = nameLines(message.takeIf { reserveLines }, underStyle, constraints.maxWidth)
-        Column(modifier = reserved, horizontalAlignment = alignment) {
-            Text(
-                text = stationName,
-                style = nameStyle,
-                textAlign = textAlign,
-                maxLines = nameLines,
-                overflow = TextOverflow.Ellipsis
-            )
-            TrackOrFailure(trackLine = trackLine, failureMessage = message, supporting = supporting, style = underStyle)
-        }
+    Column(
+        modifier = reserved.semantics(mergeDescendants = true) {},
+        horizontalAlignment = alignment
+    ) {
+        Text(
+            text = stationName,
+            style = nameStyle,
+            textAlign = textAlign,
+            maxLines = NAME_LINES,
+            overflow = TextOverflow.Ellipsis
+        )
+        TrackOrFailure(trackLine = trackLine, failureMessage = message, supporting = supporting, style = underStyle)
     }
 }
 
@@ -784,26 +794,6 @@ private fun TrackOrFailure(trackLine: String, failureMessage: String?, supportin
         maxLines = if (failureMessage == null) TRACK_LINES else FAILURE_MAX_LINES,
         overflow = TextOverflow.Ellipsis
     )
-}
-
-/**
- * How many lines the station's name may take over [failureMessage]: both of its own, unless the
- * message needs more than the track's lines, when it gives one up. Known before layout, so the
- * line is given up in the same frame, not the next.
- */
-@Composable
-private fun nameLines(failureMessage: String?, messageStyle: TextStyle, maxWidthPx: Int): Int {
-    if (failureMessage == null) return NAME_LINES
-    return if (rememberLineCount(failureMessage, messageStyle, maxWidthPx) > TRACK_LINES) 1 else NAME_LINES
-}
-
-/** How many lines [text] takes in [style] at [maxWidthPx], measured without laying it out. */
-@Composable
-private fun rememberLineCount(text: String, style: TextStyle, maxWidthPx: Int): Int {
-    val measurer = rememberTextMeasurer()
-    return remember(text, style, maxWidthPx, measurer) {
-        measurer.measure(text = text, style = style, constraints = Constraints(maxWidth = maxWidthPx)).lineCount
-    }
 }
 
 /** The height of [NAME_LINES] lines of [name] over [TRACK_LINES] of [under], which follows the font scale. */
