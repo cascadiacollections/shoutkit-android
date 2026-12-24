@@ -35,11 +35,7 @@ object PlaylistCodec {
             when {
                 line.isEmpty() || line.equals("#EXTM3U", ignoreCase = true) -> Unit
 
-                line.startsWith("#EXTINF:", ignoreCase = true) -> {
-                    pendingName = line.substringAfter(',', missingDelimiterValue = "").trim().ifBlank {
-                        null
-                    }
-                }
+                line.startsWith("#EXTINF:", ignoreCase = true) -> pendingName = extInfTitle(line)
 
                 line.startsWith("#") -> Unit
 
@@ -53,6 +49,18 @@ object PlaylistCodec {
             }
         }
         return stations
+    }
+
+    /** The title starts at the first comma outside double-quoted EXTINF attributes. */
+    private fun extInfTitle(line: String): String? {
+        var inQuotes = false
+        for ((index, char) in line.withIndex()) {
+            when (char) {
+                '"' -> inQuotes = !inQuotes
+                ',' -> if (!inQuotes) return line.substring(index + 1).trim().ifBlank { null }
+            }
+        }
+        return null
     }
 
     /** Parses PLS (`[playlist]` INI-style) text into stations; entries as [parseM3u] keeps them. */
