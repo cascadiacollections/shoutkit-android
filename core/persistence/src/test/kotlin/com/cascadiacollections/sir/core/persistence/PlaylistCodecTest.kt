@@ -30,6 +30,21 @@ class PlaylistCodecTest {
     }
 
     @Test
+    fun `M3U titles start after commas in quoted EXTINF attributes`() {
+        val text = """
+            #EXTM3U
+            #EXTINF:-1 tvg-name="Radio, One" group-title="Jazz, Soul",Radio One, Live
+            https://example.com/a
+            #EXTINF:-1 tvg-name="Radio, Two",
+            https://example.com/radio-two
+        """.trimIndent()
+
+        val stations = PlaylistCodec.parseM3u(text)
+
+        assertThat(stations.map { it.name }).containsExactly("Radio One, Live", "radio-two")
+    }
+
+    @Test
     fun `M3U entries without EXTINF fall back to the URL's last path segment`() {
         val text = "#EXTM3U\nhttps://example.com/stream-a"
 
