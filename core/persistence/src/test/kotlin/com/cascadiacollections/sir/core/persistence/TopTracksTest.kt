@@ -84,6 +84,22 @@ class TopTracksTest {
     }
 
     @Test
+    fun `a separator in metadata does not merge distinct title and artist pairs`() {
+        val history = listOf(
+            heard("Medley\u001FReprise", artist = "Band", at = now - 2),
+            heard("Medley", artist = "Reprise\u001FBand", at = now - 1),
+            heard("medley\u001Freprise", artist = "band", at = now)
+        )
+
+        val top = rank(history)
+        assertThat(top.map { it.title to it.artist }).containsExactly(
+            "medley\u001Freprise" to "band",
+            "Medley" to "Reprise\u001FBand"
+        )
+        assertThat(top.map { it.playCount }).containsExactly(2, 1)
+    }
+
+    @Test
     fun `tracks without an artist are not counted`() {
         assertThat(rank(listOf(heard("A", artist = null), heard("A", artist = null)))).isEmpty()
     }

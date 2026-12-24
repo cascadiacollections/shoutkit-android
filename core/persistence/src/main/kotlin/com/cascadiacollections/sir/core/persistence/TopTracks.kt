@@ -75,16 +75,15 @@ object TopTracks {
     ): List<TopTrack> {
         if (limit <= 0) return emptyList()
         val since = timeframe.sinceMillis(nowMillis, timeZone)
-        val buckets = LinkedHashMap<String, Bucket>()
+        val buckets = LinkedHashMap<Pair<String, String>, Bucket>()
         for (track in history) {
             val title = track.title.trim().takeIf { it.isNotEmpty() } ?: continue
             val artist = track.artist?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             if (since != null && track.timestampMillis < since) continue
             val artworkUrl = track.artworkUrl?.trim()?.takeIf { it.isNotEmpty() }
 
-            // A unit separator rather than a printable delimiter: titles and artists can
-            // legitimately contain "|" or " - ", which would let distinct tracks collide.
-            val key = title.lowercase(Locale.ROOT) + '\u001F' + artist.lowercase(Locale.ROOT)
+            // Keep the fields separate: even a non-printing delimiter can appear in metadata.
+            val key = title.lowercase(Locale.ROOT) to artist.lowercase(Locale.ROOT)
             val existing = buckets[key]
             if (existing == null) {
                 buckets[key] = Bucket(
