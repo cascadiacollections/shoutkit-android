@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -126,10 +127,11 @@ internal fun StationArtworkImage(station: Station?, stationName: String, size: D
  */
 @Composable
 internal fun StationMonogramTile(monogram: StationMonogram, size: Dp, modifier: Modifier = Modifier) {
+    val fill = remember(monogram.hue) { monogramFill(monogram.hue) }
     BoxWithConstraints(
         modifier = modifier
             .size(size)
-            .background(Color.hsl(monogram.hue, MONOGRAM_SATURATION, MONOGRAM_LIGHTNESS))
+            .background(fill)
             // Decorative like the favicon it stands in for: the station's name is always
             // beside it, and TalkBack read the initials ("C F, Christmas FM") ahead of it.
             .clearAndSetSemantics { testTag = STATION_MONOGRAM_TAG },
@@ -158,9 +160,33 @@ private fun sizedRequest(url: String, size: Dp): ImageRequest {
 /** Test tag on [StationMonogramTile], whose initials are hidden from the semantics tree. */
 internal const val STATION_MONOGRAM_TAG = "station_monogram"
 
-// Mid lightness keeps white initials readable on every hue.
+/**
+ * The fill of a monogram tile for a station's [hue]: the usual lightness where white initials
+ * already stand out by [MONOGRAM_MIN_CONTRAST], and as much darker as it takes where they do
+ * not. Yellows, greens and cyans are bright at a lightness where blues and reds are dark: at
+ * the usual one, white on hue 60 was 3.2:1, and in a 40 dp row the initials are small text.
+ */
+internal fun monogramFill(hue: Float): Color {
+    var lightness = MONOGRAM_LIGHTNESS
+    var fill = Color.hsl(hue, MONOGRAM_SATURATION, lightness)
+    while (fill.contrastWithWhite() < MONOGRAM_MIN_CONTRAST && lightness > MONOGRAM_DARKEST) {
+        lightness -= MONOGRAM_LIGHTNESS_STEP
+        fill = Color.hsl(hue, MONOGRAM_SATURATION, lightness)
+    }
+    return fill
+}
+
+/** The WCAG contrast ratio of white text on this colour. */
+internal fun Color.contrastWithWhite(): Float = (1f + CONTRAST_FLARE) / (luminance() + CONTRAST_FLARE)
+
 private const val MONOGRAM_SATURATION = 0.45f
 private const val MONOGRAM_LIGHTNESS = 0.40f
+private const val MONOGRAM_DARKEST = 0.25f
+private const val MONOGRAM_LIGHTNESS_STEP = 0.01f
+
+/** What small text needs against its background. */
+internal const val MONOGRAM_MIN_CONTRAST = 4.5f
+private const val CONTRAST_FLARE = 0.05f
 private const val MONOGRAM_TEXT_SCALE = 0.36f
 
 /** ShoutKit's copy for a failure: the long form on Listen, the short one on the mini-player. */
