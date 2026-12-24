@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.cascadiacollections.android.audiolevels.AudioLevels
 import com.cascadiacollections.sir.PlaybackStatus
@@ -83,6 +84,7 @@ import com.cascadiacollections.sir.trackLine
 import com.cascadiacollections.sir.transportAction
 import com.cascadiacollections.sir.ui.icons.Pause
 import com.cascadiacollections.sir.ui.icons.Stop
+import com.cascadiacollections.sir.ui.theme.SirTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -623,3 +625,25 @@ private fun Modifier.focusScale(): Modifier {
 private val CARD_WIDTH = 220.dp
 private val SEARCH_WIDTH = 480.dp
 private const val FOCUSED_SCALE = 1.08f
+
+@Preview(showBackground = true, name = "TV home", device = "id:tv_1080p")
+@Composable
+private fun TvHomeScreenPreview() {
+    SirTheme {
+        TvHomeScreen(
+            radio = RadioUiState(
+                isConnected = true,
+                isPlaying = true,
+                station = PreviewFixtures.kexp,
+                trackTitle = "Sweet Home Alabama",
+                artist = "Lynyrd Skynyrd"
+            ),
+            recents = PreviewFixtures.stations.take(2),
+            popular = TvPopular.Loaded(PreviewFixtures.stations),
+            saved = listOf(PreviewFixtures.kexp),
+            onStationSelected = {},
+            onTogglePlayback = {},
+            onStop = {}
+        )
+    }
+}

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.cascadiacollections.sir.FIRST_RUN_GENRES
 import com.cascadiacollections.sir.R
@@ -34,6 +35,7 @@ import com.cascadiacollections.sir.core.directory.Tag
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.firstRunPreselection
 import com.cascadiacollections.sir.ui.icons.Radio
+import com.cascadiacollections.sir.ui.theme.SirTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -141,4 +143,12 @@ private fun WelcomeGenreChip(genre: String, selected: Boolean, onClick: () -> Un
             null
         }
     )
+}
+
+@Preview(showBackground = true, name = "First-run welcome", widthDp = 400, heightDp = 800)
+@Composable
+private fun FirstRunWelcomePreview() {
+    SirTheme {
+        FirstRunWelcome(onDone = {}, preselected = "jazz")
+    }
 }

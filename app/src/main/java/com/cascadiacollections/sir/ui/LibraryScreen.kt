@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -70,6 +73,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cascadiacollections.sir.AppDirectory
@@ -79,8 +83,10 @@ import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.RadioBrowserViewModel
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.FavoritesBackupCodec
+import com.cascadiacollections.sir.core.persistence.HeardTrack
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.persistence.StationCollections
+import com.cascadiacollections.sir.core.persistence.TopTrack
 import com.cascadiacollections.sir.core.persistence.TopTracks
 import com.cascadiacollections.sir.core.persistence.TopTracksTimeframe
 import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
@@ -90,10 +96,12 @@ import com.cascadiacollections.sir.ui.icons.DragHandle
 import com.cascadiacollections.sir.ui.icons.FileDownload
 import com.cascadiacollections.sir.ui.icons.FileUpload
 import com.cascadiacollections.sir.ui.icons.QueueMusic
+import com.cascadiacollections.sir.ui.theme.SirTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
@@ -271,189 +279,133 @@ fun LibraryScreen(
         )
     }
 
-    if (uiState.savedStations.isEmpty() && uiState.recentStations.isEmpty() && uiState.heardTracks.isEmpty()) {
-        Column(modifier = modifier.fillMaxSize()) {
-            Text(
-                text = stringResource(R.string.library_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp)
-            )
-            NoSavedStationsActions(
-                onAddByUrl = { addingStation = true },
-                onImport = { importLauncher.launch(arrayOf("*/*")) }
-            )
-            HorizontalDivider()
-            RecentlyHeardRow(count = 0, onClick = onOpenRecentlyHeard)
-        }
+    LibraryContent(
+        savedStations = savedOrder,
+        recentStations = uiState.recentStations,
+        heardTracks = uiState.heardTracks,
+        topTracks = topTracks,
+        selectedStationId = uiState.selectedStationId,
+        playbackStatus = playbackStatus,
+        playbackFailure = playbackFailure,
+        reordering = reordering,
+        topTracksTimeframe = topTracksTimeframe,
+        restoreCounts = restoreCounts,
+        snackbarHostState = snackbarHostState,
+        lazyListState = lazyListState,
+        reorderState = reorderState,
+        savedKey = savedKey,
+        onToggleReorder = { reordering = !reordering },
+        onPlay = viewModel::playStation,
+        onEditStation = { editingStation = it },
+        onRemoveStation = removeSaved,
+        onRemoveRecentStation = removeRecent,
+        onMoveStation = viewModel::moveSavedStation,
+        onPersistReorder = { viewModel.reorderSavedStations(savedOrder.map { it.id }) },
+        onClearRecents = viewModel::clearRecentStations,
+        onAddByUrl = { addingStation = true },
+        onImport = { importLauncher.launch(arrayOf("*/*")) },
+        onExport = { exportLauncher.launch("sir_stations.m3u") },
+        onExportBackup = { backupLauncher.launch(FavoritesBackupCodec.DEFAULT_FILE_NAME) },
+        onSelectTimeframe = { topTracksTimeframe = it },
+        onOpenHeardHistory = onOpenRecentlyHeard,
+        onPlayDefaultStream = viewModel::playDefaultStream,
+        modifier = modifier
+    )
+}
+
+/**
+ * Stateless body of [LibraryScreen], split out so previews and screenshot checks can
+ * render saved stations, recents and Top Tracks from fixture lists.
+ */
+@Composable
+internal fun LibraryContent(
+    savedStations: List<Station>,
+    recentStations: List<Station>,
+    heardTracks: List<HeardTrack>,
+    topTracks: List<TopTrack>,
+    selectedStationId: String?,
+    playbackStatus: PlaybackStatus,
+    playbackFailure: StreamFailure?,
+    reordering: Boolean,
+    topTracksTimeframe: TopTracksTimeframe,
+    restoreCounts: Map<String, Int>,
+    snackbarHostState: SnackbarHostState,
+    lazyListState: LazyListState,
+    reorderState: ReorderableLazyListState,
+    savedKey: (Station) -> String,
+    onToggleReorder: () -> Unit,
+    onPlay: (Station) -> Unit,
+    onEditStation: (Station) -> Unit,
+    onRemoveStation: (Station) -> Unit,
+    onRemoveRecentStation: (Station) -> Unit,
+    onMoveStation: (Int, Int) -> Unit,
+    onPersistReorder: () -> Unit,
+    onClearRecents: () -> Unit,
+    onAddByUrl: () -> Unit,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    onExportBackup: () -> Unit,
+    onSelectTimeframe: (TopTracksTimeframe) -> Unit,
+    onOpenHeardHistory: () -> Unit,
+    onPlayDefaultStream: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (savedStations.isEmpty() && recentStations.isEmpty() && heardTracks.isEmpty()) {
+        LibraryEmptyState(
+            onAddByUrl = onAddByUrl,
+            onImport = onImport,
+            onOpenHeardHistory = onOpenHeardHistory,
+            modifier = modifier
+        )
         return
     }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(state = lazyListState, modifier = Modifier.fillMaxSize()) {
-            if (savedOrder.isNotEmpty()) {
-                item(key = "saved-header") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SectionHeader(stringResource(R.string.saved_stations), Modifier.weight(1f))
-                        if (savedOrder.size > 1) {
-                            TextButton(onClick = { reordering = !reordering }) {
-                                Text(stringResource(if (reordering) R.string.done else R.string.reorder_stations))
-                            }
-                        }
-                        ImportExportMenu(
-                            onAddByUrl = { addingStation = true },
-                            onImport = { importLauncher.launch(arrayOf("*/*")) },
-                            onExport = { exportLauncher.launch("sir_stations.m3u") },
-                            onExportBackup = {
-                                backupLauncher.launch(FavoritesBackupCodec.DEFAULT_FILE_NAME)
-                            }
-                        )
-                    }
-                }
-                itemsIndexed(savedOrder, key = { _, station -> savedKey(station) }) { index, station ->
-                    ReorderableItem(reorderState, key = savedKey(station), enabled = reordering) { isDragging ->
-                        val elevation by animateDpAsState(if (isDragging) 6.dp else 0.dp, label = "dragElevation")
-                        val moveUp = stringResource(R.string.move_up)
-                        val moveDown = stringResource(R.string.move_down)
-                        val removeLabel = stringResource(R.string.remove_station)
-                        SwipeToRemove(enabled = !reordering, onRemove = { removeSaved(station) }) {
-                            Surface(shadowElevation = elevation) {
-                                StationRow(
-                                    station = station,
-                                    isPlaying = station.id == uiState.selectedStationId,
-                                    playback = playbackStatus,
-                                    failure = playbackFailure,
-                                    onPlay = { viewModel.playStation(station) },
-                                    onLongClick = if (reordering) null else ({ editingStation = station }),
-                                    modifier = Modifier.semantics {
-                                        customActions = listOfNotNull(
-                                            CustomAccessibilityAction(moveUp) {
-                                                viewModel.moveSavedStation(index, index - 1)
-                                                true
-                                            }.takeIf { index > 0 },
-                                            CustomAccessibilityAction(moveDown) {
-                                                viewModel.moveSavedStation(index, index + 1)
-                                                true
-                                            }.takeIf { index < savedOrder.lastIndex },
-                                            // A swipe is not something TalkBack can do, so removing
-                                            // is an action here too.
-                                            CustomAccessibilityAction(removeLabel) {
-                                                removeSaved(station)
-                                                true
-                                            }
-                                        )
-                                    },
-                                    trailing = if (reordering) {
-                                        {
-                                            IconButton(
-                                                onClick = {},
-                                                modifier = Modifier.draggableHandle(
-                                                    onDragStopped = {
-                                                        viewModel.reorderSavedStations(savedOrder.map { it.id })
-                                                    }
-                                                )
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.DragHandle,
-                                                    contentDescription = stringResource(R.string.drag_to_reorder)
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        null
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                item(key = "import-row") {
-                    NoSavedStationsActions(
-                        onAddByUrl = { addingStation = true },
-                        onImport = { importLauncher.launch(arrayOf("*/*")) }
-                    )
-                }
-            }
-
-            if (uiState.recentStations.isNotEmpty()) {
-                item(key = "recent-header") {
-                    HorizontalDivider()
-                    SectionHeader(stringResource(R.string.recent_stations))
-                }
-                items(
-                    uiState.recentStations.take(StationCollections.RECENT_LIBRARY_LIMIT),
-                    key = { "recent-${it.id}-${restoreCounts[it.id] ?: 0}" }
-                ) { station ->
-                    val removeLabel = stringResource(R.string.remove_from_recents)
-                    SwipeToRemove(enabled = true, onRemove = { removeRecent(station) }) {
-                        StationRow(
-                            station = station,
-                            isPlaying = station.id == uiState.selectedStationId,
-                            playback = playbackStatus,
-                            failure = playbackFailure,
-                            onPlay = { viewModel.playStation(station) },
-                            modifier = Modifier.semantics {
-                                customActions = listOf(
-                                    CustomAccessibilityAction(removeLabel) {
-                                        removeRecent(station)
-                                        true
-                                    }
-                                )
-                            }
-                        )
-                    }
-                }
-                item(key = "recent-clear") {
-                    TextButton(
-                        onClick = { viewModel.clearRecentStations() },
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    ) {
-                        Text(stringResource(R.string.clear_recent_stations))
-                    }
-                }
-            }
-
-            if (uiState.heardTracks.isNotEmpty()) {
-                item(key = "top-header") {
-                    HorizontalDivider()
-                    SectionHeader(stringResource(R.string.top_tracks))
-                    TopTracksTimeframePicker(
-                        selected = topTracksTimeframe,
-                        onSelect = { topTracksTimeframe = it }
-                    )
-                }
-                if (topTracks.isEmpty()) {
-                    item(key = "top-empty") {
-                        Text(
-                            text = stringResource(R.string.top_tracks_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                } else {
-                    items(topTracks, key = {
-                        "top-${it.title.lowercase()}\u001F${it.artist.lowercase()}"
-                    }) { track ->
-                        TopTrackRow(title = track.title, artist = track.artist, playCount = track.playCount) {
-                            TrackArtwork(track.artworkUrl)
-                        }
-                    }
-                }
-            }
-
+            librarySavedStations(
+                savedStations = savedStations,
+                selectedStationId = selectedStationId,
+                playbackStatus = playbackStatus,
+                playbackFailure = playbackFailure,
+                reordering = reordering,
+                reorderState = reorderState,
+                savedKey = savedKey,
+                onToggleReorder = onToggleReorder,
+                onPlay = onPlay,
+                onEditStation = onEditStation,
+                onRemoveStation = onRemoveStation,
+                onMoveStation = onMoveStation,
+                onPersistReorder = onPersistReorder,
+                onAddByUrl = onAddByUrl,
+                onImport = onImport,
+                onExport = onExport,
+                onExportBackup = onExportBackup
+            )
+            libraryRecentStations(
+                recentStations = recentStations,
+                selectedStationId = selectedStationId,
+                playbackStatus = playbackStatus,
+                playbackFailure = playbackFailure,
+                restoreCounts = restoreCounts,
+                onPlay = onPlay,
+                onRemoveRecentStation = onRemoveRecentStation,
+                onClearRecents = onClearRecents
+            )
+            libraryTopTracks(
+                heardTracks = heardTracks,
+                topTracks = topTracks,
+                topTracksTimeframe = topTracksTimeframe,
+                onSelectTimeframe = onSelectTimeframe
+            )
             item(key = "recently-heard") {
                 HorizontalDivider()
-                RecentlyHeardRow(count = uiState.heardTracks.size, onClick = onOpenRecentlyHeard)
+                RecentlyHeardRow(count = heardTracks.size, onClick = onOpenHeardHistory)
             }
-
-            // Escape hatch back to the app's own stream
-            if (uiState.selectedStationId != null) {
+            if (selectedStationId != null) {
                 item(key = "default-stream") {
                     HorizontalDivider()
                     TextButton(
-                        onClick = { viewModel.playDefaultStream() },
+                        onClick = onPlayDefaultStream,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -464,6 +416,246 @@ fun LibraryScreen(
             }
         }
         SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+private fun LibraryEmptyState(
+    onAddByUrl: () -> Unit,
+    onImport: () -> Unit,
+    onOpenHeardHistory: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Text(
+            text = stringResource(R.string.library_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp)
+        )
+        NoSavedStationsActions(
+            onAddByUrl = onAddByUrl,
+            onImport = onImport
+        )
+        HorizontalDivider()
+        RecentlyHeardRow(count = 0, onClick = onOpenHeardHistory)
+    }
+}
+
+private fun LazyListScope.librarySavedStations(
+    savedStations: List<Station>,
+    selectedStationId: String?,
+    playbackStatus: PlaybackStatus,
+    playbackFailure: StreamFailure?,
+    reordering: Boolean,
+    reorderState: ReorderableLazyListState,
+    savedKey: (Station) -> String,
+    onToggleReorder: () -> Unit,
+    onPlay: (Station) -> Unit,
+    onEditStation: (Station) -> Unit,
+    onRemoveStation: (Station) -> Unit,
+    onMoveStation: (Int, Int) -> Unit,
+    onPersistReorder: () -> Unit,
+    onAddByUrl: () -> Unit,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    onExportBackup: () -> Unit
+) {
+    if (savedStations.isEmpty()) {
+        item(key = "import-row") {
+            NoSavedStationsActions(
+                onAddByUrl = onAddByUrl,
+                onImport = onImport
+            )
+        }
+        return
+    }
+    item(key = "saved-header") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionHeader(stringResource(R.string.saved_stations), Modifier.weight(1f))
+            if (savedStations.size > 1) {
+                TextButton(onClick = onToggleReorder) {
+                    Text(stringResource(if (reordering) R.string.done else R.string.reorder_stations))
+                }
+            }
+            ImportExportMenu(
+                onAddByUrl = onAddByUrl,
+                onImport = onImport,
+                onExport = onExport,
+                onExportBackup = onExportBackup
+            )
+        }
+    }
+    itemsIndexed(savedStations, key = { _, station -> savedKey(station) }) { index, station ->
+        LibrarySavedStationRow(
+            station = station,
+            index = index,
+            lastIndex = savedStations.lastIndex,
+            selectedStationId = selectedStationId,
+            playbackStatus = playbackStatus,
+            playbackFailure = playbackFailure,
+            reordering = reordering,
+            reorderState = reorderState,
+            itemKey = savedKey(station),
+            onPlay = onPlay,
+            onEditStation = onEditStation,
+            onRemoveStation = onRemoveStation,
+            onMoveStation = onMoveStation,
+            onPersistReorder = onPersistReorder
+        )
+    }
+}
+
+@Composable
+private fun LazyItemScope.LibrarySavedStationRow(
+    station: Station,
+    index: Int,
+    lastIndex: Int,
+    selectedStationId: String?,
+    playbackStatus: PlaybackStatus,
+    playbackFailure: StreamFailure?,
+    reordering: Boolean,
+    reorderState: ReorderableLazyListState,
+    itemKey: String,
+    onPlay: (Station) -> Unit,
+    onEditStation: (Station) -> Unit,
+    onRemoveStation: (Station) -> Unit,
+    onMoveStation: (Int, Int) -> Unit,
+    onPersistReorder: () -> Unit
+) {
+    ReorderableItem(reorderState, key = itemKey, enabled = reordering) { isDragging ->
+        val elevation by animateDpAsState(if (isDragging) 6.dp else 0.dp, label = "dragElevation")
+        val moveUp = stringResource(R.string.move_up)
+        val moveDown = stringResource(R.string.move_down)
+        val removeLabel = stringResource(R.string.remove_station)
+        SwipeToRemove(enabled = !reordering, onRemove = { onRemoveStation(station) }) {
+            Surface(shadowElevation = elevation) {
+                StationRow(
+                    station = station,
+                    isPlaying = station.id == selectedStationId,
+                    playback = playbackStatus,
+                    failure = playbackFailure,
+                    onPlay = { onPlay(station) },
+                    onLongClick = if (reordering) null else ({ onEditStation(station) }),
+                    modifier = Modifier.semantics {
+                        customActions = listOfNotNull(
+                            CustomAccessibilityAction(moveUp) {
+                                onMoveStation(index, index - 1)
+                                true
+                            }.takeIf { index > 0 },
+                            CustomAccessibilityAction(moveDown) {
+                                onMoveStation(index, index + 1)
+                                true
+                            }.takeIf { index < lastIndex },
+                            CustomAccessibilityAction(removeLabel) {
+                                onRemoveStation(station)
+                                true
+                            }
+                        )
+                    },
+                    trailing = if (reordering) {
+                        {
+                            IconButton(
+                                onClick = {},
+                                modifier = Modifier.draggableHandle(
+                                    onDragStopped = onPersistReorder
+                                )
+                            ) {
+                                Icon(
+                                    Icons.Default.DragHandle,
+                                    contentDescription = stringResource(R.string.drag_to_reorder)
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                )
+            }
+        }
+    }
+}
+
+private fun LazyListScope.libraryRecentStations(
+    recentStations: List<Station>,
+    selectedStationId: String?,
+    playbackStatus: PlaybackStatus,
+    playbackFailure: StreamFailure?,
+    restoreCounts: Map<String, Int>,
+    onPlay: (Station) -> Unit,
+    onRemoveRecentStation: (Station) -> Unit,
+    onClearRecents: () -> Unit
+) {
+    if (recentStations.isEmpty()) return
+    item(key = "recent-header") {
+        HorizontalDivider()
+        SectionHeader(stringResource(R.string.recent_stations))
+    }
+    items(
+        recentStations.take(StationCollections.RECENT_LIBRARY_LIMIT),
+        key = { "recent-${it.id}-${restoreCounts[it.id] ?: 0}" }
+    ) { station ->
+        val removeLabel = stringResource(R.string.remove_from_recents)
+        SwipeToRemove(enabled = true, onRemove = { onRemoveRecentStation(station) }) {
+            StationRow(
+                station = station,
+                isPlaying = station.id == selectedStationId,
+                playback = playbackStatus,
+                failure = playbackFailure,
+                onPlay = { onPlay(station) },
+                modifier = Modifier.semantics {
+                    customActions = listOf(
+                        CustomAccessibilityAction(removeLabel) {
+                            onRemoveRecentStation(station)
+                            true
+                        }
+                    )
+                }
+            )
+        }
+    }
+    item(key = "recent-clear") {
+        TextButton(
+            onClick = onClearRecents,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        ) {
+            Text(stringResource(R.string.clear_recent_stations))
+        }
+    }
+}
+
+private fun LazyListScope.libraryTopTracks(
+    heardTracks: List<HeardTrack>,
+    topTracks: List<TopTrack>,
+    topTracksTimeframe: TopTracksTimeframe,
+    onSelectTimeframe: (TopTracksTimeframe) -> Unit
+) {
+    if (heardTracks.isEmpty()) return
+    item(key = "top-header") {
+        HorizontalDivider()
+        SectionHeader(stringResource(R.string.top_tracks))
+        TopTracksTimeframePicker(
+            selected = topTracksTimeframe,
+            onSelect = onSelectTimeframe
+        )
+    }
+    if (topTracks.isEmpty()) {
+        item(key = "top-empty") {
+            Text(
+                text = stringResource(R.string.top_tracks_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+    } else {
+        items(topTracks, key = {
+            "top-${it.title.lowercase()}\u001F${it.artist.lowercase()}"
+        }) { track ->
+            TopTrackRow(title = track.title, artist = track.artist, playCount = track.playCount) {
+                TrackArtwork(track.artworkUrl)
+            }
+        }
     }
 }
 
@@ -709,3 +901,96 @@ private fun displayName(context: Context, uri: Uri): String? = runCatching {
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
 }.getOrNull() ?: uri.lastPathSegment
+
+@Preview(showBackground = true, name = "Library", widthDp = 400, heightDp = 800)
+@Composable
+private fun LibraryPreview() {
+    val saved = PreviewFixtures.stations.take(2)
+    val lazyListState = rememberLazyListState()
+    SirTheme {
+        LibraryContent(
+            savedStations = saved,
+            recentStations = listOf(PreviewFixtures.soma),
+            heardTracks = PreviewFixtures.heardTracks,
+            topTracks = PreviewFixtures.topTracks,
+            selectedStationId = PreviewFixtures.kexp.id,
+            playbackStatus = PlaybackStatus.LIVE,
+            playbackFailure = null,
+            reordering = false,
+            topTracksTimeframe = TopTracksTimeframe.WEEK,
+            restoreCounts = emptyMap(),
+            snackbarHostState = remember { SnackbarHostState() },
+            lazyListState = lazyListState,
+            reorderState = rememberReorderableLazyListState(lazyListState) { _, _ -> },
+            savedKey = { "saved-${it.id}" },
+            onToggleReorder = {},
+            onPlay = {},
+            onEditStation = {},
+            onRemoveStation = {},
+            onRemoveRecentStation = {},
+            onMoveStation = { _, _ -> },
+            onPersistReorder = {},
+            onClearRecents = {},
+            onAddByUrl = {},
+            onImport = {},
+            onExport = {},
+            onExportBackup = {},
+            onSelectTimeframe = {},
+            onOpenHeardHistory = {},
+            onPlayDefaultStream = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Library empty", widthDp = 400, heightDp = 480)
+@Composable
+private fun LibraryEmptyPreview() {
+    val lazyListState = rememberLazyListState()
+    SirTheme {
+        LibraryContent(
+            savedStations = emptyList(),
+            recentStations = emptyList(),
+            heardTracks = emptyList(),
+            topTracks = emptyList(),
+            selectedStationId = null,
+            playbackStatus = PlaybackStatus.IDLE,
+            playbackFailure = null,
+            reordering = false,
+            topTracksTimeframe = TopTracksTimeframe.WEEK,
+            restoreCounts = emptyMap(),
+            snackbarHostState = remember { SnackbarHostState() },
+            lazyListState = lazyListState,
+            reorderState = rememberReorderableLazyListState(lazyListState) { _, _ -> },
+            savedKey = { "saved-${it.id}" },
+            onToggleReorder = {},
+            onPlay = {},
+            onEditStation = {},
+            onRemoveStation = {},
+            onRemoveRecentStation = {},
+            onMoveStation = { _, _ -> },
+            onPersistReorder = {},
+            onClearRecents = {},
+            onAddByUrl = {},
+            onImport = {},
+            onExport = {},
+            onExportBackup = {},
+            onSelectTimeframe = {},
+            onOpenHeardHistory = {},
+            onPlayDefaultStream = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Top track row")
+@Composable
+private fun TopTrackRowPreview() {
+    SirTheme {
+        TopTrackRow(
+            title = "Sweet Home Alabama",
+            artist = "Lynyrd Skynyrd",
+            playCount = 4
+        ) {
+            TrackArtwork(artworkUrl = null)
+        }
+    }
+}

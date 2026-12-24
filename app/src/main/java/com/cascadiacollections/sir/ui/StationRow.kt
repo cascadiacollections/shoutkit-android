@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.cascadiacollections.sir.PlaybackStatus
 import com.cascadiacollections.sir.R
@@ -21,6 +22,7 @@ import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.playback.StreamFailure
 import com.cascadiacollections.sir.displayedFailure
 import com.cascadiacollections.sir.status
+import com.cascadiacollections.sir.ui.theme.SirTheme
 
 /**
  * A single station row, shared by the browse and library tabs.
@@ -129,3 +131,28 @@ private fun defaultSubtitle(station: Station): String {
 
 private val ARTWORK_SIZE = 40.dp
 private val ARTWORK_CORNER = 8.dp
+
+@Preview(showBackground = true, name = "Station row")
+@Composable
+private fun StationRowPreview() {
+    SirTheme {
+        StationRow(
+            station = PreviewFixtures.kexp,
+            isPlaying = false,
+            onPlay = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Station row playing")
+@Composable
+private fun StationRowPlayingPreview() {
+    SirTheme {
+        StationRow(
+            station = PreviewFixtures.kexp,
+            isPlaying = true,
+            onPlay = {},
+            playback = PlaybackStatus.LIVE
+        )
+    }
+}

@@ -29,9 +29,11 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.cascadiacollections.sir.R
 import com.cascadiacollections.sir.core.persistence.HeardTrack
+import com.cascadiacollections.sir.ui.theme.SirTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -145,5 +147,18 @@ fun RecentlyHeardScreen(
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true, name = "Recently heard", widthDp = 400, heightDp = 800)
+@Composable
+private fun RecentlyHeardScreenPreview() {
+    SirTheme {
+        RecentlyHeardScreen(
+            tracks = PreviewFixtures.heardTracks,
+            onBack = {},
+            onClear = {},
+            nowMillis = 1_704_074_400_000L
+        )
     }
 }

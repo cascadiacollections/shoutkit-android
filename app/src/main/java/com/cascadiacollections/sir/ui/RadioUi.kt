@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -76,6 +77,7 @@ import com.cascadiacollections.sir.status
 import com.cascadiacollections.sir.trackLine
 import com.cascadiacollections.sir.transportAction
 import com.cascadiacollections.sir.ui.icons.Bedtime
+import com.cascadiacollections.sir.ui.theme.SirTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -584,5 +586,23 @@ internal fun NowPlayingOverflow(trackViewUrl: String?) {
                 }
             )
         }
+    }
+}
+
+@Preview(showBackground = true, name = "Listen playing", widthDp = 400, heightDp = 800)
+@Composable
+private fun ListenScreenPlayingPreview() {
+    SirTheme {
+        ListenScreen(
+            state = RadioUiState(
+                isConnected = true,
+                isPlaying = true,
+                station = PreviewFixtures.kexp,
+                trackTitle = "Sweet Home Alabama",
+                artist = "Lynyrd Skynyrd",
+                isFavorite = true
+            ),
+            onToggle = {}
+        )
     }
 }

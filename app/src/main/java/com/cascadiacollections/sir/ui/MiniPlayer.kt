@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.cascadiacollections.android.audiolevels.AudioLevels
 import com.cascadiacollections.sir.PlaybackStatus
@@ -33,8 +34,10 @@ import com.cascadiacollections.sir.displayedFailure
 import com.cascadiacollections.sir.status
 import com.cascadiacollections.sir.trackLine
 import com.cascadiacollections.sir.transportAction
+import com.cascadiacollections.sir.ui.theme.SirTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+
 /**
  * Compact now-playing bar shown above the navigation bar on every tab except listen,
  * so playback stays reachable while browsing.
@@ -163,3 +166,33 @@ fun MiniPlayer(
 
 /** The mini player's bar count, as on iOS. */
 private const val MINI_METER_BARS = 5
+
+@Preview(showBackground = true, name = "Mini player idle")
+@Composable
+private fun MiniPlayerIdlePreview() {
+    SirTheme {
+        MiniPlayer(
+            state = RadioUiState(),
+            onToggle = {},
+            onClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Mini player playing")
+@Composable
+private fun MiniPlayerPlayingPreview() {
+    SirTheme {
+        MiniPlayer(
+            state = RadioUiState(
+                isConnected = true,
+                isPlaying = true,
+                station = PreviewFixtures.kexp,
+                trackTitle = "Sweet Home Alabama",
+                artist = "Lynyrd Skynyrd"
+            ),
+            onToggle = {},
+            onClick = {}
+        )
+    }
+}

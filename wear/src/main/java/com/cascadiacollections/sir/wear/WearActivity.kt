@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -331,5 +332,66 @@ internal fun WearPlayerUi(
                 )
             }
         }
+    }
+}
+
+private val previewStations = listOf(
+    WearStations.default("SIR"),
+    Station(id = "kexp", name = "KEXP", url = "https://kexp.example/stream"),
+    Station(id = "npr", name = "NPR News", url = "https://npr.example/stream")
+)
+
+@Preview(showBackground = true, name = "Wear home idle", device = "id:wearos_small_round")
+@Composable
+private fun WearHomeIdlePreview() {
+    MaterialTheme {
+        AppScaffold {
+            WearHomeUi(
+                isPlaying = false,
+                isBuffering = false,
+                stationName = "SIR",
+                trackTitle = null,
+                stations = previewStations,
+                currentStationId = null,
+                onToggle = {},
+                onStop = {},
+                onPlayStation = {}
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Wear home playing", device = "id:wearos_small_round")
+@Composable
+private fun WearHomePlayingPreview() {
+    MaterialTheme {
+        AppScaffold {
+            WearHomeUi(
+                isPlaying = true,
+                isBuffering = false,
+                stationName = "KEXP",
+                trackTitle = "Sweet Home Alabama — Lynyrd Skynyrd",
+                stations = previewStations,
+                currentStationId = "kexp",
+                onToggle = {},
+                onStop = {},
+                onPlayStation = {}
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Wear player buffering", device = "id:wearos_small_round")
+@Composable
+private fun WearPlayerBufferingPreview() {
+    MaterialTheme {
+        WearPlayerUi(
+            isPlaying = false,
+            isBuffering = true,
+            trackTitle = null,
+            onToggle = {},
+            stationName = "KEXP",
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
