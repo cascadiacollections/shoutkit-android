@@ -268,6 +268,8 @@ class RadioViewModel(
                         activeController.stop()
                         activeController.prepare()
                     }
+
+                    Player.STATE_BUFFERING, Player.STATE_READY -> Unit
                 }
                 activeController.play()
             }
