@@ -93,7 +93,7 @@
     <string name="remove_station">Remove station</string>
     <string name="library_empty">Stations you save or play will show up here.</string>
     <string name="browse_genres_header">Browse by Genre</string>
-    <string name="popular_stations">Popular stations</string>
+    <string name="popular_stations">Popular Stations</string>
     <string name="tv_stop">Stop</string>
     <string name="tv_pick_a_station">Pick a station to start listening.</string>
     <string name="tv_loading_stations">Loading stations…</string>
@@ -300,7 +300,7 @@
     <string name="tuning_in">Tuning in…</string>
     <string name="directory_unavailable">Directory unavailable</string>
     <string name="try_again">Try again</string>
-    <string name="showing_saved_stations">Showing saved stations</string>
+    <string name="showing_saved_stations">Showing stations from your last visit</string>
 
     <!-- Listen: the listener's own stations under the player -->
     <string name="browse_more_genres">More genres</string>
