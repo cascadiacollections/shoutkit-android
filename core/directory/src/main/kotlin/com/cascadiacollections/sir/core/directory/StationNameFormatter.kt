@@ -16,7 +16,7 @@ object StationNameFormatter {
 
     /** A short bracketed or parenthesized clutter tag, e.g. `[HD]` or `(128k)`. */
     private val CLUTTER_TAG = Regex("""\[[^\]]{0,24}]|\([^)]{0,24}\)""")
-    private val WHITESPACE = Regex("""\s+""")
+    private val WHITESPACE = Regex("""[\s\p{Z}]+""")
 
     /** Normalized [raw], or [raw] trimmed if normalizing would leave nothing. */
     fun normalize(raw: String): String {

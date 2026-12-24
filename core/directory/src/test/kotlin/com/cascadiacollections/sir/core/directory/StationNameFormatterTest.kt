@@ -34,6 +34,12 @@ class StationNameFormatterTest {
     }
 
     @Test
+    fun `unicode spaces collapse alongside ordinary spaces`() {
+        assertThat(StationNameFormatter.normalize("Jazz\u00A0 [HD]\u202FFM\u3000Live"))
+            .isEqualTo("Jazz FM Live")
+    }
+
+    @Test
     fun `a name that would become empty keeps its raw form`() {
         assertThat(StationNameFormatter.normalize(" [HD] ")).isEqualTo("[HD]")
         assertThat(StationNameFormatter.normalize("")).isEmpty()
