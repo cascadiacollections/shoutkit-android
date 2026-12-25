@@ -80,7 +80,7 @@ object SearchRanking {
     private fun startsAWord(name: String, query: String): Boolean {
         var index = name.indexOf(query, ignoreCase = true)
         while (index >= 0) {
-            if (index == 0 || !name[index - 1].isLetterOrDigit()) return true
+            if (index == 0 || !Character.isLetterOrDigit(name.codePointBefore(index))) return true
             index = name.indexOf(query, index + 1, ignoreCase = true)
         }
         return false
