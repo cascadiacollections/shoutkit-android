@@ -38,7 +38,7 @@
 ## Automation
 
 Any station can be started without opening the app, e.g. the NPR hourly newscast every
-morning. Long-press a station on Listen Now, in search results, or among Library's saved
+morning. Long-press a station on Listen, in Browse, or among Library's saved
 stations, then:
 
 - **Copy automation link** copies `sir://play/<station id>`.

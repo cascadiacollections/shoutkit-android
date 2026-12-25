@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -39,6 +40,7 @@ import com.cascadiacollections.sir.core.artwork.StationMonogram
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.playback.StreamFailure
 import com.cascadiacollections.sir.ui.icons.Pause
+import com.cascadiacollections.sir.ui.icons.Stop
 
 /**
  * Album art when the iTunes lookup found some, otherwise the station's own artwork,
@@ -56,11 +58,12 @@ internal fun NowPlayingArtwork(
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.size(size).clip(shape)) {
+        // The station's artwork is always underneath, so while a track's art is on its way
+        // (or the system has turned the crossfade off) the square is never empty.
+        StationArtworkImage(station = station, stationName = stationName, size = size)
         Crossfade(targetState = albumArtUrl, label = "nowPlayingArtwork") { url ->
             var albumFailed by remember(url) { mutableStateOf(false) }
-            if (url == null || albumFailed) {
-                StationArtworkImage(station = station, stationName = stationName, size = size)
-            } else {
+            if (url != null && !albumFailed) {
                 AsyncImage(
                     model = sizedRequest(url, size),
                     contentDescription = null,
@@ -82,24 +85,38 @@ internal fun NowPlayingArtwork(
 internal fun StationArtworkImage(station: Station?, stationName: String, size: Dp, modifier: Modifier = Modifier) {
     val favicon = station?.favicon?.takeIf { it.isNotBlank() }
     var faviconFailed by remember(station?.id, favicon) { mutableStateOf(false) }
-    if (favicon == null || faviconFailed) {
+    var faviconLoaded by remember(station?.id, favicon) { mutableStateOf(false) }
+    val monogram: @Composable (Modifier) -> Unit = { monogramModifier ->
         StationMonogramTile(
-            monogram = StationMonogram.of(
-                station?.id,
-                station?.name?.takeIf {
-                    it.isNotBlank()
-                } ?: stationName
-            ),
+            monogram = StationMonogram.of(station?.id, station?.name?.takeIf { it.isNotBlank() } ?: stationName),
             size = size,
-            modifier = modifier
+            modifier = monogramModifier
         )
-    } else {
+    }
+    if (favicon == null || faviconFailed) {
+        monogram(modifier)
+        return
+    }
+    Box(modifier = modifier.size(size)) {
+        // Until the logo has arrived the station is its monogram, never an empty square.
+        if (!faviconLoaded) monogram(Modifier)
         AsyncImage(
             model = sizedRequest(favicon, size),
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            onSuccess = { faviconLoaded = true },
             onError = { faviconFailed = true },
-            modifier = modifier.size(size)
+            // A logo with a transparent background sits on a tile like every other station's
+            // instead of floating on the page.
+            modifier = Modifier
+                .size(size)
+                .then(
+                    if (faviconLoaded) {
+                        Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    } else {
+                        Modifier
+                    }
+                )
         )
     }
 }
@@ -110,10 +127,11 @@ internal fun StationArtworkImage(station: Station?, stationName: String, size: D
  */
 @Composable
 internal fun StationMonogramTile(monogram: StationMonogram, size: Dp, modifier: Modifier = Modifier) {
+    val fill = remember(monogram.hue) { monogramFill(monogram.hue) }
     BoxWithConstraints(
         modifier = modifier
             .size(size)
-            .background(Color.hsl(monogram.hue, MONOGRAM_SATURATION, MONOGRAM_LIGHTNESS))
+            .background(fill)
             // Decorative like the favicon it stands in for: the station's name is always
             // beside it, and TalkBack read the initials ("C F, Christmas FM") ahead of it.
             .clearAndSetSemantics { testTag = STATION_MONOGRAM_TAG },
@@ -142,9 +160,33 @@ private fun sizedRequest(url: String, size: Dp): ImageRequest {
 /** Test tag on [StationMonogramTile], whose initials are hidden from the semantics tree. */
 internal const val STATION_MONOGRAM_TAG = "station_monogram"
 
-// Mid lightness keeps white initials readable on every hue.
+/**
+ * The fill of a monogram tile for a station's [hue]: the usual lightness where white initials
+ * already stand out by [MONOGRAM_MIN_CONTRAST], and as much darker as it takes where they do
+ * not. Yellows, greens and cyans are bright at a lightness where blues and reds are dark: at
+ * the usual one, white on hue 60 was 3.2:1, and in a 40 dp row the initials are small text.
+ */
+internal fun monogramFill(hue: Float): Color {
+    var lightness = MONOGRAM_LIGHTNESS
+    var fill = Color.hsl(hue, MONOGRAM_SATURATION, lightness)
+    while (fill.contrastWithWhite() < MONOGRAM_MIN_CONTRAST && lightness > MONOGRAM_DARKEST) {
+        lightness -= MONOGRAM_LIGHTNESS_STEP
+        fill = Color.hsl(hue, MONOGRAM_SATURATION, lightness)
+    }
+    return fill
+}
+
+/** The WCAG contrast ratio of white text on this colour. */
+internal fun Color.contrastWithWhite(): Float = (1f + CONTRAST_FLARE) / (luminance() + CONTRAST_FLARE)
+
 private const val MONOGRAM_SATURATION = 0.45f
 private const val MONOGRAM_LIGHTNESS = 0.40f
+private const val MONOGRAM_DARKEST = 0.25f
+private const val MONOGRAM_LIGHTNESS_STEP = 0.01f
+
+/** What small text needs against its background. */
+internal const val MONOGRAM_MIN_CONTRAST = 4.5f
+private const val CONTRAST_FLARE = 0.05f
 private const val MONOGRAM_TEXT_SCALE = 0.36f
 
 /** ShoutKit's copy for a failure: the long form on Listen, the short one on the mini-player. */
@@ -167,8 +209,12 @@ internal fun StreamFailure.displayMessageRes(short: Boolean): Int = when (this) 
 internal val TransportAction.icon: ImageVector
     get() = when (this) {
         TransportAction.PLAY -> Icons.Default.PlayArrow
+
         TransportAction.PAUSE -> Icons.Default.Pause
-        TransportAction.CANCEL -> Icons.Default.Close
+
+        // Stop, not a cross: it stops the attempt, it does not dismiss anything.
+        TransportAction.CANCEL -> Icons.Default.Stop
+
         TransportAction.RETRY -> Icons.Default.Refresh
     }
 

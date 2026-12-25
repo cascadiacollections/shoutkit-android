@@ -92,8 +92,9 @@
     <string name="save_station">Save station</string>
     <string name="remove_station">Remove station</string>
     <string name="library_empty">Stations you save or play will show up here.</string>
+    <string name="your_stations_next_visit">Stations you play will be here next time.</string>
     <string name="browse_genres_header">Browse by Genre</string>
-    <string name="popular_stations">Popular stations</string>
+    <string name="popular_stations">Popular Stations</string>
     <string name="tv_stop">Stop</string>
     <string name="tv_pick_a_station">Pick a station to start listening.</string>
     <string name="tv_loading_stations">Loading stations…</string>
@@ -155,6 +156,7 @@
     <!-- Share -->
     <string name="share">Share</string>
     <string name="share_now_playing">Now playing on Shoutkit: %1$s</string>
+    <string name="share_station">Listen to %1$s on Shoutkit</string>
 
     <!-- Track history -->
     <string name="track_history_title">Track history</string>
@@ -299,7 +301,14 @@
     <string name="tuning_in">Tuning in…</string>
     <string name="directory_unavailable">Directory unavailable</string>
     <string name="try_again">Try again</string>
-    <string name="showing_saved_stations">Showing saved stations</string>
+    <string name="showing_saved_stations">Showing stations from your last visit</string>
+
+    <!-- Listen: the listener's own stations under the player -->
     <string name="browse_more_genres">More genres</string>
     <string name="browse_fewer_genres">Fewer genres</string>
+    <string name="browse_other_tags">Places and other tags</string>
+    <string name="your_stations">Your Stations</string>
+    <string name="find_stations">Find stations</string>
+    <!-- Browse: search results the listener already has, then the directory's -->
+    <string name="search_all_stations">All Stations</string>
 </resources>

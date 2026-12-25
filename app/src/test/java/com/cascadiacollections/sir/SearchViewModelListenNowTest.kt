@@ -3,7 +3,6 @@ package com.cascadiacollections.sir
 import androidx.lifecycle.SavedStateHandle
 import assertk.assertThat
 import assertk.assertions.containsExactly
-import assertk.assertions.containsOnly
 import assertk.assertions.hasSize
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
@@ -18,18 +17,15 @@ import com.cascadiacollections.sir.core.directory.SnapshotRadioDirectory
 import com.cascadiacollections.sir.core.directory.Tag
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.model.StationQuery
-import com.cascadiacollections.sir.core.persistence.RecentShelfStore
-import com.cascadiacollections.sir.core.persistence.StationCollections
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 
-/** The browse tab's idle state: ShoutKit's Listen Now shelf, grid, refresh and states. */
+/** The browse tab's idle state: genres, the popular grid, refresh and load states. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModelListenNowTest {
 
@@ -37,7 +33,6 @@ class SearchViewModelListenNowTest {
     val coroutineRule = TestCoroutineRule()
 
     private val network = CountingDirectory()
-    private val store = FakeShelfStore()
 
     /** The production decorator chain over a counting fake, so cache behaviour is real. */
     private val directory: RadioDirectory = CuratedFallbackDirectory(
@@ -46,7 +41,7 @@ class SearchViewModelListenNowTest {
     )
 
     private fun viewModel(dir: RadioDirectory = directory) =
-        SearchViewModel(dir, SavedStateHandle(), store).also(coroutineRule::registerViewModel)
+        SearchViewModel(dir, SavedStateHandle()).also(coroutineRule::registerViewModel)
 
     private fun test(block: suspend TestScope.() -> Unit) = runTest(coroutineRule.testDispatcher) {
         block()
@@ -73,12 +68,16 @@ class SearchViewModelListenNowTest {
         assertThat(network.tagCalls).isEqualTo(1)
 
         network.top = Result.success(listOf(station("fresh")))
+        network.tags = Result.success(listOf(Tag("techno", 1), Tag("usa", 1)))
+        assertThat(vm.uiState.value.otherTags).isEmpty()
         vm.refresh()
         runCurrent()
 
         assertThat(network.topLimits).hasSize(2)
         assertThat(network.tagCalls).isEqualTo(2)
         assertThat(vm.uiState.value.popularStations).containsExactly(station("fresh"))
+        // The refreshed tags are sorted again: the genre stays a chip, the place goes after them.
+        assertThat(vm.uiState.value.otherTags).containsExactly(Tag("usa", 1))
         assertThat(vm.uiState.value.isRefreshing).isFalse()
     }
 
@@ -94,7 +93,7 @@ class SearchViewModelListenNowTest {
 
         val state = vm.uiState.value
         assertThat(state.popularStations).containsExactly(station("live"))
-        assertThat(state.genres).containsExactly(Tag("live", 1))
+        assertThat(state.genres.first()).isEqualTo(Tag("techno", 1))
         assertThat(state.showsSavedStationsNotice).isTrue()
         assertThat(state.showsDirectoryUnavailable).isFalse()
         assertThat(state.isRefreshing).isFalse()
@@ -152,75 +151,6 @@ class SearchViewModelListenNowTest {
         assertThat(network.topLimits).hasSize(2)
     }
 
-    @Test
-    fun `the shelf shows the newest five recents`() = test {
-        store.recents.value = (1..7).map { station("r$it") }
-        val vm = viewModel()
-        runCurrent()
-
-        assertThat(vm.uiState.value.recentShelf.map { it.id }).isEqualTo((1..5).map { "r$it" })
-    }
-
-    @Test
-    fun `the popular header shows only with the shelf`() = test {
-        val vm = viewModel()
-        runCurrent()
-        assertThat(vm.uiState.value.showsPopularHeader).isFalse()
-
-        store.recents.value = listOf(station("r1"))
-        runCurrent()
-        assertThat(vm.uiState.value.showsPopularHeader).isTrue()
-
-        vm.hideFromRecentlyPlayed(station("r1"))
-        runCurrent()
-        assertThat(vm.uiState.value.recentShelf).isEmpty()
-        assertThat(vm.uiState.value.showsPopularHeader).isFalse()
-    }
-
-    @Test
-    fun `hiding leaves a gap and keeps the play history`() = test {
-        store.recents.value = (1..6).map { station("r$it") }
-        val vm = viewModel()
-        runCurrent()
-
-        vm.hideFromRecentlyPlayed(station("r2"))
-        runCurrent()
-
-        assertThat(vm.uiState.value.recentShelf.map { it.id })
-            .containsExactly("r1", "r3", "r4", "r5")
-        assertThat(store.hidden.value).containsOnly("r2")
-        assertThat(store.recents.value).hasSize(6)
-    }
-
-    @Test
-    fun `undo restores a hidden station`() = test {
-        store.recents.value = listOf(station("r1"), station("r2"))
-        val vm = viewModel()
-        runCurrent()
-
-        vm.hideFromRecentlyPlayed(station("r1"))
-        runCurrent()
-        vm.undoHideFromRecentlyPlayed(station("r1"))
-        runCurrent()
-
-        assertThat(vm.uiState.value.recentShelf.map { it.id }).containsExactly("r1", "r2")
-        assertThat(store.hidden.value).isEmpty()
-    }
-
-    @Test
-    fun `playing a hidden station again brings it back`() = test {
-        store.recents.value = listOf(station("r1"), station("r2"))
-        val vm = viewModel()
-        runCurrent()
-        vm.hideFromRecentlyPlayed(station("r2"))
-        runCurrent()
-
-        store.select(station("r2"))
-        runCurrent()
-
-        assertThat(vm.uiState.value.recentShelf.map { it.id }).containsExactly("r2", "r1")
-    }
-
     private class MemorySnapshotStore(var snapshot: DiscoverySnapshot?) : DiscoverySnapshotStore {
         override suspend fun read() = snapshot
         override suspend fun write(snapshot: DiscoverySnapshot) {
@@ -239,7 +169,7 @@ class SearchViewModelListenNowTest {
             topTags = DiscoverySnapshot.TagsSection(
                 RadioDirectory.DEFAULT_TAG_LIMIT,
                 now - ageMillis,
-                listOf(Tag("saved", 1))
+                listOf(Tag("trance", 1))
             )
         )
         return CuratedFallbackDirectory(
@@ -262,13 +192,14 @@ class SearchViewModelListenNowTest {
         runCurrent()
 
         assertThat(vm.uiState.value.popularStations).containsExactly(station("saved"))
-        assertThat(vm.uiState.value.genres).containsExactly(Tag("saved", 1))
+        assertThat(vm.uiState.value.genres.first()).isEqualTo(Tag("trance", 1))
         assertThat(network.topLimits).isEmpty()
         assertThat(network.tagCalls).isEqualTo(0)
     }
 
     @Test
     fun `a stale snapshot is shown at once and replaced when the background refresh lands`() = test {
+        network.tags = Result.success(listOf(Tag("techno", 1), Tag("usa", 1)))
         val vm = viewModel(snapshotChain(ageMillis = 7 * HOUR))
 
         // Both the stale answer and the revalidation ran (the dispatcher is unconfined).
@@ -276,14 +207,15 @@ class SearchViewModelListenNowTest {
 
         assertThat(network.topLimits).containsExactly(SearchViewModel.POPULAR_LIMIT)
         assertThat(vm.uiState.value.popularStations).containsExactly(station("live"))
-        assertThat(vm.uiState.value.genres).containsExactly(Tag("live", 1))
+        assertThat(vm.uiState.value.genres.first()).isEqualTo(Tag("techno", 1))
+        assertThat(vm.uiState.value.otherTags).containsExactly(Tag("usa", 1))
         assertThat(vm.uiState.value.showsSavedStationsNotice).isFalse()
     }
 
     /** Counts what reaches "the network" beneath the cache. */
     private class CountingDirectory : RadioDirectory {
         var top: Result<List<Station>> = Result.success(listOf(station("live")))
-        var tags: Result<List<Tag>> = Result.success(listOf(Tag("live", 1)))
+        var tags: Result<List<Tag>> = Result.success(listOf(Tag("techno", 1)))
         val topLimits = mutableListOf<Int>()
         var tagCalls = 0
 
@@ -297,37 +229,6 @@ class SearchViewModelListenNowTest {
         override suspend fun topTags(limit: Int): Result<List<Tag>> {
             tagCalls++
             return tags
-        }
-    }
-
-    /** Applies the same collection rules as SettingsRepository, in memory. */
-    private class FakeShelfStore : RecentShelfStore {
-        override val recentStations = MutableStateFlow<List<Station>>(emptyList())
-        override val hiddenRecentStationIds = MutableStateFlow<Set<String>>(emptySet())
-        val recents get() = recentStations
-        val hidden get() = hiddenRecentStationIds
-
-        override suspend fun hideRecentStation(stationId: String) {
-            if (recentStations.value.any {
-                    it.id == stationId
-                }
-            ) {
-                hiddenRecentStationIds.value += stationId
-            }
-        }
-
-        override suspend fun unhideRecentStation(stationId: String) {
-            hiddenRecentStationIds.value -= stationId
-        }
-
-        fun select(station: Station) {
-            val updated = StationCollections.recordRecent(recentStations.value, station)
-            hiddenRecentStationIds.value = StationCollections.hiddenAfterPlay(
-                hiddenRecentStationIds.value,
-                updated,
-                station
-            )
-            recentStations.value = updated
         }
     }
 

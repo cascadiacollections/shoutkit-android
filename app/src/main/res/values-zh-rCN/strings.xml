@@ -86,6 +86,7 @@
     <string name="save_station">保存电台</string>
     <string name="remove_station">移除电台</string>
     <string name="library_empty">你保存或播放过的电台会显示在这里。</string>
+    <string name="your_stations_next_visit">你播放过的电台下次会显示在这里。</string>
     <string name="browse_genres_header">按风格浏览</string>
     <string name="popular_stations">热门电台</string>
     <string name="tv_stop">停止</string>
@@ -145,6 +146,7 @@
     <!-- Share -->
     <string name="share">分享</string>
     <string name="share_now_playing">正在 Shoutkit 上播放：%1$s</string>
+    <string name="share_station">在 Shoutkit 上收听 %1$s</string>
     <string name="track_history_title">播放记录</string>
     <string name="track_history_empty">听过的曲目会显示在这里。</string>
     <string name="copy_track">复制曲目信息</string>
@@ -247,9 +249,7 @@
     <string name="tuning_in">正在调谐…</string>
     <string name="directory_unavailable">电台目录不可用</string>
     <string name="try_again">再试一次</string>
-    <string name="showing_saved_stations">正在显示已保存的电台</string>
-    <string name="browse_more_genres">更多类型</string>
-    <string name="browse_fewer_genres">收起类型</string>
+    <string name="showing_saved_stations">正在显示上次访问时的电台</string>
     <string name="show_visualizer">显示可视化效果</string>
     <string name="show_visualizer_summary">在“正在播放”页面显示实时音量条。开启系统的“移除动画”设置时会隐藏。</string>
 
@@ -269,4 +269,10 @@
     <string name="report_problem_shared_heading">将要分享的内容</string>
     <string name="report_problem_share">分享</string>
     <string name="report_problem_open_github">打开 GitHub Issue</string>
+    <string name="browse_more_genres">更多类型</string>
+    <string name="browse_fewer_genres">收起类型</string>
+    <string name="browse_other_tags">地区和其他标签</string>
+    <string name="your_stations">你的电台</string>
+    <string name="find_stations">查找电台</string>
+    <string name="search_all_stations">全部电台</string>
 </resources>

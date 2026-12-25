@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -70,7 +71,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -119,6 +119,7 @@ fun LibraryScreen(
     playbackStatus: PlaybackStatus = PlaybackStatus.LIVE,
     playbackFailure: StreamFailure? = null,
     onOpenRecentlyHeard: () -> Unit = {},
+    onFindStations: () -> Unit = {},
     viewModel: RadioBrowserViewModel = viewModel(
         factory = RadioBrowserViewModel.Factory(
             directory = AppDirectory.instance,
@@ -309,7 +310,8 @@ fun LibraryScreen(
         onSelectTimeframe = { topTracksTimeframe = it },
         onOpenHeardHistory = onOpenRecentlyHeard,
         onPlayDefaultStream = viewModel::playDefaultStream,
-        modifier = modifier
+        modifier = modifier,
+        onFindStations = onFindStations
     )
 }
 
@@ -348,10 +350,12 @@ internal fun LibraryContent(
     onSelectTimeframe: (TopTracksTimeframe) -> Unit,
     onOpenHeardHistory: () -> Unit,
     onPlayDefaultStream: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFindStations: () -> Unit = {}
 ) {
     if (savedStations.isEmpty() && recentStations.isEmpty() && heardTracks.isEmpty()) {
         LibraryEmptyState(
+            onFindStations = onFindStations,
             onAddByUrl = onAddByUrl,
             onImport = onImport,
             onOpenHeardHistory = onOpenHeardHistory,
@@ -421,6 +425,7 @@ internal fun LibraryContent(
 
 @Composable
 private fun LibraryEmptyState(
+    onFindStations: () -> Unit,
     onAddByUrl: () -> Unit,
     onImport: () -> Unit,
     onOpenHeardHistory: () -> Unit,
@@ -433,6 +438,9 @@ private fun LibraryEmptyState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(16.dp)
         )
+        // The way most listeners fill a library, so it is the filled button; adding by URL
+        // and importing are for the few who arrive with stations in hand.
+        FindStationsButton(onClick = onFindStations, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
         NoSavedStationsActions(
             onAddByUrl = onAddByUrl,
             onImport = onImport
@@ -474,7 +482,15 @@ private fun LazyListScope.librarySavedStations(
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionHeader(stringResource(R.string.saved_stations), Modifier.weight(1f))
             if (savedStations.size > 1) {
-                TextButton(onClick = onToggleReorder) {
+                // Down by half the header's extra top padding, onto the header's own line. As
+                // tall as a touch target in its own right: a text button's own height falls a
+                // fraction of a dp short of 48, and its node is what a switch or TalkBack acts on.
+                TextButton(
+                    onClick = onToggleReorder,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .heightIn(min = MIN_TOUCH_TARGET)
+                ) {
                     Text(stringResource(if (reordering) R.string.done else R.string.reorder_stations))
                 }
             }
@@ -588,7 +604,6 @@ private fun LazyListScope.libraryRecentStations(
 ) {
     if (recentStations.isEmpty()) return
     item(key = "recent-header") {
-        HorizontalDivider()
         SectionHeader(stringResource(R.string.recent_stations))
     }
     items(
@@ -617,7 +632,8 @@ private fun LazyListScope.libraryRecentStations(
     item(key = "recent-clear") {
         TextButton(
             onClick = onClearRecents,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            // The button's own padding brings its label to the 16 dp margin of the rows above.
+            modifier = Modifier.padding(horizontal = 4.dp)
         ) {
             Text(stringResource(R.string.clear_recent_stations))
         }
@@ -632,7 +648,6 @@ private fun LazyListScope.libraryTopTracks(
 ) {
     if (heardTracks.isEmpty()) return
     item(key = "top-header") {
-        HorizontalDivider()
         SectionHeader(stringResource(R.string.top_tracks))
         TopTracksTimeframePicker(
             selected = topTracksTimeframe,
@@ -758,19 +773,6 @@ private fun RecentlyHeardRow(count: Int, onClick: () -> Unit) {
     ) {
         Text(stringResource(R.string.recently_heard))
     }
-}
-
-/** A section title, marked as a heading for TalkBack's heading navigation. */
-@Composable
-private fun SectionHeader(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
-            .semantics { heading() }
-    )
 }
 
 /**
@@ -994,3 +996,6 @@ private fun TopTrackRowPreview() {
         }
     }
 }
+
+/** The least a control may measure in either direction and still be easy to hit. */
+private val MIN_TOUCH_TARGET = 48.dp

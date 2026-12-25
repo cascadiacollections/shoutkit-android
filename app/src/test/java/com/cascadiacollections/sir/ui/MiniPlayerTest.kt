@@ -58,4 +58,20 @@ class MiniPlayerTest {
         composeRule.onNodeWithText("KEXP").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Pause").assertIsDisplayed().assertIsEnabled()
     }
+
+    @Test
+    fun `a stream on its way is said in words, not only by the bar along the top`() {
+        composeRule.setContent {
+            SirTheme {
+                MiniPlayer(
+                    state = live.copy(isPlaying = false, isBuffering = true, trackTitle = "Last song"),
+                    onToggle = {},
+                    onClick = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Connecting…").assertIsDisplayed()
+        composeRule.onNodeWithText("Last song").assertDoesNotExist()
+    }
 }

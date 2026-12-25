@@ -169,12 +169,13 @@ internal fun AboutSettingsSection(onOpenLicenses: () -> Unit, modifier: Modifier
 internal fun SettingsSectionHeading(
     text: String,
     modifier: Modifier = Modifier,
-    padding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    padding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+    color: Color = MaterialTheme.colorScheme.onSurface
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        // The same title as the sections of the other tabs (SectionHeader).
+        style = MaterialTheme.typography.titleMedium,
         color = color,
         modifier = modifier
             .padding(padding)

@@ -88,7 +88,7 @@ CuratedFallbackDirectory( SnapshotRadioDirectory( CachingRadioDirectory( RadioBr
   browse tab. `CachingRadioDirectory` skips the lookup (but stores a success, so the next
   ordinary call sees it), and `CuratedFallbackDirectory` passes a forced failure through
   instead of substituting bundled data — the caller already has stations on screen and
-  keeps them, flagged "Showing saved stations".
+  keeps them, flagged "Showing stations from your last visit".
 
 - `SnapshotRadioDirectory` — ShoutKit's `DirectoryDiscoverySnapshot`: the last successful
   discovery answers (`topStations` — the browse tab's 24 — and `topTags`) persisted as one
@@ -335,13 +335,16 @@ Collection rules for saved and recently-heard stations, kept out of
   It also owns `StreamQuality` and `StreamConfig`, which moved here from `:app` so that
   nothing in the settings layer depends on the application module.
 
-- `RecentShelfStore` is the slice of `SettingsRepository` behind the browse tab's Recently
-  Played shelf (recents plus a persisted set of ids hidden from the shelf), so its ViewModel
-  tests against a fake. `StationCollections.recentShelf` takes the newest five *before*
-  removing hidden ones, so hiding leaves a gap rather than pulling an older station up.
-  A hidden station is hidden from every recents surface: the phone shelf, the Android TV
+- `RecentShelfStore` is the slice of `SettingsRepository` behind "Hide from Recently Played"
+  (recents plus a persisted set of hidden ids). `StationCollections.recentShelf` takes the
+  newest five *before* removing hidden ones, so hiding leaves a gap rather than pulling an
+  older station up. A hidden station is hidden from every recents surface: the phone's Your
+  Stations on the listen tab, the Android TV
   Recent shelf, Android Auto's Your Stations and Recently Played, and the recents sent to
-  Wear. Search, shortcuts (saved stations) and Cast show no recents, so they need no filter.
+  Wear, and the "Your Stations" group of a search (`RadioBrowserUiState.shownRecentStations`).
+  Shortcuts (saved stations) and Cast show no recents, so they need no filter. The listen
+  tab offers the action on any tile that is on those lists, a saved one included: it stays on
+  the phone's grid (it is saved) and leaves the others.
   Hiding never touches the recents themselves (the Library's history keeps the station);
   `selectStation` un-hides a station when it is played again, in the same transaction, and
   prunes hidden ids that have fallen out of the recents.
@@ -385,8 +388,16 @@ file is shared across tests in a class.
 
 `:app` hosts a four-tab shell (`SirAppShell`): listen, browse, library and settings.
 The shell owns the scaffold, so the navigation bar and the mini player survive tab
-changes; each tab contributes content only. The mini player is hidden on the listen tab,
-where the full transport controls are already on screen.
+changes; each tab contributes content only. The mini player is hidden on the listen tab
+while the player card is on screen; once the card has scrolled out of sight (a long list, a
+large text size) the mini player stands in for it, and a tap on it scrolls the card back.
+Every tab but browse has a title
+bar; browse's search field is its top bar (the screen sets a pane title so a screen reader
+still announces it). The listen tab's bar actions (share, track history, overflow) keep
+their places, so none of them moves under a thumb as the track changes: Share sends the track
+while one is playing ("Now playing on Shoutkit: …") and otherwise the station ("Listen to …
+on Shoutkit"), and the overflow always opens (its one entry, "Open in Apple Music", is
+disabled until the track's page is known).
 
 Screens are still in `:app` rather than in `:feature:*` modules. `SettingsContent` is
 bound to the Cast dynamic feature, the playback service and `BuildConfig.DEBUG`, and the
@@ -395,11 +406,65 @@ relocate that coupling rather than remove it. The screens are already split into
 content-only composables (`ListenScreen`, `BrowseScreen`, `LibraryScreen`,
 `SettingsContent`), which is the prerequisite for the move.
 
-The browse tab's idle state is ShoutKit's Listen Now home: the Recently Played shelf,
-the genre chips and a Popular Stations grid (`topStations(24)`, `GridCells.Adaptive(160.dp)`),
-in one `LazyVerticalGrid` under a `PullToRefreshBox`. The grid is titled only when the shelf
-is shown, as on iOS. Tiles are single merged semantics nodes whose long-press menu entries
-are repeated as custom accessibility actions.
+The listen tab is where the app opens, and it is built for resuming: a compact player card
+(artwork, status, station and track, the play button) over "Your Stations", the listener's
+saved stations in their own order followed by the recently played ones that are not saved
+(`RadioBrowserViewModel.yourStations`, the same `AutoBrowseTree.yourStations` rule Android
+Auto uses, minus stations hidden with "Hide from Recently Played"). The list is the first 24
+saved stations and then recently played ones, 24 tiles in all, or more where that would
+leave fewer than five tiles for recently played stations (29 at most): a tile's menu is the
+only place a station can be hidden from the recently played lists, and a station just
+played should be one tap away even when it is saved past the 24th. A tile plays on one tap.
+The tiles keep their places for one visit of the screen (`SettledOrder`), so playing one does
+not shuffle the grid under the listener's thumb, and a station hidden and brought back with
+Undo returns to its place; the real order shows the next time the tab is opened or the app
+comes back from the background. The current station's tile has an outline and a glyph at the
+corner of its artwork for what it is doing (level bars, a pause mark, dots while connecting,
+a warning in the error colour), with the words in its TalkBack state: colour alone does not
+carry it. The card is `primaryContainer` while the stream is live and a neutral surface
+otherwise. Its text block is as tall as two lines of name over two of track whatever it
+holds, and its artwork is as tall as that block under the status row, so the card is the same
+height for every station and state and the grid under it does not move when a tile is tapped
+or a stream fails. A failure message is never cut and never takes a line from the name: where
+it needs a third line (a phone about 360 dp wide, or a larger text size) the card grows by
+that line.
+
+A listener with fewer than four stations of their own also gets up to six Popular Stations
+tiles under them (`wantsListenSuggestions`, `HeldSuggestions`), from the browse tab's
+`SearchViewModel` (one request for both tabs, none at all for a listener who has stations).
+They too are held for the visit: one that is played stays where it is, selected, instead of
+moving up among the listener's own, and they do not vanish when the fourth station is
+reached. A new listener whose only stations are ones just played there is told they "will be
+here next time", since the empty sentence would otherwise go on promising what has
+visibly not happened. "Find stations" at the foot of the grid opens browse with the search field focused.
+
+The grid has as many columns as fit (two on a phone, four on a tablet held upright). At a
+font scale of 1.3 or more it is one column on a phone, tile artwork is inset, and the card
+puts a small artwork beside the status with the name and track at full width. In a window at
+least 600 dp wide and wider than it is tall (a phone or tablet on its side) the card sits
+beside the grid.
+
+The browse tab is for finding and discovering. Idle, it shows the genre chips (the first
+eight, wrapping, with "More genres" for the rest: nothing scrolls sideways; the directory's
+popular tags that are not genres, such as countries and languages, follow the rest under
+"Places and other tags") and a Popular
+Stations grid (`topStations(24)`, `GridCells.Adaptive(100.dp)`: three across on a phone from
+360 dp wide, rows at large text), in one `LazyVerticalGrid` under a `PullToRefreshBox`. A popular tile names
+the station and its genre (`GenreCuration.primaryGenre`: the first tag that is a genre, or
+nothing); the tile of the station that is on carries the same state glyph as on the listen
+tab. While the device is offline (`rememberIsOffline`) the grid, and any search results kept
+from earlier, say they are from the last visit, and a search that fails says the connection
+is why. The chips are the directory's top tags put
+through `GenreCuration`, an allow-list that drops countries, languages and filler such as
+"music" and folds spellings such as "1980s" into one genre. Tiles are single merged semantics
+nodes whose long-press menu entries are repeated as custom accessibility actions.
+
+A typed name is someone looking for a station they have in mind, so the results are ordered
+for that: the listener's own saved and recent stations that match come first, under "Your
+Stations" (`SearchRanking.localMatches`; they need no network, so they are offered while the
+directory is asked and when it cannot be reached), then the directory's, with names that
+start with or contain the query ahead of names that are keyword lists (`SearchRanking.rank`).
+Genre results keep the directory's order.
 
 Browse search state lives in its own `SearchViewModel` (search-as-you-type with a 300 ms
 debounce, genre browse via `stationsByTag`, in-memory `StationSearchFilters`), so the
@@ -422,10 +487,12 @@ ballistics. Both clients pass the spec's golden vectors, so they draw the same b
 - **Consumer.** `LiveLevelMeter` collects `LiveAudioLevels.levels` only while the stream is live
   and the screen is started. Collection adds a meter to the set and cancellation removes it, so
   the FFT runs only while the bars are visible.
-- **Where.** Three places, as on iOS: Now Playing (24 mirrored bars with peak caps, at most 260 dp wide and 28 dp tall), the mini
-  player (5 bars folded from the same frames with `AudioLevels.resampled`, no caps, 22 x 16 dp),
-  and the Android TV banner (24 bars, 260 x 32 dp). The mini player is hidden on the listen tab,
-  so normally one meter runs at a time.
+- **Where.** Three places: the listen tab's player card (9 bars folded from the same frames
+  with `AudioLevels.resampled`, no caps, 44 x 18 dp, beside the Live badge: a sign of life, not
+  the subject of the screen), the mini player (5 bars, 22 x 16 dp, only while live and not at
+  large text sizes), and the Android TV banner
+  (24 mirrored bars with peak caps, 260 x 32 dp). The mini player is hidden on the listen tab
+  while the card is on screen, so normally one meter runs at a time.
 - **Drawing.** Per the spec's "Drawing (UI)" section, each frame first goes through `AutoGain`
   (reference starts at 0.3, jumps to the loudest band, decays 0.15/s, never below 0.3; each band
   is `min(1, band / reference)`), because stream loudness varies by 10 dB or more. Bars and caps

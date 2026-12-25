@@ -1,7 +1,6 @@
 @file:OptIn(
     ExperimentalMaterial3Api::class,
-    ExperimentalMaterial3ExpressiveApi::class,
-    ExperimentalLayoutApi::class
+    ExperimentalMaterial3ExpressiveApi::class
 )
 
 package com.cascadiacollections.sir.ui
@@ -11,12 +10,14 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,16 +27,19 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -53,28 +57,32 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -82,9 +90,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -95,6 +105,8 @@ import com.cascadiacollections.sir.RadioBrowserViewModel
 import com.cascadiacollections.sir.SearchPhase
 import com.cascadiacollections.sir.SearchUiState
 import com.cascadiacollections.sir.SearchViewModel
+import com.cascadiacollections.sir.core.directory.GenreCuration
+import com.cascadiacollections.sir.core.directory.SearchRanking
 import com.cascadiacollections.sir.core.directory.StationSearchFilters
 import com.cascadiacollections.sir.core.directory.Tag
 import com.cascadiacollections.sir.core.model.Station
@@ -103,7 +115,6 @@ import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
 import com.cascadiacollections.sir.core.playback.StreamFailure
 import com.cascadiacollections.sir.ui.icons.FilterList
 import com.cascadiacollections.sir.ui.theme.SirTheme
-import kotlinx.coroutines.launch
 
 /** Compose UI test tags exposed by [BrowseScreen] and its filter sheet. */
 object BrowseScreenTestTags {
@@ -116,6 +127,8 @@ object BrowseScreenTestTags {
     const val FILTER_DONE = "browse_filter_done"
     const val FILTER_CLEAR = "browse_filter_clear"
     const val LISTEN_NOW_GRID = "browse_listen_now_grid"
+    const val GENRE_CHIPS = "browse_genre_chips"
+    const val OTHER_TAGS = "browse_other_tags"
 }
 
 /** Bitrate choices offered by the filter sheet, matching ShoutKit; null is "Any". */
@@ -125,8 +138,8 @@ internal val BITRATE_OPTIONS_KBPS: List<Int?> = listOf(null, 64, 96, 128, 160, 1
  * Station discovery: search-as-you-type, genre browse and filters, as on ShoutKit.
  *
  * Search state lives in [SearchViewModel]; saving and playing go through the
- * [RadioBrowserViewModel] shared with the library tab. Saved and recently played
- * stations live on the library tab — this screen is only about finding something new.
+ * [RadioBrowserViewModel] shared with the library tab. The listener's own stations are on
+ * the listen tab and in the library; here they only appear when a typed name matches them.
  */
 @Composable
 fun BrowseScreen(
@@ -142,8 +155,11 @@ fun BrowseScreen(
         )
     ),
     searchViewModel: SearchViewModel = viewModel(
-        factory = SearchViewModel.Factory(AppDirectory.instance, settingsRepository)
-    )
+        factory = SearchViewModel.Factory(AppDirectory.instance)
+    ),
+    focusSearch: Boolean = false,
+    onSearchFocus: () -> Unit = {},
+    searchBarActions: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -153,6 +169,16 @@ fun BrowseScreen(
     RetryOnReturn(searchViewModel::retryFailed)
     val savedIds = remember(browserState.savedStations) {
         browserState.savedStations.mapTo(HashSet()) { it.id }
+    }
+    // A typed name is matched against the listener's own stations first: no network needed,
+    // so they are there at once and when the directory cannot answer.
+    val localMatches = remember(searchState.query, searchState.selectedGenre, browserState) {
+        if (searchState.selectedGenre != null) {
+            emptyList()
+        } else {
+            // Not the recents the listener hid: "Your Stations" here is the same set as on Listen.
+            SearchRanking.localMatches(searchState.query, browserState.savedStations, browserState.shownRecentStations)
+        }
     }
 
     BrowseContent(
@@ -169,8 +195,11 @@ fun BrowseScreen(
         onPlay = viewModel::playStation,
         onRefresh = searchViewModel::refresh,
         onRetryPopular = searchViewModel::retryPopular,
-        onHideRecent = searchViewModel::hideFromRecentlyPlayed,
-        onUndoHideRecent = searchViewModel::undoHideFromRecentlyPlayed,
+        localMatches = localMatches,
+        focusSearch = focusSearch,
+        onSearchFocus = onSearchFocus,
+        searchBarActions = searchBarActions,
+        isOffline = rememberIsOffline(),
         onToggleSaved = { station, isSaved ->
             if (isSaved) {
                 viewModel.removeStation(station.id)
@@ -202,97 +231,115 @@ fun BrowseContent(
     playbackFailure: StreamFailure? = null,
     onRefresh: () -> Unit = {},
     onRetryPopular: () -> Unit = {},
-    onHideRecent: (Station) -> Unit = {},
-    onUndoHideRecent: (Station) -> Unit = {}
+    localMatches: List<Station> = emptyList(),
+    focusSearch: Boolean = false,
+    onSearchFocus: () -> Unit = {},
+    searchBarActions: @Composable () -> Unit = {},
+    isOffline: Boolean = false
 ) {
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    val resources = LocalResources.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    val snackbarScope = rememberCoroutineScope()
+    // One "More genres" state for the idle page and a genre's results, so the chip just tapped
+    // is still where it was when the results replace the page.
+    val genres = rememberSaveable(saver = GenreChipsState.Saver) { GenreChipsState() }
+    val focusRequester = remember { FocusRequester() }
+    val onFocused by rememberUpdatedState(onSearchFocus)
+    LaunchedEffect(focusSearch) {
+        if (focusSearch) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+            onFocused()
+        }
+    }
+    val paneTitle = stringResource(R.string.tab_browse)
 
-    // A Box so the hide-from-shelf snackbar floats over the content.
-    Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(
+    // The search field is this tab's top bar: the tab is for finding, and a title bar that only
+    // said "Browse" spent a sixth of the screen repeating the navigation bar. A screen reader
+    // hears the name as the pane's title instead.
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .semantics { this.paneTitle = paneTitle }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val fieldColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = onQueryChange,
+                placeholder = { Text(stringResource(R.string.search_stations_hint)) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                // A filled pill, as Material's search bar is; the outline is kept for focus,
+                // where it tells a keyboard user where they are.
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = fieldColor,
+                    unfocusedContainerColor = fieldColor,
+                    unfocusedBorderColor = Color.Transparent
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    onSubmit()
+                    keyboard?.hide()
+                }),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = state.query,
-                    onValueChange = onQueryChange,
-                    placeholder = { Text(stringResource(R.string.search_stations_hint)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        onSubmit()
-                        keyboard?.hide()
-                    }),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag(BrowseScreenTestTags.SEARCH_FIELD),
-                    trailingIcon = {
-                        if (state.query.isNotEmpty()) {
-                            IconButton(onClick = { onQueryChange("") }) {
-                                Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.clear_search))
-                            }
+                    .weight(1f)
+                    .focusRequester(focusRequester)
+                    .testTag(BrowseScreenTestTags.SEARCH_FIELD),
+                trailingIcon = {
+                    if (state.query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.clear_search))
                         }
                     }
-                )
-                FilterButton(
-                    active = state.filters.isActive,
-                    onClick = { showFilters = true }
-                )
-            }
-
-            if (state.phase == SearchPhase.Idle) {
-                ListenNowContent(
-                    state = state,
-                    savedStationIds = savedStationIds,
-                    selectedStationId = selectedStationId,
-                    onSelectGenre = onSelectGenre,
-                    onPlay = onPlay,
-                    onToggleSaved = onToggleSaved,
-                    onRefresh = onRefresh,
-                    onRetryPopular = onRetryPopular,
-                    onHideRecent = { station ->
-                        onHideRecent(station)
-                        snackbarScope.launch {
-                            // One undo at a time: a second hide replaces the first's snackbar.
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            val result = snackbarHostState.showSnackbar(
-                                message = resources.getString(R.string.recently_played_removed),
-                                actionLabel = resources.getString(R.string.undo),
-                                duration = SnackbarDuration.Short
-                            )
-                            if (result == SnackbarResult.ActionPerformed) onUndoHideRecent(station)
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                SearchResultsList(
-                    state = state,
-                    savedStationIds = savedStationIds,
-                    selectedStationId = selectedStationId,
-                    playbackStatus = playbackStatus,
-                    playbackFailure = playbackFailure,
-                    onSelectGenre = onSelectGenre,
-                    onFiltersChange = onFiltersChange,
-                    onRetry = onRetry,
-                    onPlay = onPlay,
-                    onToggleSaved = onToggleSaved
-                )
-            }
+                }
+            )
+            FilterButton(
+                active = state.filters.isActive,
+                onClick = { showFilters = true }
+            )
+            searchBarActions()
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+
+        if (state.phase == SearchPhase.Idle) {
+            DiscoverContent(
+                state = state,
+                savedStationIds = savedStationIds,
+                selectedStationId = selectedStationId,
+                playbackStatus = playbackStatus,
+                playbackFailure = playbackFailure,
+                genreChips = genres,
+                onSelectGenre = onSelectGenre,
+                onPlay = onPlay,
+                onToggleSaved = onToggleSaved,
+                onRefresh = onRefresh,
+                onRetryPopular = onRetryPopular,
+                isOffline = isOffline,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            SearchResultsList(
+                state = state,
+                localMatches = localMatches,
+                savedStationIds = savedStationIds,
+                selectedStationId = selectedStationId,
+                playbackStatus = playbackStatus,
+                playbackFailure = playbackFailure,
+                genreChips = genres,
+                onSelectGenre = onSelectGenre,
+                onFiltersChange = onFiltersChange,
+                onRetry = onRetry,
+                onPlay = onPlay,
+                onToggleSaved = onToggleSaved,
+                isOffline = isOffline
+            )
+        }
     }
 
     if (showFilters) {
@@ -305,75 +352,54 @@ fun BrowseContent(
 }
 
 /**
- * The idle browse tab, ShoutKit's Listen Now: the Recently Played shelf, genre chips and
- * the Popular Stations grid, in one pull-to-refresh grid so the whole page scrolls together.
+ * The idle browse tab, for coming across something new: genres to browse by, then the
+ * directory's popular stations, in one pull-to-refresh grid so the whole page scrolls together.
+ *
+ * The listener's own stations are on the Listen tab, so nothing here repeats them and the
+ * first popular stations are on screen without scrolling. Tiles are three across on a phone;
+ * at large text sizes, where a tile would cut every name short, the stations are rows.
  */
 @Composable
-private fun ListenNowContent(
+private fun DiscoverContent(
     state: SearchUiState,
     savedStationIds: Set<String>,
     selectedStationId: String?,
+    playbackStatus: PlaybackStatus,
+    playbackFailure: StreamFailure?,
+    genreChips: GenreChipsState,
     onSelectGenre: (Tag) -> Unit,
     onPlay: (Station) -> Unit,
     onToggleSaved: (Station, Boolean) -> Unit,
     onRefresh: () -> Unit,
     onRetryPopular: () -> Unit,
-    onHideRecent: (Station) -> Unit,
+    isOffline: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val gridState = rememberLazyGridState()
-    // The shelf loads after the genres and grid are already laid out, and a lazy grid keeps
-    // its first visible item anchored when items are inserted above it — so the shelf landed
-    // just off-screen. Bring it into view, unless the listener already scrolled away.
-    val hasShelf = state.recentShelf.isNotEmpty()
-    LaunchedEffect(hasShelf) {
-        if (hasShelf && gridState.firstVisibleItemIndex <= SHELF_ITEM_COUNT) gridState.scrollToItem(0)
-    }
+    val largeText = LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
         modifier = modifier
     ) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(POPULAR_TILE_MIN_WIDTH),
-            state = gridState,
+            columns = if (largeText) GridCells.Fixed(1) else GridCells.Adaptive(POPULAR_TILE_MIN_WIDTH),
             contentPadding = PaddingValues(start = GRID_GUTTER, end = GRID_GUTTER, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (largeText) 0.dp else 12.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .testTag(BrowseScreenTestTags.LISTEN_NOW_GRID)
         ) {
             val fullSpan: (LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
 
-            if (state.recentShelf.isNotEmpty()) {
-                item(key = "recent_header", span = fullSpan) {
-                    SectionHeader(stringResource(R.string.recent_stations), Modifier.bleed())
-                }
-                item(key = "recent_shelf", span = fullSpan) {
-                    RecentlyPlayedShelf(
-                        stations = state.recentShelf,
-                        selectedStationId = selectedStationId,
-                        onPlay = onPlay,
-                        onHide = onHideRecent,
-                        modifier = Modifier.bleed()
-                    )
-                }
-            }
-
-            item(key = "genres_header", span = fullSpan) {
-                SectionHeader(stringResource(R.string.browse_genres_header), Modifier.bleed())
-            }
             item(key = "genres", span = fullSpan) {
-                GenreChips(state, onSelectGenre, Modifier.bleed())
+                GenreSection(state, genreChips, onSelectGenre, Modifier.bleed(), showOtherTags = true)
             }
 
-            if (state.showsPopularHeader) {
-                item(key = "popular_header", span = fullSpan) {
-                    SectionHeader(stringResource(R.string.popular_stations), Modifier.bleed())
-                }
+            item(key = "popular_header", span = fullSpan) {
+                SectionHeader(stringResource(R.string.popular_stations), Modifier.bleed())
             }
-            if (state.showsSavedStationsNotice) {
+            if (state.showsSavedCopy(isOffline)) {
                 item(key = "saved_notice", span = fullSpan) {
                     SavedStationsNotice(Modifier.bleed())
                 }
@@ -381,11 +407,7 @@ private fun ListenNowContent(
 
             when {
                 state.popularStations.isEmpty() && (state.isLoadingPopular || state.isRefreshing) ->
-                    item(key = "popular_loading", span = fullSpan) {
-                        MessageBlock(stringResource(R.string.tuning_in)) {
-                            LoadingIndicator()
-                        }
-                    }
+                    item(key = "popular_loading", span = fullSpan) { PopularLoading() }
 
                 state.showsDirectoryUnavailable ->
                     item(key = "popular_failed", span = fullSpan) {
@@ -397,12 +419,28 @@ private fun ListenNowContent(
                     }
 
                 // Unkeyed: directory results are not guaranteed unique, and a duplicate key crashes.
+                largeText -> gridItems(state.popularStations) { station ->
+                    SearchResultRow(
+                        station = station,
+                        isSaved = station.id in savedStationIds,
+                        isPlaying = station.id == selectedStationId,
+                        playback = playbackStatus,
+                        failure = playbackFailure,
+                        onPlay = { onPlay(station) },
+                        onToggleSaved = onToggleSaved,
+                        modifier = Modifier
+                            .bleed()
+                            .testTag(ListenNowTestTags.popularTile(station.id))
+                    )
+                }
+
                 else -> gridItems(state.popularStations) { station ->
                     val isSaved = station.id in savedStationIds
                     PopularStationTile(
                         station = station,
                         isSaved = isSaved,
                         isPlaying = station.id == selectedStationId,
+                        playback = playbackStatus,
                         onPlay = { onPlay(station) },
                         onToggleSaved = { onToggleSaved(station, isSaved) }
                     )
@@ -413,12 +451,6 @@ private fun ListenNowContent(
 }
 
 private val GRID_GUTTER = 16.dp
-
-/** The shelf's header and row: the items inserted above the genres when recents load. */
-private const val SHELF_ITEM_COUNT = 2
-
-/** Genre chips shown before "More genres"; the live list has ~48, which buried the grid. */
-private const val COLLAPSED_GENRE_COUNT = 12
 
 /**
  * Lets a full-span grid item draw across the grid's side gutters, so headers, chips and the
@@ -488,30 +520,51 @@ private fun SearchResultRow(
     }
 }
 
-/** Typed search and genre browse results, with the genre chips kept while browsing a genre. */
+/**
+ * What stands over the directory's results ([others]): a heading when the listener's own
+ * matches are listed above them, and while offline a notice, since results then are an earlier
+ * answer kept on the device and may be short.
+ */
+private fun LazyListScope.directoryResultsLead(hasLocalMatches: Boolean, others: List<Station>, isOffline: Boolean) {
+    if (others.isEmpty()) return
+    if (hasLocalMatches) {
+        item(key = "directory_header") { SectionHeader(stringResource(R.string.search_all_stations)) }
+    }
+    if (isOffline) {
+        item(key = "saved_notice") { SavedStationsNotice() }
+    }
+}
+
+/**
+ * Typed search and genre browse results, with the genre chips kept while browsing a genre.
+ *
+ * A typed name lists the listener's own matching stations ([localMatches]) first, under their
+ * own heading: they are the likeliest thing being looked for, they are there before the
+ * directory answers, and they are still there when it cannot. The directory's results follow,
+ * without the stations already listed.
+ */
 @Composable
 private fun SearchResultsList(
     state: SearchUiState,
+    localMatches: List<Station>,
     savedStationIds: Set<String>,
     selectedStationId: String?,
+    genreChips: GenreChipsState,
     onSelectGenre: (Tag) -> Unit,
     onFiltersChange: (StationSearchFilters) -> Unit,
     onRetry: () -> Unit,
     onPlay: (Station) -> Unit,
     onToggleSaved: (Station, Boolean) -> Unit,
     playbackStatus: PlaybackStatus = PlaybackStatus.LIVE,
-    playbackFailure: StreamFailure? = null
+    playbackFailure: StreamFailure? = null,
+    isOffline: Boolean = false
 ) {
-    val resources = LocalResources.current
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         if (state.showsGenres) {
-            item(key = "genres_header") {
-                SectionHeader(stringResource(R.string.browse_genres_header))
-            }
-            item(key = "genres") { GenreChips(state, onSelectGenre) }
+            item(key = "genres") { GenreSection(state, genreChips, onSelectGenre) }
         }
 
-        val stationRow: LazyListScope.(List<Station>) -> Unit = { stations ->
+        val stationRows: LazyListScope.(List<Station>) -> Unit = { stations ->
             // Unkeyed: directory results are not guaranteed unique, and a duplicate key crashes.
             items(stations) { station ->
                 SearchResultRow(
@@ -526,79 +579,224 @@ private fun SearchResultsList(
             }
         }
 
+        if (localMatches.isNotEmpty()) {
+            item(key = "local_header") { SectionHeader(stringResource(R.string.your_stations)) }
+            stationRows(localMatches)
+        }
+
         when (val phase = state.phase) {
-            // Idle renders ListenNowContent instead.
+            // Idle renders DiscoverContent instead.
             SearchPhase.Idle -> Unit
 
             SearchPhase.Searching -> item(key = "searching") { LoadingRow() }
 
-            is SearchPhase.Results -> stationRow(phase.stations)
-
-            SearchPhase.Empty -> item(key = "empty") {
-                MessageBlock(stringResource(R.string.search_no_results)) {
-                    if (state.filters.isActive) {
-                        Text(
-                            text = filterSummary(resources, state.filters),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedButton(onClick = { onFiltersChange(StationSearchFilters.NONE) }) {
-                            Text(stringResource(R.string.clear_filters))
-                        }
-                    }
-                }
+            is SearchPhase.Results -> {
+                val others = SearchRanking.withoutLocal(phase.stations, localMatches)
+                directoryResultsLead(hasLocalMatches = localMatches.isNotEmpty(), others, isOffline)
+                stationRows(others)
             }
 
-            SearchPhase.Failed -> item(key = "failed") {
-                MessageBlock(stringResource(R.string.search_unavailable)) {
-                    Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-                }
+            // The listener's own matches are an answer: no "nothing found" under them, unless
+            // filters are on, which they ignore and which may be why the directory had nothing.
+            SearchPhase.Empty -> if (localMatches.isEmpty() || state.filters.isActive) {
+                item(key = "empty") { NoResults(state.filters, onFiltersChange) }
+            }
+
+            SearchPhase.Failed -> item(key = "failed") { SearchFailed(isOffline = isOffline, onRetry = onRetry) }
+        }
+    }
+}
+
+/**
+ * Whether the popular grid is a copy from an earlier visit. Said whenever the device is offline,
+ * not only after a refresh has failed: the copy looks no different from a live list.
+ */
+private fun SearchUiState.showsSavedCopy(isOffline: Boolean): Boolean =
+    showsSavedStationsNotice || (isOffline && popularStations.isNotEmpty())
+
+/** "Search unavailable", with the reason when it is the device's connection, and Retry. */
+@Composable
+private fun SearchFailed(isOffline: Boolean, onRetry: () -> Unit) {
+    MessageBlock(stringResource(R.string.search_unavailable)) {
+        if (isOffline) {
+            Text(
+                text = stringResource(R.string.failure_no_network),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+        Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+    }
+}
+
+/** "No matching stations", with the active filters and a way to clear them when there are any. */
+@Composable
+private fun NoResults(filters: StationSearchFilters, onFiltersChange: (StationSearchFilters) -> Unit) {
+    val resources = LocalResources.current
+    MessageBlock(stringResource(R.string.search_no_results)) {
+        if (filters.isActive) {
+            Text(
+                text = filterSummary(resources, filters),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(onClick = { onFiltersChange(StationSearchFilters.NONE) }) {
+                Text(stringResource(R.string.clear_filters))
             }
         }
     }
+}
+
+/**
+ * "Browse by Genre" over its chips. One item on the idle page and on a genre's results alike,
+ * so the chips are the same distance under their heading on both and do not jump when one is
+ * tapped.
+ */
+@Composable
+private fun GenreSection(
+    state: SearchUiState,
+    chips: GenreChipsState,
+    onSelectGenre: (Tag) -> Unit,
+    modifier: Modifier = Modifier,
+    showOtherTags: Boolean = false
+) {
+    Column(modifier = modifier) {
+        SectionHeader(stringResource(R.string.browse_genres_header))
+        GenreChips(state, chips, onSelectGenre, showOtherTags)
+    }
+}
+
+/** Whether the genre chips show every genre or only the first few ("More genres"). */
+@Stable
+internal class GenreChipsState(expanded: Boolean = false) {
+    var expanded by mutableStateOf(expanded)
+
+    companion object {
+        /** Kept across a rotation or a theme change, like the filter sheet and the query. */
+        val Saver: Saver<GenreChipsState, Boolean> = Saver(save = { it.expanded }, restore = { GenreChipsState(it) })
+    }
+}
+
+/**
+ * The genres as chips that wrap, the first [COLLAPSED_GENRE_COUNT] until "More genres" asks
+ * for the rest: nothing to scroll sideways, and what is not shown is one labelled tap away.
+ * A genre being browsed that is past the cut, or that the list does not have at all (one a
+ * link or the welcome screen chose), is shown after them, so the others keep their places.
+ * With [showOtherTags] and the genres all on show, the directory's tags that are not genres
+ * follow under their own label ([OtherTags]).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GenreChips(
+    state: SearchUiState,
+    chips: GenreChipsState,
+    onSelectGenre: (Tag) -> Unit,
+    showOtherTags: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val focusManager = LocalFocusManager.current
+    val selected = state.selectedGenre
+    // Only the idle page lists the other tags. Above a tag's results they would push the
+    // stations off the screen, so there the chosen tag joins the genres instead.
+    val others = if (showOtherTags) state.otherTags else emptyList()
+    val shown = remember(state.genres, others, selected, chips.expanded) {
+        shownGenres(state.genres, selected, chips.expanded, others)
+    }
+    val select: (Tag) -> Unit = { tag ->
+        // A genre is not typing: the search field gives up its focus and caret.
+        focusManager.clearFocus()
+        onSelectGenre(tag)
+    }
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().testTag(BrowseScreenTestTags.GENRE_CHIPS),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            shown.forEach { tag -> GenreChip(tag, isSelected = selected?.name == tag.name, onClick = { select(tag) }) }
+            if (state.genres.size + others.size > COLLAPSED_GENRE_COUNT) {
+                MoreGenresChip(expanded = chips.expanded, onClick = { chips.expanded = !chips.expanded })
+            }
+        }
+        if (chips.expanded && others.isNotEmpty()) {
+            OtherTags(others, selected, select)
+        }
+    }
+}
+
+/**
+ * The directory's popular tags that are not genres (places, languages, the word "radio"),
+ * under their own label so the genres above stay a list of genres. Before the chips were
+ * curated each of these was a chip among the genres, and nothing else in the app lists a
+ * tag's stations, so they stay, one tap further away.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.OtherTags(tags: List<Tag>, selected: Tag?, onSelect: (Tag) -> Unit) {
+    Text(
+        text = stringResource(R.string.browse_other_tags),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(top = 12.dp, bottom = 4.dp)
+            .semantics { heading() }
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().testTag(BrowseScreenTestTags.OTHER_TAGS),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        tags.forEach { tag -> GenreChip(tag, isSelected = selected?.name == tag.name, onClick = { onSelect(tag) }) }
+    }
+}
+
+/** Shows the rest of the genres, or puts them away: an action, so it carries an arrow and no check. */
+@Composable
+private fun MoreGenresChip(expanded: Boolean, onClick: () -> Unit) {
+    AssistChip(
+        onClick = onClick,
+        label = { Text(stringResource(if (expanded) R.string.browse_fewer_genres else R.string.browse_more_genres)) },
+        trailingIcon = {
+            Icon(
+                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                modifier = Modifier.size(AssistChipDefaults.IconSize)
+            )
+        }
+    )
 }
 
 @Composable
-private fun GenreChips(state: SearchUiState, onSelectGenre: (Tag) -> Unit, modifier: Modifier = Modifier) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val collapsible = state.genres.size > COLLAPSED_GENRE_COUNT
-    val shown = if (expanded || !collapsible) {
-        state.genres
-    } else {
-        // Keep a selected genre visible even when it sits past the cut.
-        val head = state.genres.take(COLLAPSED_GENRE_COUNT)
-        val selected = state.genres.firstOrNull { it.name == state.selectedGenre?.name }
-        if (selected == null || selected in head) head else head + selected
-    }
-    FlowRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        shown.forEach { tag ->
-            val selected = state.selectedGenre?.name == tag.name
-            FilterChip(
-                selected = selected,
-                onClick = { onSelectGenre(tag) },
-                label = { Text(tag.displayName) },
-                leadingIcon = if (selected) {
-                    { Icon(Icons.Default.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }
-                } else {
-                    null
-                }
-            )
+private fun GenreChip(tag: Tag, isSelected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = isSelected,
+        onClick = onClick,
+        label = { Text(tag.displayName) },
+        leadingIcon = if (isSelected) {
+            { Icon(Icons.Default.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }
+        } else {
+            null
         }
-        if (collapsible) {
-            AssistChip(
-                onClick = { expanded = !expanded },
-                label = {
-                    Text(stringResource(if (expanded) R.string.browse_fewer_genres else R.string.browse_more_genres))
-                }
-            )
-        }
-    }
+    )
 }
+
+/**
+ * The genre chips to show: the first few [genres], or all of them once the listener asks for
+ * more. [selected] comes after them when it is not among them, unless it is one of [others]
+ * (the directory's tags that are not genres) and those are on show under the genres.
+ */
+internal fun shownGenres(
+    genres: List<Tag>,
+    selected: Tag?,
+    expanded: Boolean,
+    others: List<Tag> = emptyList()
+): List<Tag> {
+    val head = if (expanded) genres else genres.take(COLLAPSED_GENRE_COUNT)
+    val shownBelow = expanded && others.any { it.name == selected?.name }
+    return if (selected == null || shownBelow || head.any { it.name == selected.name }) head else head + selected
+}
+
+/** Two rows of chips on a phone at the default text size, "More genres" included. */
+private const val COLLAPSED_GENRE_COUNT = 8
 
 @Composable
 private fun FilterButton(active: Boolean, onClick: () -> Unit) {
@@ -618,18 +816,22 @@ private fun FilterButton(active: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Popular stations on their way: "Tuning in…", alone when the system removes animations,
+ * because the indicator then stops on one shape and says nothing.
+ */
 @Composable
-private fun SectionHeader(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .semantics { heading() }
-    )
+private fun PopularLoading() {
+    val reduceMotion = rememberReduceMotion()
+    MessageBlock(stringResource(R.string.tuning_in)) {
+        if (!reduceMotion) LoadingIndicator()
+    }
 }
 
+/**
+ * A search in progress: the loading indicator, or the word for it when the system removes
+ * animations and the indicator would stop on one shape.
+ */
 @Composable
 private fun LoadingRow() {
     Box(
@@ -638,7 +840,15 @@ private fun LoadingRow() {
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        LoadingIndicator()
+        if (rememberReduceMotion()) {
+            Text(
+                text = stringResource(R.string.tv_searching),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            LoadingIndicator()
+        }
     }
 }
 
@@ -794,11 +1004,12 @@ internal fun sanitizeCountryCode(input: String): String =
     input.filter { it in 'a'..'z' || it in 'A'..'Z' }.take(2).uppercase()
 
 /**
- * ShoutKit's row subtitle: "Genre · 128 kbps" — the first tag capitalized, the bitrate
- * only when the directory reported one. Empty when neither is known.
+ * ShoutKit's row subtitle: "Genre · 128 kbps" — the first tag that is a genre, or failing
+ * that the first tag (stations lead with "1930" or "season" as readily as with a genre),
+ * capitalized; the bitrate only when the directory reported one. Empty when neither is known.
  */
 internal fun Station.browseSubtitle(kbpsLabel: (Int) -> String): String = listOfNotNull(
-    tagList.firstOrNull()?.let { Tag(it).displayName },
+    (GenreCuration.primaryGenre(tagList) ?: tagList.firstOrNull()?.let(::Tag))?.displayName,
     bitrate.takeIf { it > 0 }?.let(kbpsLabel)
 ).joinToString(" · ")
 
@@ -820,8 +1031,7 @@ private fun ListenNowPreview() {
         BrowseContent(
             state = SearchUiState(
                 genres = PreviewFixtures.genres,
-                popularStations = PreviewFixtures.stations,
-                recentShelf = PreviewFixtures.stations.take(2)
+                popularStations = PreviewFixtures.stations
             ),
             savedStationIds = setOf(PreviewFixtures.kexp.id),
             selectedStationId = PreviewFixtures.kexp.id,

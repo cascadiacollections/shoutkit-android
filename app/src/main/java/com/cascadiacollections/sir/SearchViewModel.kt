@@ -7,13 +7,13 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.cascadiacollections.sir.core.directory.DiscoveryUpdate
+import com.cascadiacollections.sir.core.directory.GenreCuration
 import com.cascadiacollections.sir.core.directory.RadioDirectory
+import com.cascadiacollections.sir.core.directory.SearchRanking
 import com.cascadiacollections.sir.core.directory.StationSearchFilters
 import com.cascadiacollections.sir.core.directory.Tag
 import com.cascadiacollections.sir.core.directory.search
 import com.cascadiacollections.sir.core.model.Station
-import com.cascadiacollections.sir.core.persistence.RecentShelfStore
-import com.cascadiacollections.sir.core.persistence.StationCollections
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -59,8 +58,13 @@ data class SearchUiState(
     val query: String = "",
     /** Active genre filter chip, or `null` when performing a free-text or idle browse. */
     val selectedGenre: Tag? = null,
-    /** Available genre tags displayed on the idle browse view. */
+    /** Genre chips on the idle browse view: the directory's top tags that are genres ([GenreCuration]). */
     val genres: List<Tag> = Tag.CURATED,
+    /**
+     * The directory's other top tags (places, languages, filler), offered after [genres]
+     * once the listener asks for more. Empty until the live list has loaded.
+     */
+    val otherTags: List<Tag> = emptyList(),
     /** Active bitrate, tag, and country refinements applied to search/genre queries. */
     val filters: StationSearchFilters = StationSearchFilters.NONE,
     /** Current state of the search/browse results area. */
@@ -72,15 +76,10 @@ data class SearchUiState(
     /** The last attempt to load popular stations failed (whatever is shown is older). */
     val popularLoadFailed: Boolean = false,
     /** A pull-to-refresh is in flight. */
-    val isRefreshing: Boolean = false,
-    /** The Recently Played shelf: newest recents, minus the ones the user hid. */
-    val recentShelf: List<Station> = emptyList()
+    val isRefreshing: Boolean = false
 ) {
     /** Genre chips are offered when nothing is typed, and kept while browsing a genre. */
     val showsGenres: Boolean get() = query.isBlank() || selectedGenre != null
-
-    /** ShoutKit titles the popular grid only when there is a shelf above it to separate it from. */
-    val showsPopularHeader: Boolean get() = recentShelf.isNotEmpty()
 
     /** Nothing to show and the directory failed: "Directory unavailable" with a retry. */
     val showsDirectoryUnavailable: Boolean
@@ -88,6 +87,10 @@ data class SearchUiState(
 
     /** A refresh failed over stations already on screen: keep them, say they are not live. */
     val showsSavedStationsNotice: Boolean get() = popularLoadFailed && popularStations.isNotEmpty()
+
+    /** This state with the directory's top [tags] sorted into [genres] and [otherTags]. */
+    internal fun withTags(tags: List<Tag>): SearchUiState =
+        copy(genres = GenreCuration.curate(tags), otherTags = GenreCuration.others(tags))
 }
 
 /**
@@ -101,11 +104,8 @@ data class SearchUiState(
  * Saving and playing stay on [RadioBrowserViewModel], which the library tab shares.
  */
 @OptIn(FlowPreview::class)
-class SearchViewModel(
-    private val directory: RadioDirectory,
-    private val savedState: SavedStateHandle,
-    private val shelfStore: RecentShelfStore? = null
-) : ViewModel() {
+class SearchViewModel(private val directory: RadioDirectory, private val savedState: SavedStateHandle) :
+    ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
 
@@ -151,7 +151,6 @@ class SearchViewModel(
         observeDiscoveryUpdates()
         loadPopularStations()
         loadGenres()
-        shelfStore?.let(::observeShelf)
         restoreSearch()
         viewModelScope.launch { _uiState.collect(::saveSearch) }
     }
@@ -211,7 +210,7 @@ class SearchViewModel(
                     ) {
                         genreUpdates++
                         hasLiveGenres = true
-                        _uiState.update { it.copy(genres = update.tags) }
+                        _uiState.update { it.withTags(update.tags) }
                     }
                 }
             }
@@ -225,31 +224,6 @@ class SearchViewModel(
      */
     private var popularUpdates = 0
     private var genreUpdates = 0
-
-    private fun observeShelf(store: RecentShelfStore) {
-        viewModelScope.launch {
-            combine(store.recentStations, store.hiddenRecentStationIds, StationCollections::recentShelf)
-                .collect { shelf -> _uiState.update { it.copy(recentShelf = shelf) } }
-        }
-    }
-
-    /**
-     * Removes [station] from the Recently Played shelf only — the Library's history keeps it.
-     * The tile goes at once rather than when the store echoes the write back.
-     */
-    fun hideFromRecentlyPlayed(station: Station) {
-        val store = shelfStore ?: return
-        _uiState.update { state ->
-            state.copy(recentShelf = state.recentShelf.filterNot { it.id == station.id })
-        }
-        viewModelScope.launch { store.hideRecentStation(station.id) }
-    }
-
-    /** The snackbar's Undo for [hideFromRecentlyPlayed]. */
-    fun undoHideFromRecentlyPlayed(station: Station) {
-        val store = shelfStore ?: return
-        viewModelScope.launch { store.unhideRecentStation(station.id) }
-    }
 
     /**
      * Pull-to-refresh: reloads popular stations and genres past the directory's cache. A
@@ -267,7 +241,7 @@ class SearchViewModel(
             tags.await().onSuccess { genres ->
                 if (genres.isNotEmpty()) {
                     hasLiveGenres = true
-                    _uiState.update { it.copy(genres = genres) }
+                    _uiState.update { it.withTags(genres) }
                 }
             }
             ensureActive()
@@ -412,7 +386,16 @@ class SearchViewModel(
         currentCoroutineContext().ensureActive()
         if (request.generation != generation) return
         val phase = result.fold(
-            onSuccess = { if (it.isEmpty()) SearchPhase.Empty else SearchPhase.Results(it) },
+            onSuccess = { stations ->
+                when {
+                    stations.isEmpty() -> SearchPhase.Empty
+
+                    // A typed name is someone looking for a station: names before keyword lists.
+                    request is Request.Name -> SearchPhase.Results(SearchRanking.rank(request.text, stations))
+
+                    else -> SearchPhase.Results(stations)
+                }
+            },
             onFailure = { SearchPhase.Failed }
         )
         _uiState.update { it.copy(phase = phase) }
@@ -459,20 +442,17 @@ class SearchViewModel(
             directory.topTags().onSuccess { tags ->
                 if (tags.isNotEmpty() && genreUpdates == updatesBefore) {
                     hasLiveGenres = true
-                    _uiState.update {
-                        it.copy(genres = tags)
-                    }
+                    _uiState.update { it.withTags(tags) }
                 }
             }
         }
     }
 
     /** [ViewModelProvider.Factory] constructing [SearchViewModel] with explicit dependencies. */
-    class Factory(private val directory: RadioDirectory, private val shelfStore: RecentShelfStore? = null) :
-        ViewModelProvider.Factory {
+    class Factory(private val directory: RadioDirectory) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
             @Suppress("UNCHECKED_CAST")
-            return SearchViewModel(directory, extras.createSavedStateHandle(), shelfStore) as T
+            return SearchViewModel(directory, extras.createSavedStateHandle()) as T
         }
     }
 
