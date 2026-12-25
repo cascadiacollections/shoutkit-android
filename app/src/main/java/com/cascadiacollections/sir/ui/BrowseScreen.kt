@@ -407,11 +407,7 @@ private fun DiscoverContent(
 
             when {
                 state.popularStations.isEmpty() && (state.isLoadingPopular || state.isRefreshing) ->
-                    item(key = "popular_loading", span = fullSpan) {
-                        MessageBlock(stringResource(R.string.tuning_in)) {
-                            LoadingIndicator()
-                        }
-                    }
+                    item(key = "popular_loading", span = fullSpan) { PopularLoading() }
 
                 state.showsDirectoryUnavailable ->
                     item(key = "popular_failed", span = fullSpan) {
@@ -820,6 +816,22 @@ private fun FilterButton(active: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Popular stations on their way: "Tuning in…", alone when the system removes animations,
+ * because the indicator then stops on one shape and says nothing.
+ */
+@Composable
+private fun PopularLoading() {
+    val reduceMotion = rememberReduceMotion()
+    MessageBlock(stringResource(R.string.tuning_in)) {
+        if (!reduceMotion) LoadingIndicator()
+    }
+}
+
+/**
+ * A search in progress: the loading indicator, or the word for it when the system removes
+ * animations and the indicator would stop on one shape.
+ */
 @Composable
 private fun LoadingRow() {
     Box(
@@ -828,7 +840,15 @@ private fun LoadingRow() {
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        LoadingIndicator()
+        if (rememberReduceMotion()) {
+            Text(
+                text = stringResource(R.string.tv_searching),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            LoadingIndicator()
+        }
     }
 }
 

@@ -1,5 +1,7 @@
 package com.cascadiacollections.sir.ui
 
+import android.content.Context
+import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
@@ -50,6 +53,8 @@ class BrowseContentTest {
     private var appliedFilters: StationSearchFilters? = null
     private var retried = false
     private val played = mutableListOf<String>()
+
+    private val isProgressIndicator = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
 
     private fun setContent(
         state: SearchUiState,
@@ -206,6 +211,54 @@ class BrowseContentTest {
             .isEqualTo(genres.take(8).map { it.name } + "usa")
         // On show under the genres, it is not repeated among them.
         assertThat(shownGenres(genres, usa, expanded = true, others = listOf(usa))).isEqualTo(genres)
+    }
+
+    @Test
+    fun `popular stations on their way show no moving indicator when the system removes animations`() {
+        val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
+        Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            setContent(SearchUiState(isLoadingPopular = true))
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Tuning in…").assertIsDisplayed()
+            composeRule.onAllNodes(isProgressIndicator).assertCountEquals(0)
+        } finally {
+            Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+    }
+
+    @Test
+    fun `popular stations on their way show the indicator with animations on`() {
+        setContent(SearchUiState(isLoadingPopular = true))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Tuning in…").assertIsDisplayed()
+        composeRule.onAllNodes(isProgressIndicator).assertCountEquals(1)
+    }
+
+    @Test
+    fun `a search in progress is said in words when the system removes animations`() {
+        val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
+        Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            setContent(SearchUiState(query = "jazz", phase = SearchPhase.Searching))
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Searching…").assertIsDisplayed()
+            composeRule.onAllNodes(isProgressIndicator).assertCountEquals(0)
+        } finally {
+            Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+    }
+
+    @Test
+    fun `a search in progress shows the indicator, not the words, with animations on`() {
+        setContent(SearchUiState(query = "jazz", phase = SearchPhase.Searching))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Searching…").assertDoesNotExist()
+        composeRule.onAllNodes(isProgressIndicator).assertCountEquals(1)
     }
 
     @Test

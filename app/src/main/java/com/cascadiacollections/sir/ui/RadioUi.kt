@@ -744,7 +744,7 @@ private fun StatusRow(
     ) {
         StatusBadge(status = status, failure = failure)
         // Decorative: the badge says "Connecting…" and is a live region. Left out when the
-        // system removes animations: the indicator morphs whatever the animator scale.
+        // system removes animations: the indicator would stop on one shape and say nothing.
         if (waiting && !rememberReduceMotion()) {
             LoadingIndicator(modifier = Modifier.size(STATUS_INDICATOR_SIZE))
         }

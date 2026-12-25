@@ -233,9 +233,16 @@ fun SettingsContent(
                 CastModuleState.NotInstalled, CastModuleState.Unavailable -> null
             }
             if (castModuleState is CastModuleState.Installing) {
+                // The status line says it is downloading; the indicator is left out when the
+                // system removes animations, because it would stop on one shape and say nothing.
+                val reduceMotion = rememberReduceMotion()
                 ListItem(
                     supportingContent = castStatusText?.let { { Text(it) } },
-                    trailingContent = { LoadingIndicator(modifier = Modifier.size(24.dp)) }
+                    trailingContent = if (reduceMotion) {
+                        null
+                    } else {
+                        { LoadingIndicator(modifier = Modifier.size(24.dp)) }
+                    }
                 ) {
                     Text(stringResource(R.string.enable_chromecast))
                 }
