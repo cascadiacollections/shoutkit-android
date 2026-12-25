@@ -410,7 +410,11 @@ The listen tab is where the app opens, and it is built for resuming: a compact p
 (artwork, status, station and track, the play button) over "Your Stations", the listener's
 saved stations in their own order followed by the recently played ones that are not saved
 (`RadioBrowserViewModel.yourStations`, the same `AutoBrowseTree.yourStations` rule Android
-Auto uses, minus stations hidden with "Hide from Recently Played"). A tile plays on one tap.
+Auto uses, minus stations hidden with "Hide from Recently Played"). The list is the first 24
+saved stations and then recently played ones, 24 tiles in all, or more where that would
+leave fewer than five tiles for recently played stations (29 at most): a tile's menu is the
+only place a station can be hidden from the recently played lists, and a station just
+played should be one tap away even when it is saved past the 24th. A tile plays on one tap.
 The tiles keep their places for one visit of the screen (`SettledOrder`), so playing one does
 not shuffle the grid under the listener's thumb, and a station hidden and brought back with
 Undo returns to its place; the real order shows the next time the tab is opened or the app

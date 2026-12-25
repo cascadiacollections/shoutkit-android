@@ -145,6 +145,55 @@ class RadioBrowserViewModelLibraryActionsTest {
     }
 
     @Test
+    fun `a station just played keeps a tile however many are saved`() {
+        val vm = viewModel()
+        val many = List(RadioBrowserViewModel.YOUR_STATIONS_LIMIT + 3) { station("s$it") }
+        many.forEach(vm::saveStation)
+        vm.awaitState("all saved") { it.savedStations.size == many.size }
+        // One that is not saved, and one saved past the cut: the tile is the only place either
+        // can be hidden from the recently played lists.
+        val pastTheCut = many.last()
+        listOf(a, pastTheCut).forEach(vm::playStation)
+        vm.awaitState("two recents") { it.recentStations.size == 2 }
+
+        val expected = many.take(RadioBrowserViewModel.YOUR_STATIONS_LIMIT).map { it.id } + listOf(pastTheCut.id, "a")
+        vm.awaitYourStations("recents after the saved") { list -> list?.map { it.id } == expected }
+        assertThat(vm.yourStations.value?.map { it.id }).isEqualTo(expected)
+    }
+
+    @Test
+    fun `five tiles are kept for recently played stations, and no more than that are added`() {
+        val vm = viewModel()
+        val limit = RadioBrowserViewModel.YOUR_STATIONS_LIMIT
+        val saved = List(limit + 3) { station("s$it") }
+        saved.forEach(vm::saveStation)
+        vm.awaitState("all saved") { it.savedStations.size == saved.size }
+        val recents = List(7) { station("r$it") }
+        recents.forEach(vm::playStation)
+        vm.awaitState("seven recents") { it.recentStations.size == 7 }
+
+        // The newest five follow the first 24 saved: 29 tiles, not 24 and not 31.
+        val expected = saved.take(limit).map { it.id } + recents.reversed().take(5).map { it.id }
+        vm.awaitYourStations("24 saved and 5 recents") { list -> list?.map { it.id } == expected }
+        assertThat(vm.yourStations.value?.map { it.id }).isEqualTo(expected)
+    }
+
+    @Test
+    fun `with few saved stations the recently played ones fill the rest of the list`() {
+        val vm = viewModel()
+        listOf(a, b).forEach(vm::saveStation)
+        vm.awaitState("two saved") { it.savedStations.size == 2 }
+        val recents = List(8) { station("r$it") }
+        recents.forEach(vm::playStation)
+        vm.awaitState("eight recents") { it.recentStations.size == 8 }
+
+        // More than five: the kept slots are a floor for a full list, not a cap on a short one.
+        val expected = listOf("a", "b") + recents.reversed().map { it.id }
+        vm.awaitYourStations("two saved and eight recents") { list -> list?.map { it.id } == expected }
+        assertThat(vm.yourStations.value?.map { it.id }).isEqualTo(expected)
+    }
+
+    @Test
     fun `the state says which recents are hidden, for the lists that leave them out`() {
         val vm = viewModel()
         listOf(a, b).forEach(vm::playStation)
