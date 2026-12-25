@@ -520,13 +520,20 @@ class SettingsRepository(context: Context) :
     /**
      * Puts [station] back in the recently played list at [index], for undoing a removal.
      * Does nothing when it is already there, for instance because it was played again.
+     *
+     * [hidden] is whether it was hidden from the shelf when it was removed. Removing drops
+     * that flag, so without it the undo would bring a hidden station back onto the shelf,
+     * the car, the TV and the watch.
      */
-    suspend fun restoreRecentStation(station: Station, index: Int) {
+    suspend fun restoreRecentStation(station: Station, index: Int, hidden: Boolean = false) {
         dataStore.edit { preferences ->
             val recents = StationCodec.decode(preferences[recentStationsKey])
             if (recents.any { it.id == station.id }) return@edit
             val restored = recents.toMutableList().apply { add(index.coerceIn(0, size), station) }
             preferences[recentStationsKey] = StationCodec.encode(restored)
+            if (hidden) {
+                preferences.putHiddenRecentIds(preferences[hiddenRecentStationIdsKey].orEmpty() + station.id)
+            }
         }
     }
 

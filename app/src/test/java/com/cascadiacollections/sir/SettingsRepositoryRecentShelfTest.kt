@@ -67,6 +67,31 @@ class SettingsRepositoryRecentShelfTest {
     }
 
     @Test
+    fun `undoing the removal of a hidden recent keeps it hidden`() = runBlocking {
+        val repo = repo()
+        listOf("a", "b", "c").forEach { repo.selectStation(station(it)) }
+        repo.hideRecentStation("b")
+        repo.removeRecentStation("b")
+
+        repo.restoreRecentStation(station("b"), index = 1, hidden = true)
+
+        assertThat(repo.recentStations.first().map { it.id }).containsExactly("c", "b", "a")
+        assertThat(repo.hiddenRecentStationIds.first()).containsOnly("b")
+    }
+
+    @Test
+    fun `undoing the removal of a visible recent leaves it visible`() = runBlocking {
+        val repo = repo()
+        listOf("a", "b", "c").forEach { repo.selectStation(station(it)) }
+        repo.hideRecentStation("a")
+        repo.removeRecentStation("b")
+
+        repo.restoreRecentStation(station("b"), index = 1)
+
+        assertThat(repo.hiddenRecentStationIds.first()).containsOnly("a")
+    }
+
+    @Test
     fun `restoring a recent that is already there, or past the end, is safe`() = runBlocking {
         val repo = repo()
         listOf("a", "b").forEach { repo.selectStation(station(it)) }
