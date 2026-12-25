@@ -16,11 +16,13 @@ package com.cascadiacollections.sir.core.playback
 object SongTitleFilter {
 
     /**
-     * Substrings seen in broadcaster promo copy that leaks into `StreamTitle` between
-     * songs. Lowercased, checked as substring containment.
+     * Phrases seen in broadcaster promo copy that leaks into `StreamTitle` between songs.
+     * Lowercased, and matched as whole words: as bare substrings "on air" rejected every
+     * track by Don Airey, and "like us" rejected Kendrick Lamar's "Not Like Us", so the
+     * Facebook plug is spelled out as "like us on".
      */
     private val promoPhrases = setOf(
-        "now playing", "listen live", "on air", "follow us", "like us",
+        "now playing", "listen live", "on air", "follow us", "like us on",
         "text the word", "text to win", "call now", "visit us", "check us out",
         "download our app", "commercial break", "stay tuned", "coming up next",
         "back after this", "brought to you by"
@@ -91,7 +93,20 @@ object SongTitleFilter {
 
     private fun containsPromoPhrasing(text: String): Boolean {
         val lowercased = text.lowercase()
-        return promoPhrases.any { lowercased.contains(it) }
+        return promoPhrases.any { containsWords(lowercased, it) }
+    }
+
+    /** Whether [phrase] occurs in [text] with no letter or digit directly before or after it. */
+    private fun containsWords(text: String, phrase: String): Boolean {
+        var index = text.indexOf(phrase)
+        while (index >= 0) {
+            val end = index + phrase.length
+            val startsWord = index == 0 || !text[index - 1].isLetterOrDigit()
+            val endsWord = end == text.length || !text[end].isLetterOrDigit()
+            if (startsWord && endsWord) return true
+            index = text.indexOf(phrase, index + 1)
+        }
+        return false
     }
 
     /**

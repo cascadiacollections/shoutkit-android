@@ -57,6 +57,27 @@ class SongTitleFilterTest {
     }
 
     @Test
+    fun `promotional copy is still rejected next to punctuation`() {
+        assertThat(accepts("Like us on Facebook!")).isFalse()
+        assertThat(accepts("ON AIR: The Morning Show")).isFalse()
+        assertThat(accepts("Stay tuned...")).isFalse()
+    }
+
+    @Test
+    fun `a promo phrase inside a longer word is not promotional copy`() {
+        // "on air" inside "Don Airey" and "Bon Air"; "call now" inside "Recall Nowhere".
+        assertThat(accepts("Lost in Hollywood", artist = "Don Airey")).isTrue()
+        assertThat(accepts("Bon Air", artist = "Example Band")).isTrue()
+        assertThat(accepts("Recall Nowhere", artist = "Example Band")).isTrue()
+    }
+
+    @Test
+    fun `a real song title that only resembles a plug is kept`() {
+        assertThat(accepts("Not Like Us", artist = "Kendrick Lamar")).isTrue()
+        assertThat(accepts("People Like Us", artist = "Kelly Clarkson")).isTrue()
+    }
+
+    @Test
     fun `a bare placeholder token is rejected`() {
         assertThat(accepts("Unknown")).isFalse()
         assertThat(accepts("offline")).isFalse()
