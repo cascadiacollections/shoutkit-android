@@ -75,6 +75,13 @@ class QuickPlaySelectionTest {
     }
 
     @Test
+    fun `initials recognize typographic dashes between words`() {
+        assertThat(QuickPlaySelection.initials("Radio\u2011Paradise Live")).isEqualTo("RP")
+        assertThat(QuickPlaySelection.initials("Radio\u2013Paradise")).isEqualTo("RP")
+        assertThat(QuickPlaySelection.initials("Radio-Paradise")).isEqualTo("RP")
+    }
+
+    @Test
     fun `initials preserve letters outside the basic multilingual plane`() {
         assertThat(QuickPlaySelection.initials("𠮷野 FM")).isEqualTo("𠮷F")
     }
