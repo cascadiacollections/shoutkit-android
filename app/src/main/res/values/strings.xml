@@ -306,6 +306,7 @@
     <!-- Listen: the listener's own stations under the player -->
     <string name="browse_more_genres">More genres</string>
     <string name="browse_fewer_genres">Fewer genres</string>
+    <string name="browse_other_tags">Places and other tags</string>
     <string name="your_stations">Your Stations</string>
     <string name="find_stations">Find stations</string>
     <!-- Browse: search results the listener already has, then the directory's -->

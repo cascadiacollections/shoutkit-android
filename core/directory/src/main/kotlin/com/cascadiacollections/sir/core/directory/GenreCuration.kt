@@ -32,6 +32,13 @@ object GenreCuration {
         return genres + Tag.CURATED.filter { seen.add(canonical(it.name)) }
     }
 
+    /**
+     * The [tags] that [curate] leaves out, in the directory's order: places, languages and
+     * filler. Not worth a chip up front, but a listener could browse by any of them before
+     * the genres were curated, so they are still offered after the genres.
+     */
+    fun others(tags: List<Tag>): List<Tag> = tags.filterNot { canonical(it.name) in GENRES }
+
     /** Whether [name] is a genre the browse chips offer. */
     fun isGenre(name: String): Boolean = canonical(name) in GENRES
 

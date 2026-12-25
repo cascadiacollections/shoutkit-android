@@ -35,6 +35,16 @@ class GenreCurationTest {
     }
 
     @Test
+    fun `what is left out of the genres is kept apart, in the directory's order`() {
+        val tags = listOf(Tag("pop", 9), Tag("usa", 8), Tag("music", 7), Tag("1980s", 6), Tag("español", 5))
+
+        assertThat(GenreCuration.others(tags).map { it.name }).containsExactly("usa", "music", "español")
+        // Every tag is offered once: as a genre or after them.
+        assertThat((GenreCuration.curate(tags).take(2) + GenreCuration.others(tags)).map { it.name })
+            .containsExactly("pop", "1980s", "usa", "music", "español")
+    }
+
+    @Test
     fun `genres keep the directory's order`() {
         val names = GenreCuration.curate(liveTopTags).map { it.name }
 

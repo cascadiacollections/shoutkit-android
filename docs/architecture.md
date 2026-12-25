@@ -445,7 +445,9 @@ least 600 dp wide and wider than it is tall (a phone or tablet on its side) the 
 beside the grid.
 
 The browse tab is for finding and discovering. Idle, it shows the genre chips (the first
-eight, wrapping, with "More genres" for the rest: nothing scrolls sideways) and a Popular
+eight, wrapping, with "More genres" for the rest: nothing scrolls sideways; the directory's
+popular tags that are not genres, such as countries and languages, follow the rest under
+"Places and other tags") and a Popular
 Stations grid (`topStations(24)`, `GridCells.Adaptive(100.dp)`: three across on a phone from
 360 dp wide, rows at large text), in one `LazyVerticalGrid` under a `PullToRefreshBox`. A popular tile names
 the station and its genre (`GenreCuration.primaryGenre`: the first tag that is a genre, or

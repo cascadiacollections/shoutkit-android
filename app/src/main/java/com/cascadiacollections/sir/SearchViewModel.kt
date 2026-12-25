@@ -60,6 +60,11 @@ data class SearchUiState(
     val selectedGenre: Tag? = null,
     /** Genre chips on the idle browse view: the directory's top tags that are genres ([GenreCuration]). */
     val genres: List<Tag> = Tag.CURATED,
+    /**
+     * The directory's other top tags (places, languages, filler), offered after [genres]
+     * once the listener asks for more. Empty until the live list has loaded.
+     */
+    val otherTags: List<Tag> = emptyList(),
     /** Active bitrate, tag, and country refinements applied to search/genre queries. */
     val filters: StationSearchFilters = StationSearchFilters.NONE,
     /** Current state of the search/browse results area. */
@@ -82,6 +87,10 @@ data class SearchUiState(
 
     /** A refresh failed over stations already on screen: keep them, say they are not live. */
     val showsSavedStationsNotice: Boolean get() = popularLoadFailed && popularStations.isNotEmpty()
+
+    /** This state with the directory's top [tags] sorted into [genres] and [otherTags]. */
+    internal fun withTags(tags: List<Tag>): SearchUiState =
+        copy(genres = GenreCuration.curate(tags), otherTags = GenreCuration.others(tags))
 }
 
 /**
@@ -201,7 +210,7 @@ class SearchViewModel(private val directory: RadioDirectory, private val savedSt
                     ) {
                         genreUpdates++
                         hasLiveGenres = true
-                        _uiState.update { it.copy(genres = GenreCuration.curate(update.tags)) }
+                        _uiState.update { it.withTags(update.tags) }
                     }
                 }
             }
@@ -232,7 +241,7 @@ class SearchViewModel(private val directory: RadioDirectory, private val savedSt
             tags.await().onSuccess { genres ->
                 if (genres.isNotEmpty()) {
                     hasLiveGenres = true
-                    _uiState.update { it.copy(genres = GenreCuration.curate(genres)) }
+                    _uiState.update { it.withTags(genres) }
                 }
             }
             ensureActive()
@@ -433,7 +442,7 @@ class SearchViewModel(private val directory: RadioDirectory, private val savedSt
             directory.topTags().onSuccess { tags ->
                 if (tags.isNotEmpty() && genreUpdates == updatesBefore) {
                     hasLiveGenres = true
-                    _uiState.update { it.copy(genres = GenreCuration.curate(tags)) }
+                    _uiState.update { it.withTags(tags) }
                 }
             }
         }

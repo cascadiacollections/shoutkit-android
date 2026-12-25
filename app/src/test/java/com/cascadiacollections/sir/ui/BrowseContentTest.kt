@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import assertk.assertThat
 import assertk.assertions.containsExactly
@@ -180,6 +181,31 @@ class BrowseContentTest {
         composeRule.onNodeWithText("Station A").assertIsDisplayed()
         composeRule.onNodeWithText("Rock").assertIsNotSelected().performClick()
         assertThat(selectedGenre).isEqualTo(Tag("rock"))
+    }
+
+    @Test
+    fun `tags that are not genres can still be browsed, under their own label`() {
+        setContent(SearchUiState(otherTags = listOf(Tag("usa"), Tag("español"))))
+        composeRule.onNodeWithText("Usa").assertDoesNotExist()
+        composeRule.onNodeWithText("Places and other tags").assertDoesNotExist()
+
+        composeRule.onNodeWithText("More genres").performClick()
+        composeRule.onNodeWithText("Places and other tags").assertExists()
+        composeRule.onNodeWithText("Usa").performScrollTo().performClick()
+
+        assertThat(selectedGenre).isEqualTo(Tag("usa"))
+    }
+
+    @Test
+    fun `a chosen tag that is not a genre is one chip, wherever the genres stand`() {
+        val genres = List(10) { Tag("genre $it") }
+        val usa = Tag("usa")
+
+        // Put away, it joins the first few genres so the choice stays in sight.
+        assertThat(shownGenres(genres, usa, expanded = false, others = listOf(usa)).map { it.name })
+            .isEqualTo(genres.take(8).map { it.name } + "usa")
+        // On show under the genres, it is not repeated among them.
+        assertThat(shownGenres(genres, usa, expanded = true, others = listOf(usa))).isEqualTo(genres)
     }
 
     @Test
@@ -441,6 +467,41 @@ class BrowseContentTest {
         assertThat(Station(tags = "1930,classic hits", bitrate = 320).browseSubtitle(kbps))
             .isEqualTo("Classic Hits · 320 kbps")
         assertThat(Station(tags = "california,eclectic").browseSubtitle(kbps)).isEqualTo("California")
+    }
+
+    @Test
+    fun `a tag's results are not pushed down by the other tags`() {
+        var state by mutableStateOf(SearchUiState(otherTags = listOf(Tag("usa"), Tag("español"))))
+        composeRule.setContent {
+            SirTheme {
+                BrowseContent(
+                    state = state,
+                    savedStationIds = emptySet(),
+                    selectedStationId = null,
+                    onQueryChange = {},
+                    onSubmit = {},
+                    onSelectGenre = {},
+                    onFiltersChange = {},
+                    onRetry = {},
+                    onPlay = {},
+                    onToggleSaved = { _, _ -> }
+                )
+            }
+        }
+        composeRule.onNodeWithText("More genres").performClick()
+        composeRule.onNodeWithTag(BrowseScreenTestTags.OTHER_TAGS).assertExists()
+
+        val results = listOf(Station(id = "a", name = "Station A", url = "https://a"))
+        state = state.copy(query = "Usa", selectedGenre = Tag("usa"), phase = SearchPhase.Results(results))
+        composeRule.waitForIdle()
+
+        // The genres stay open, the chosen tag joins them, and the rest of the tags are gone.
+        composeRule.onNodeWithText("Fewer genres").assertExists()
+        composeRule.onNode(hasText("Usa") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+            .assertExists()
+        composeRule.onNodeWithTag(BrowseScreenTestTags.OTHER_TAGS).assertDoesNotExist()
+        composeRule.onNodeWithText("Places and other tags").assertDoesNotExist()
+        composeRule.onNodeWithText("Español").assertDoesNotExist()
     }
 
     @Test

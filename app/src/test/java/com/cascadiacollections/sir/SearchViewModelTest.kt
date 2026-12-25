@@ -65,6 +65,8 @@ class SearchViewModelTest {
         val names = vm.uiState.value.genres.map { it.name }
         assertThat(names.take(2)).containsExactly("pop", "jazz")
         assertThat(names).containsNone("usa", "music", "south-america")
+        // Still there to browse by, after the genres.
+        assertThat(vm.uiState.value.otherTags.map { it.name }).containsExactly("usa", "music", "south-america")
     }
 
     @Test

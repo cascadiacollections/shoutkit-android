@@ -68,12 +68,16 @@ class SearchViewModelListenNowTest {
         assertThat(network.tagCalls).isEqualTo(1)
 
         network.top = Result.success(listOf(station("fresh")))
+        network.tags = Result.success(listOf(Tag("techno", 1), Tag("usa", 1)))
+        assertThat(vm.uiState.value.otherTags).isEmpty()
         vm.refresh()
         runCurrent()
 
         assertThat(network.topLimits).hasSize(2)
         assertThat(network.tagCalls).isEqualTo(2)
         assertThat(vm.uiState.value.popularStations).containsExactly(station("fresh"))
+        // The refreshed tags are sorted again: the genre stays a chip, the place goes after them.
+        assertThat(vm.uiState.value.otherTags).containsExactly(Tag("usa", 1))
         assertThat(vm.uiState.value.isRefreshing).isFalse()
     }
 
@@ -195,6 +199,7 @@ class SearchViewModelListenNowTest {
 
     @Test
     fun `a stale snapshot is shown at once and replaced when the background refresh lands`() = test {
+        network.tags = Result.success(listOf(Tag("techno", 1), Tag("usa", 1)))
         val vm = viewModel(snapshotChain(ageMillis = 7 * HOUR))
 
         // Both the stale answer and the revalidation ran (the dispatcher is unconfined).
@@ -203,6 +208,7 @@ class SearchViewModelListenNowTest {
         assertThat(network.topLimits).containsExactly(SearchViewModel.POPULAR_LIMIT)
         assertThat(vm.uiState.value.popularStations).containsExactly(station("live"))
         assertThat(vm.uiState.value.genres.first()).isEqualTo(Tag("techno", 1))
+        assertThat(vm.uiState.value.otherTags).containsExactly(Tag("usa", 1))
         assertThat(vm.uiState.value.showsSavedStationsNotice).isFalse()
     }
 
