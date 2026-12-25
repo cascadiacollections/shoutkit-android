@@ -3,6 +3,7 @@ package com.cascadiacollections.sir.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ class YourStationsTest {
     private var stations by mutableStateOf<List<Station>?>(emptyList())
     private var suggestions by mutableStateOf<List<Station>>(emptyList())
     private var state by mutableStateOf(RadioUiState(isConnected = true))
+    private var scrollToTop by mutableIntStateOf(0)
 
     /** [hideable]: the stations on the recently played lists; by default every one that is not saved. */
     private fun setContent(saved: Set<String> = emptySet(), fontScale: Float = 1f, hideable: Set<String>? = null) {
@@ -82,6 +84,7 @@ class YourStationsTest {
                         suggestions = suggestions,
                         hideableStationIds = hideable
                             ?: stations.orEmpty().mapNotNullTo(HashSet()) { it.id.takeIf { id -> id !in saved } },
+                        scrollToTop = scrollToTop,
                         onPlayerOffScreen = { offScreen += it },
                         onToggle = {}
                     )
@@ -405,6 +408,22 @@ class YourStationsTest {
 
         composeRule.onNodeWithTag(ListenScreenTestTags.GRID).performScrollToIndex(0)
         composeRule.waitForIdle()
+        assertThat(offScreen.last()).isEqualTo(false)
+    }
+
+    @Test
+    fun `asking for the player brings it back from wherever the grid was scrolled to`() {
+        stations = List(24) { station("s$it") }
+        setContent()
+        composeRule.onNodeWithTag(ListenScreenTestTags.GRID).performScrollToIndex(20)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Play").assertDoesNotExist()
+
+        // What a tap on the mini player does while Listen is showing.
+        scrollToTop++
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription("Play").assertIsDisplayed()
         assertThat(offScreen.last()).isEqualTo(false)
     }
 

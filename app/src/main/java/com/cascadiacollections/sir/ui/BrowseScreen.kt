@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -88,6 +89,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -126,6 +128,7 @@ object BrowseScreenTestTags {
     const val FILTER_CLEAR = "browse_filter_clear"
     const val LISTEN_NOW_GRID = "browse_listen_now_grid"
     const val GENRE_CHIPS = "browse_genre_chips"
+    const val OTHER_TAGS = "browse_other_tags"
 }
 
 /** Bitrate choices offered by the filter sheet, matching ShoutKit; null is "Any". */
@@ -390,7 +393,7 @@ private fun DiscoverContent(
             val fullSpan: (LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
 
             item(key = "genres", span = fullSpan) {
-                GenreSection(state, genreChips, onSelectGenre, Modifier.bleed())
+                GenreSection(state, genreChips, onSelectGenre, Modifier.bleed(), showOtherTags = true)
             }
 
             item(key = "popular_header", span = fullSpan) {
@@ -404,11 +407,7 @@ private fun DiscoverContent(
 
             when {
                 state.popularStations.isEmpty() && (state.isLoadingPopular || state.isRefreshing) ->
-                    item(key = "popular_loading", span = fullSpan) {
-                        MessageBlock(stringResource(R.string.tuning_in)) {
-                            LoadingIndicator()
-                        }
-                    }
+                    item(key = "popular_loading", span = fullSpan) { PopularLoading() }
 
                 state.showsDirectoryUnavailable ->
                     item(key = "popular_failed", span = fullSpan) {
@@ -659,11 +658,12 @@ private fun GenreSection(
     state: SearchUiState,
     chips: GenreChipsState,
     onSelectGenre: (Tag) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showOtherTags: Boolean = false
 ) {
     Column(modifier = modifier) {
         SectionHeader(stringResource(R.string.browse_genres_header))
-        GenreChips(state, chips, onSelectGenre)
+        GenreChips(state, chips, onSelectGenre, showOtherTags)
     }
 }
 
@@ -683,6 +683,8 @@ internal class GenreChipsState(expanded: Boolean = false) {
  * for the rest: nothing to scroll sideways, and what is not shown is one labelled tap away.
  * A genre being browsed that is past the cut, or that the list does not have at all (one a
  * link or the welcome screen chose), is shown after them, so the others keep their places.
+ * With [showOtherTags] and the genres all on show, the directory's tags that are not genres
+ * follow under their own label ([OtherTags]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -690,34 +692,60 @@ private fun GenreChips(
     state: SearchUiState,
     chips: GenreChipsState,
     onSelectGenre: (Tag) -> Unit,
+    showOtherTags: Boolean,
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
     val selected = state.selectedGenre
-    val shown = remember(state.genres, selected, chips.expanded) {
-        shownGenres(state.genres, selected, chips.expanded)
+    // Only the idle page lists the other tags. Above a tag's results they would push the
+    // stations off the screen, so there the chosen tag joins the genres instead.
+    val others = if (showOtherTags) state.otherTags else emptyList()
+    val shown = remember(state.genres, others, selected, chips.expanded) {
+        shownGenres(state.genres, selected, chips.expanded, others)
     }
+    val select: (Tag) -> Unit = { tag ->
+        // A genre is not typing: the search field gives up its focus and caret.
+        focusManager.clearFocus()
+        onSelectGenre(tag)
+    }
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().testTag(BrowseScreenTestTags.GENRE_CHIPS),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            shown.forEach { tag -> GenreChip(tag, isSelected = selected?.name == tag.name, onClick = { select(tag) }) }
+            if (state.genres.size + others.size > COLLAPSED_GENRE_COUNT) {
+                MoreGenresChip(expanded = chips.expanded, onClick = { chips.expanded = !chips.expanded })
+            }
+        }
+        if (chips.expanded && others.isNotEmpty()) {
+            OtherTags(others, selected, select)
+        }
+    }
+}
+
+/**
+ * The directory's popular tags that are not genres (places, languages, the word "radio"),
+ * under their own label so the genres above stay a list of genres. Before the chips were
+ * curated each of these was a chip among the genres, and nothing else in the app lists a
+ * tag's stations, so they stay, one tap further away.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.OtherTags(tags: List<Tag>, selected: Tag?, onSelect: (Tag) -> Unit) {
+    Text(
+        text = stringResource(R.string.browse_other_tags),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(top = 12.dp, bottom = 4.dp)
+            .semantics { heading() }
+    )
     FlowRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .testTag(BrowseScreenTestTags.GENRE_CHIPS),
+        modifier = Modifier.fillMaxWidth().testTag(BrowseScreenTestTags.OTHER_TAGS),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        shown.forEach { tag ->
-            GenreChip(
-                tag = tag,
-                isSelected = selected?.name == tag.name,
-                onClick = {
-                    // A genre is not typing: the search field gives up its focus and caret.
-                    focusManager.clearFocus()
-                    onSelectGenre(tag)
-                }
-            )
-        }
-        if (state.genres.size > COLLAPSED_GENRE_COUNT) {
-            MoreGenresChip(expanded = chips.expanded, onClick = { chips.expanded = !chips.expanded })
-        }
+        tags.forEach { tag -> GenreChip(tag, isSelected = selected?.name == tag.name, onClick = { onSelect(tag) }) }
     }
 }
 
@@ -751,10 +779,20 @@ private fun GenreChip(tag: Tag, isSelected: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** The chips to show: all of [genres] or the first few, with [selected] after them when not among them. */
-internal fun shownGenres(genres: List<Tag>, selected: Tag?, expanded: Boolean): List<Tag> {
+/**
+ * The genre chips to show: the first few [genres], or all of them once the listener asks for
+ * more. [selected] comes after them when it is not among them, unless it is one of [others]
+ * (the directory's tags that are not genres) and those are on show under the genres.
+ */
+internal fun shownGenres(
+    genres: List<Tag>,
+    selected: Tag?,
+    expanded: Boolean,
+    others: List<Tag> = emptyList()
+): List<Tag> {
     val head = if (expanded) genres else genres.take(COLLAPSED_GENRE_COUNT)
-    return if (selected == null || head.any { it.name == selected.name }) head else head + selected
+    val shownBelow = expanded && others.any { it.name == selected?.name }
+    return if (selected == null || shownBelow || head.any { it.name == selected.name }) head else head + selected
 }
 
 /** Two rows of chips on a phone at the default text size, "More genres" included. */
@@ -778,6 +816,22 @@ private fun FilterButton(active: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Popular stations on their way: "Tuning in…", alone when the system removes animations,
+ * because the indicator then stops on one shape and says nothing.
+ */
+@Composable
+private fun PopularLoading() {
+    val reduceMotion = rememberReduceMotion()
+    MessageBlock(stringResource(R.string.tuning_in)) {
+        if (!reduceMotion) LoadingIndicator()
+    }
+}
+
+/**
+ * A search in progress: the loading indicator, or the word for it when the system removes
+ * animations and the indicator would stop on one shape.
+ */
 @Composable
 private fun LoadingRow() {
     Box(
@@ -786,7 +840,15 @@ private fun LoadingRow() {
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        LoadingIndicator()
+        if (rememberReduceMotion()) {
+            Text(
+                text = stringResource(R.string.tv_searching),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            LoadingIndicator()
+        }
     }
 }
 

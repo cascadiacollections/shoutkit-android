@@ -271,6 +271,7 @@
     <string name="report_problem_open_github">打开 GitHub Issue</string>
     <string name="browse_more_genres">更多类型</string>
     <string name="browse_fewer_genres">收起类型</string>
+    <string name="browse_other_tags">地区和其他标签</string>
     <string name="your_stations">你的电台</string>
     <string name="find_stations">查找电台</string>
     <string name="search_all_stations">全部电台</string>

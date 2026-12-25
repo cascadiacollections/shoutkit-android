@@ -1,5 +1,6 @@
 package com.cascadiacollections.sir.ui
 
+import android.content.Context
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
@@ -101,23 +102,26 @@ internal fun LiveLevelMeter(
     }
 }
 
-/** Whether the system's animator duration scale is 0 ("Remove animations"), read on resume. */
+/**
+ * Whether the system's animator duration scale is 0 ("Remove animations"). Read when first
+ * asked, so a caller that draws something else in that case is right on its first frame, and
+ * again on each resume.
+ */
 @Composable
 internal fun rememberReduceMotion(): Boolean {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var reduceMotion by remember { mutableStateOf(false) }
+    var reduceMotion by remember(context) { mutableStateOf(context.removesAnimations()) }
     LaunchedEffect(context, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            reduceMotion = Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            ) == 0f
+            reduceMotion = context.removesAnimations()
         }
     }
     return reduceMotion
 }
+
+private fun Context.removesAnimations(): Boolean =
+    Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** Bar levels and peak caps, as drawn. */
 private class MeterFrame(val levels: FloatArray, val peaks: FloatArray) {

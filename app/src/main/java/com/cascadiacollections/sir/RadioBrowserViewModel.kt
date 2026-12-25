@@ -95,7 +95,11 @@ class RadioBrowserViewModel(
         settingsRepository.recentStations,
         settingsRepository.hiddenRecentStationIds
     ) { saved, recents, hidden ->
-        AutoBrowseTree.yourStations(saved, recents, hidden, YOUR_STATIONS_LIMIT)
+        // Saved stations first, but never so many that the newest played ones have no tile:
+        // that tile is the only place a station can be hidden from the recently played lists.
+        val savedShown = AutoBrowseTree.yourStations(saved, emptyList(), emptySet(), YOUR_STATIONS_LIMIT)
+        val limit = maxOf(YOUR_STATIONS_LIMIT, savedShown.size + RECENT_SLOTS_KEPT)
+        AutoBrowseTree.yourStations(savedShown, recents, hidden, limit)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** The in-flight browse seed, cancelled as soon as the user runs a real search. */
@@ -431,8 +435,18 @@ class RadioBrowserViewModel(
     fun exportPlaylist(): String = PlaylistCodec.toM3u(_uiState.value.savedStations)
 
     companion object {
-        /** How many stations the Listen tab offers: enough for a few screens, not the whole library. */
+        /**
+         * How many stations the Listen tab offers, and how many saved ones at most: enough for a
+         * few screens, not the whole library. [RECENT_SLOTS_KEPT] can add to it.
+         */
         const val YOUR_STATIONS_LIMIT: Int = 24
+
+        /**
+         * Tiles kept for recently played stations when saved ones would fill the list: as many
+         * as the Recently Played shelf this list replaced used to show. Not a cap: with few
+         * saved stations, recently played ones fill the rest of [YOUR_STATIONS_LIMIT].
+         */
+        const val RECENT_SLOTS_KEPT: Int = 5
     }
 
     /** [ViewModelProvider.Factory] constructing [RadioBrowserViewModel] with explicit dependencies. */

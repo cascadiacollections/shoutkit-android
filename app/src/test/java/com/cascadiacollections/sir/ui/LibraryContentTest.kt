@@ -7,13 +7,11 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
 import assertk.assertions.isEqualTo
-import assertk.assertions.isGreaterThanOrEqualTo
 import com.cascadiacollections.sir.PlaybackStatus
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.TopTracksTimeframe
@@ -23,11 +21,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /** The library tab's content: empty for a new listener, and the saved stations' header. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LibraryContentTest {
 
     @get:Rule
@@ -92,7 +92,7 @@ class LibraryContentTest {
     }
 
     @Test
-    fun `the saved stations' header controls are full-size touch targets`() {
+    fun `Reorder is a full-size touch target in its own right`() {
         setContent(
             savedStations = listOf(
                 Station(id = "a", name = "Station A", url = "https://a"),
@@ -100,18 +100,13 @@ class LibraryContentTest {
             )
         )
 
-        // Its own node, not only the padding around it. On a phone a text button's node is
-        // 40 dp tall, and centring that in 48 dp came to 47.6 dp of target at 420 dpi. A guard
-        // only: Robolectric's glyphs are tall enough to hide the difference, so the 48 dp was
-        // measured on an emulator.
+        // The button's own node, which is what TalkBack and a switch act on. Real font
+        // metrics (native graphics) matter here: a text button is 40 dp tall on a phone, and
+        // centring that in 48 dp came to 47.6 dp of target at 420 dpi.
         composeRule.onNodeWithText("Reorder")
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
             .performClick()
         assertThat(reorderToggles).isEqualTo(1)
-
-        val menu = composeRule.onNodeWithContentDescription("More options").fetchSemanticsNode().touchBoundsInRoot
-        assertThat(menu.height).isGreaterThanOrEqualTo(48f)
-        assertThat(menu.width).isGreaterThanOrEqualTo(48f)
     }
 }

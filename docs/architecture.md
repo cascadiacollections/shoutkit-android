@@ -410,7 +410,11 @@ The listen tab is where the app opens, and it is built for resuming: a compact p
 (artwork, status, station and track, the play button) over "Your Stations", the listener's
 saved stations in their own order followed by the recently played ones that are not saved
 (`RadioBrowserViewModel.yourStations`, the same `AutoBrowseTree.yourStations` rule Android
-Auto uses, minus stations hidden with "Hide from Recently Played"). A tile plays on one tap.
+Auto uses, minus stations hidden with "Hide from Recently Played"). The list is the first 24
+saved stations and then recently played ones, 24 tiles in all, or more where that would
+leave fewer than five tiles for recently played stations (29 at most): a tile's menu is the
+only place a station can be hidden from the recently played lists, and a station just
+played should be one tap away even when it is saved past the 24th. A tile plays on one tap.
 The tiles keep their places for one visit of the screen (`SettledOrder`), so playing one does
 not shuffle the grid under the listener's thumb, and a station hidden and brought back with
 Undo returns to its place; the real order shows the next time the tab is opened or the app
@@ -441,7 +445,9 @@ least 600 dp wide and wider than it is tall (a phone or tablet on its side) the 
 beside the grid.
 
 The browse tab is for finding and discovering. Idle, it shows the genre chips (the first
-eight, wrapping, with "More genres" for the rest: nothing scrolls sideways) and a Popular
+eight, wrapping, with "More genres" for the rest: nothing scrolls sideways; the directory's
+popular tags that are not genres, such as countries and languages, follow the rest under
+"Places and other tags") and a Popular
 Stations grid (`topStations(24)`, `GridCells.Adaptive(100.dp)`: three across on a phone from
 360 dp wide, rows at large text), in one `LazyVerticalGrid` under a `PullToRefreshBox`. A popular tile names
 the station and its genre (`GenreCuration.primaryGenre`: the first tag that is a genre, or

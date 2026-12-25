@@ -1,5 +1,7 @@
 package com.cascadiacollections.sir.ui
 
+import android.content.Context
+import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -12,13 +14,16 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
@@ -49,6 +54,8 @@ class BrowseContentTest {
     private var appliedFilters: StationSearchFilters? = null
     private var retried = false
     private val played = mutableListOf<String>()
+
+    private val isProgressIndicator = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
 
     private fun setContent(
         state: SearchUiState,
@@ -180,6 +187,108 @@ class BrowseContentTest {
         composeRule.onNodeWithText("Station A").assertIsDisplayed()
         composeRule.onNodeWithText("Rock").assertIsNotSelected().performClick()
         assertThat(selectedGenre).isEqualTo(Tag("rock"))
+    }
+
+    @Test
+    fun `tags that are not genres can still be browsed, under their own label`() {
+        setContent(SearchUiState(otherTags = listOf(Tag("usa"), Tag("español"))))
+        composeRule.onNodeWithText("Usa").assertDoesNotExist()
+        composeRule.onNodeWithText("Places and other tags").assertDoesNotExist()
+
+        composeRule.onNodeWithText("More genres").performClick()
+        composeRule.onNodeWithText("Places and other tags").assertExists()
+        composeRule.onNodeWithText("Usa").performScrollTo().performClick()
+
+        assertThat(selectedGenre).isEqualTo(Tag("usa"))
+    }
+
+    @Test
+    fun `a chosen tag that is not a genre is one chip, wherever the genres stand`() {
+        val genres = List(10) { Tag("genre $it") }
+        val usa = Tag("usa")
+
+        // Put away, it joins the first few genres so the choice stays in sight.
+        assertThat(shownGenres(genres, usa, expanded = false, others = listOf(usa)).map { it.name })
+            .isEqualTo(genres.take(8).map { it.name } + "usa")
+        // On show under the genres, it is not repeated among them.
+        assertThat(shownGenres(genres, usa, expanded = true, others = listOf(usa))).isEqualTo(genres)
+    }
+
+    @Test
+    fun `popular stations on their way show no moving indicator when the system removes animations`() {
+        val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
+        Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            setContent(SearchUiState(isLoadingPopular = true))
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Tuning in…").assertIsDisplayed()
+            composeRule.onAllNodes(isProgressIndicator).assertCountEquals(0)
+        } finally {
+            Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+    }
+
+    @Test
+    fun `popular stations on their way show the indicator with animations on`() {
+        setContent(SearchUiState(isLoadingPopular = true))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Tuning in…").assertIsDisplayed()
+        composeRule.onAllNodes(isProgressIndicator).assertCountEquals(1)
+    }
+
+    @Test
+    fun `More genres stays open when the screen is rebuilt`() {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            SirTheme {
+                BrowseContent(
+                    state = SearchUiState(),
+                    savedStationIds = emptySet(),
+                    selectedStationId = null,
+                    onQueryChange = {},
+                    onSubmit = {},
+                    onSelectGenre = {},
+                    onFiltersChange = {},
+                    onRetry = {},
+                    onPlay = {},
+                    onToggleSaved = { _, _ -> }
+                )
+            }
+        }
+        composeRule.onNodeWithText("More genres").performClick()
+        composeRule.onNodeWithText("Hip Hop").assertExists()
+
+        // What a rotation does to the screen.
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("Fewer genres").assertExists()
+        composeRule.onNodeWithText("Hip Hop").assertExists()
+    }
+
+    @Test
+    fun `a search in progress is said in words when the system removes animations`() {
+        val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
+        Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            setContent(SearchUiState(query = "jazz", phase = SearchPhase.Searching))
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Searching…").assertIsDisplayed()
+            composeRule.onAllNodes(isProgressIndicator).assertCountEquals(0)
+        } finally {
+            Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+    }
+
+    @Test
+    fun `a search in progress shows the indicator, not the words, with animations on`() {
+        setContent(SearchUiState(query = "jazz", phase = SearchPhase.Searching))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Searching…").assertDoesNotExist()
+        composeRule.onAllNodes(isProgressIndicator).assertCountEquals(1)
     }
 
     @Test
@@ -441,6 +550,41 @@ class BrowseContentTest {
         assertThat(Station(tags = "1930,classic hits", bitrate = 320).browseSubtitle(kbps))
             .isEqualTo("Classic Hits · 320 kbps")
         assertThat(Station(tags = "california,eclectic").browseSubtitle(kbps)).isEqualTo("California")
+    }
+
+    @Test
+    fun `a tag's results are not pushed down by the other tags`() {
+        var state by mutableStateOf(SearchUiState(otherTags = listOf(Tag("usa"), Tag("español"))))
+        composeRule.setContent {
+            SirTheme {
+                BrowseContent(
+                    state = state,
+                    savedStationIds = emptySet(),
+                    selectedStationId = null,
+                    onQueryChange = {},
+                    onSubmit = {},
+                    onSelectGenre = {},
+                    onFiltersChange = {},
+                    onRetry = {},
+                    onPlay = {},
+                    onToggleSaved = { _, _ -> }
+                )
+            }
+        }
+        composeRule.onNodeWithText("More genres").performClick()
+        composeRule.onNodeWithTag(BrowseScreenTestTags.OTHER_TAGS).assertExists()
+
+        val results = listOf(Station(id = "a", name = "Station A", url = "https://a"))
+        state = state.copy(query = "Usa", selectedGenre = Tag("usa"), phase = SearchPhase.Results(results))
+        composeRule.waitForIdle()
+
+        // The genres stay open, the chosen tag joins them, and the rest of the tags are gone.
+        composeRule.onNodeWithText("Fewer genres").assertExists()
+        composeRule.onNode(hasText("Usa") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+            .assertExists()
+        composeRule.onNodeWithTag(BrowseScreenTestTags.OTHER_TAGS).assertDoesNotExist()
+        composeRule.onNodeWithText("Places and other tags").assertDoesNotExist()
+        composeRule.onNodeWithText("Español").assertDoesNotExist()
     }
 
     @Test
