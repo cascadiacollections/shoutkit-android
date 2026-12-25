@@ -42,6 +42,18 @@ class SearchRankingTest {
     }
 
     @Test
+    fun `word starts use the full preceding Unicode code point`() {
+        val afterLetter = station("𠮷FM")
+        val afterDigit = station("𝟙FM")
+        val afterSymbol = station("🎵FM")
+        val afterSpace = station("Radio FM")
+        val results = listOf(afterLetter, afterDigit, afterSymbol, afterSpace)
+
+        assertThat(SearchRanking.rank("fm", results))
+            .containsExactly(afterSymbol, afterSpace, afterLetter, afterDigit)
+    }
+
+    @Test
     fun `equal matches keep the directory's order`() {
         val results = listOf(station("KEXP 90.3 Seattle"), station("KEXP 91.7 Bay Area"), station("KEXP HD2"))
 
