@@ -1,10 +1,13 @@
 package com.cascadiacollections.sir.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -15,8 +18,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isTrue
 import com.cascadiacollections.sir.RadioUiState
 import com.cascadiacollections.sir.core.model.Station
@@ -287,6 +292,61 @@ class RadioUiTest {
             }
         }
         composeRule.onNodeWithText("Sleep in 30m").assertIsDisplayed()
+    }
+
+    private fun textColor(text: String): Color {
+        val layout = mutableListOf<TextLayoutResult>()
+        // Unmerged: the name and the track are one merged node, whose layout is the name's.
+        val node = composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+        return layout.single().layoutInput.style.color
+    }
+
+    @Test
+    fun `the sleep countdown is as dark as the track line on the live card`() {
+        var onLiveCard = Color.Unspecified
+        var grey = Color.Unspecified
+        composeRule.setContent {
+            SirTheme {
+                onLiveCard = MaterialTheme.colorScheme.onPrimaryContainer
+                grey = MaterialTheme.colorScheme.onSurfaceVariant
+                RadioUi(
+                    modifier = Modifier.fillMaxSize(),
+                    isConnected = true,
+                    isPlaying = true,
+                    isBuffering = false,
+                    trackTitle = "Sweet Home Alabama",
+                    artist = "Lynyrd Skynyrd",
+                    sleepTimerLabel = "Sleep in 30m",
+                    onToggle = {}
+                )
+            }
+        }
+
+        // The grey that reads on the plain card is 3.5 to 1 on the live card's tint.
+        assertThat(onLiveCard).isNotEqualTo(grey)
+        assertThat(textColor("Sleep in 30m")).isEqualTo(onLiveCard)
+        assertThat(textColor("Sweet Home Alabama — Lynyrd Skynyrd")).isEqualTo(onLiveCard)
+    }
+
+    @Test
+    fun `the sleep countdown is grey on the plain card`() {
+        var grey = Color.Unspecified
+        composeRule.setContent {
+            SirTheme {
+                grey = MaterialTheme.colorScheme.onSurfaceVariant
+                RadioUi(
+                    modifier = Modifier.fillMaxSize(),
+                    isConnected = true,
+                    isPlaying = false,
+                    isBuffering = false,
+                    sleepTimerLabel = "Sleep in 30m",
+                    onToggle = {}
+                )
+            }
+        }
+
+        assertThat(textColor("Sleep in 30m")).isEqualTo(grey)
     }
 
     @Test

@@ -687,6 +687,18 @@ private fun CardStatus(state: RadioUiState, showVisualizer: Boolean, audioLevels
     )
 }
 
+/**
+ * The colour of the card's smaller text (the track, the sleep countdown) for [status]: the
+ * card is tinted while a stream is live, and the grey that reads on the plain card is only
+ * 3.5:1 on the tint.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun cardSupportingColor(status: PlaybackStatus): Color {
+    val colors = MaterialTheme.colorScheme
+    return if (status == PlaybackStatus.LIVE) colors.onPrimaryContainer else colors.onSurfaceVariant
+}
+
 @Composable
 private fun CardText(
     state: RadioUiState,
@@ -695,12 +707,11 @@ private fun CardText(
     reserveLines: Boolean = true
 ) {
     val status = state.status
-    val colors = MaterialTheme.colorScheme
     NameAndTrack(
         stationName = state.displayName(),
         trackLine = state.trackLine() ?: stringResource(R.string.track_live_radio),
         failure = state.displayedFailure.takeIf { status == PlaybackStatus.FAILED },
-        supporting = if (status == PlaybackStatus.LIVE) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        supporting = cardSupportingColor(status),
         alignment = alignment,
         large = large,
         reserveLines = reserveLines
@@ -846,7 +857,7 @@ private fun TransportRow(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 8.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = cardSupportingColor(state.status)
             )
         }
     }
