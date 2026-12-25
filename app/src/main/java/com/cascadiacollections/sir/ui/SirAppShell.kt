@@ -173,7 +173,7 @@ fun SirAppShell(
                     // starts/stops — only its content swaps between the idle placeholder and the
                     // live now-playing row. On Listen the player card has the controls, until it
                     // is scrolled out of sight: then the bar stands in for it.
-                    if (selectedTab != SirTab.LISTEN || listenPlayerOffScreen) {
+                    if (showsMiniPlayer(selectedTab, listenPlayerOffScreen)) {
                         MiniPlayer(
                             state = uiState,
                             onToggle = onToggle,
@@ -287,7 +287,12 @@ fun SirAppShell(
  * overflow) keep their places whatever is playing.
  */
 @Composable
-private fun ShellTopBar(selectedTab: SirTab, uiState: RadioUiState, showCast: Boolean, onShowTrackHistory: () -> Unit) {
+internal fun ShellTopBar(
+    selectedTab: SirTab,
+    uiState: RadioUiState,
+    showCast: Boolean,
+    onShowTrackHistory: () -> Unit
+) {
     val context = LocalContext.current
     val resources = LocalResources.current
     TopAppBar(
@@ -344,6 +349,13 @@ private fun ShellTopBar(selectedTab: SirTab, uiState: RadioUiState, showCast: Bo
         )
     )
 }
+
+/**
+ * Whether the mini player is shown: on every tab but Listen, whose card has the controls, and
+ * on Listen once that card has scrolled out of reach.
+ */
+internal fun showsMiniPlayer(selectedTab: SirTab, listenPlayerOffScreen: Boolean): Boolean =
+    selectedTab != SirTab.LISTEN || listenPlayerOffScreen
 
 /** What the listen tab's Share sends. */
 internal sealed interface ShareContent {

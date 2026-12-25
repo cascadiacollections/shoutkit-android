@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -235,6 +236,35 @@ class BrowseContentTest {
 
         composeRule.onNodeWithText("Tuning in…").assertIsDisplayed()
         composeRule.onAllNodes(isProgressIndicator).assertCountEquals(1)
+    }
+
+    @Test
+    fun `More genres stays open when the screen is rebuilt`() {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            SirTheme {
+                BrowseContent(
+                    state = SearchUiState(),
+                    savedStationIds = emptySet(),
+                    selectedStationId = null,
+                    onQueryChange = {},
+                    onSubmit = {},
+                    onSelectGenre = {},
+                    onFiltersChange = {},
+                    onRetry = {},
+                    onPlay = {},
+                    onToggleSaved = { _, _ -> }
+                )
+            }
+        }
+        composeRule.onNodeWithText("More genres").performClick()
+        composeRule.onNodeWithText("Hip Hop").assertExists()
+
+        // What a rotation does to the screen.
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("Fewer genres").assertExists()
+        composeRule.onNodeWithText("Hip Hop").assertExists()
     }
 
     @Test
