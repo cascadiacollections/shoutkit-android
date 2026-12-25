@@ -282,10 +282,10 @@ class RadioBrowserViewModel(
         }
     }
 
-    /** Undoes [removeRecentStation], putting [station] back at [index]. */
-    fun restoreRecentStation(station: Station, index: Int) {
+    /** Undoes [removeRecentStation], putting [station] back at [index], hidden again if it was. */
+    fun restoreRecentStation(station: Station, index: Int, hidden: Boolean = false) {
         viewModelScope.launch {
-            settingsRepository.restoreRecentStation(station, index)
+            settingsRepository.restoreRecentStation(station, index, hidden)
         }
     }
 

@@ -174,10 +174,11 @@ fun LibraryScreen(
     }
     val removeRecent: (Station) -> Unit = { station ->
         val index = uiState.recentStations.indexOfFirst { it.id == station.id }
+        val wasHidden = station.id in uiState.hiddenRecentStationIds
         viewModel.removeRecentStation(station.id)
         offerUndo {
             restoreCounts[station.id] = (restoreCounts[station.id] ?: 0) + 1
-            viewModel.restoreRecentStation(station, index.coerceAtLeast(0))
+            viewModel.restoreRecentStation(station, index.coerceAtLeast(0), hidden = wasHidden)
         }
     }
     val topTracks = remember(uiState.heardTracks, topTracksTimeframe) {
