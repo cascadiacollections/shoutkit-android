@@ -1260,11 +1260,11 @@ class RadioPlaybackService : MediaLibraryService() {
     }
 
     /**
-     * A station URL with no playlist name that the player could not read as audio (a body it
-     * does not recognise, or a Content-Type it refuses) may still be a playlist, such as
-     * `/listen` served as `audio/x-scpls`, or HLS under a plain name. The browser extension
-     * checks every such URL's Content-Type before playing; here that costs nothing until the
-     * player has failed, and then it is checked once.
+     * A station URL that the player could not read as audio (a body it does not recognise,
+     * or a Content-Type it refuses) may be a playlist: either an unnamed one such as `/listen`
+     * served as `audio/x-scpls`, or a `.pls`/`.m3u`/`.xspf`/`.asx` URL whose initial fetch
+     * failed (for example offline at cold start) and fell back to the raw URL itself. Checked
+     * at most once per selection once the player actually reaches the server and fails.
      */
     private fun shouldProbeForPlaylist(failure: StreamFailure): Boolean {
         val unreadable = failure == StreamFailure.Unplayable ||
@@ -1274,7 +1274,7 @@ class RadioPlaybackService : MediaLibraryService() {
             candidates.endpoints.size == 1 &&
             probedStreamUrl != currentStreamUrl &&
             currentEndpoint == StreamEndpoint(currentStreamUrl) &&
-            StreamEndpoints.classify(currentStreamUrl) == StreamUrlKind.DIRECT
+            StreamEndpoints.classify(currentStreamUrl, currentStreamIsHls) != StreamUrlKind.HLS
     }
 
     /**

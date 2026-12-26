@@ -13,6 +13,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
+import com.cascadiacollections.sir.core.playback.PlaylistResolution
 import com.cascadiacollections.sir.core.playback.StreamEndpoint
 import java.io.Closeable
 import java.net.InetAddress
@@ -149,6 +150,30 @@ class RadioPlaybackServicePlaylistTest {
         assertThat(player.playbackState, "stalled 30 s after its hand-off").isEqualTo(Player.STATE_IDLE)
     }
 
+    @Test
+    fun `a playlist station whose initial fetch fell back re-probes once the server answers`() =
+        PlaylistTextServer().use { server ->
+            val (service, player) = startService()
+            val playlistStation = Station(id = "pls-offline", name = "Offline PLS", url = server.url)
+            // Initial fetch failed (e.g., offline at cold start) and fell back to the playlist URL.
+            service.resolvePlaylist = { listOf(StreamEndpoint(server.url)) }
+            var probed = 0
+            service.probePlaylist = {
+                probed++
+                PlaylistResolution.Streams(listOf(StreamEndpoint(SECOND)))
+            }
+            val opened = openedUris(player)
+
+            runBlocking { settings.selectStation(playlistStation) }
+            awaitTrue("station adopted") { player.currentMediaItem?.mediaId == server.url }
+            player.play()
+
+            // ExoPlayer gets the .pls text body, fails as unplayable, and re-probes to switch to SECOND.
+            awaitTrue("probed and switched to resolved stream", advanceClock = true) { SECOND in opened }
+            assertThat(probed).isEqualTo(1)
+            assertThat(player.currentMediaItem?.mediaId).isEqualTo(server.url)
+        }
+
     private fun openedUris(player: Player): MutableList<String> {
         val opened = Collections.synchronizedList(mutableListOf<String>())
         player.addListener(object : Player.Listener {
@@ -186,6 +211,36 @@ class RadioPlaybackServicePlaylistTest {
         override fun close() {
             socket.close()
             held.forEach { connection -> val _ = runCatching { connection.close() } }
+            acceptor.join(JOIN_MS)
+        }
+    }
+
+    /** Serves a plain-text PLS body at `/listen.pls`, which ExoPlayer cannot decode as audio. */
+    private class PlaylistTextServer : Closeable {
+        private val socket = ServerSocket(0, BACKLOG, InetAddress.getLoopbackAddress())
+        private val body = "[playlist]\nNumberOfEntries=1\nFile1=$SECOND\n".toByteArray(Charsets.UTF_8)
+        private val acceptor = thread(isDaemon = true) {
+            val _ = runCatching {
+                while (true) {
+                    socket.accept().use { client ->
+                        val header = "HTTP/1.1 200 OK\r\n" +
+                            "Content-Type: audio/x-scpls\r\n" +
+                            "Content-Length: ${body.size}\r\n" +
+                            "Connection: close\r\n\r\n"
+                        client.getOutputStream().apply {
+                            write(header.toByteArray(Charsets.US_ASCII))
+                            write(body)
+                            flush()
+                        }
+                    }
+                }
+            }
+        }
+
+        val url = "http://127.0.0.1:${socket.localPort}/listen.pls"
+
+        override fun close() {
+            socket.close()
             acceptor.join(JOIN_MS)
         }
     }
