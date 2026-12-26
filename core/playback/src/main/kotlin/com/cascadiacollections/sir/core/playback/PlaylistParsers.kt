@@ -19,7 +19,8 @@ object PlaylistParsers {
     private val lineBreak = Regex("\r\n|\r|\n")
     private val xmlReference = Regex("""&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,4});""", RegexOption.IGNORE_CASE)
     private val cdata = Regex("""^<!\[CDATA\[([\s\S]*)]]>$""")
-    private val trackList = Regex("""<trackList(?:\s|>|/>)""", RegexOption.IGNORE_CASE)
+    private val trackListOpen = Regex("""<trackList(?:\s[^>]{0,200}|/)?>""", RegexOption.IGNORE_CASE)
+    private val trackListClose = Regex("""</trackList\s*>""", RegexOption.IGNORE_CASE)
     private val locationOpen = Regex("""<location(?:\s[^>]{0,200})?>""", RegexOption.IGNORE_CASE)
     private val locationClose = Regex("""</location\s*>""", RegexOption.IGNORE_CASE)
     private val asxTagStart = Regex("""<(?:ref|entryref)\s""", RegexOption.IGNORE_CASE)
@@ -54,17 +55,36 @@ object PlaylistParsers {
     /** Each track's `<location>`, not the playlist's own (which says where the list lives). */
     fun parseXspf(text: String): List<String> {
         val body = stripXmlComments(text)
-        val tracks = trackList.find(body)?.let { body.substring(it.range.first) } ?: body
+        val tracks = extractTrackList(body) ?: return emptyList()
         val urls = mutableListOf<String>()
         var open = locationOpen.find(tracks)
         while (open != null) {
-            // An unclosed <location> ends the list.
-            val close = locationClose.find(tracks, open.range.last + 1) ?: break
-            val url = unwrapCdata(tracks.substring(open.range.last + 1, close.range.first))
-            if (url.isNotEmpty()) urls += url
-            open = locationOpen.find(tracks, close.range.last + 1)
+            if (open.value.endsWith("/>")) {
+                open = locationOpen.find(tracks, open.range.last + 1)
+            } else {
+                // An unclosed <location> ends the list.
+                val close = locationClose.find(tracks, open.range.last + 1) ?: break
+                val url = unwrapCdata(tracks.substring(open.range.last + 1, close.range.first))
+                if (url.isNotEmpty()) urls += url
+                open = locationOpen.find(tracks, close.range.last + 1)
+            }
         }
         return urls
+    }
+
+    private fun extractTrackList(body: String): String? {
+        val open = trackListOpen.find(body)
+        return when {
+            open == null -> body
+
+            open.value.endsWith("/>") -> null
+
+            else -> {
+                val contentStart = open.range.last + 1
+                val close = trackListClose.find(body, contentStart)
+                if (close != null) body.substring(contentStart, close.range.first) else body.substring(contentStart)
+            }
+        }
     }
 
     /**

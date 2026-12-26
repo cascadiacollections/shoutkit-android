@@ -180,6 +180,40 @@ class StreamPlaylistsTest {
             .containsExactly("https://stream.example.org/live.mp3")
     }
 
+    @Test
+    fun `skips self-closing location tags and ignores playlist-level location after trackList`() {
+        val selfClosingLocations = """
+            <playlist version="1" xmlns="http://xspf.org/ns/0/">
+              <trackList>
+                <track><location /></track>
+                <track><location xml:lang="en"/></track>
+                <track><location>https://stream.example.org/live.mp3</location></track>
+              </trackList>
+            </playlist>
+        """.trimIndent()
+        assertThat(PlaylistParsers.parseXspf(selfClosingLocations))
+            .containsExactly("https://stream.example.org/live.mp3")
+
+        val trailingPlaylistLocation = """
+            <playlist version="1" xmlns="http://xspf.org/ns/0/">
+              <trackList>
+                <track><location>https://stream.example.org/live.mp3</location></track>
+              </trackList>
+              <location>https://example.org/playlist.xspf</location>
+            </playlist>
+        """.trimIndent()
+        assertThat(PlaylistParsers.parseXspf(trailingPlaylistLocation))
+            .containsExactly("https://stream.example.org/live.mp3")
+
+        val selfClosingTrackListBeforeLocation = """
+            <playlist version="1" xmlns="http://xspf.org/ns/0/">
+              <trackList />
+              <location>https://example.org/playlist.xspf</location>
+            </playlist>
+        """.trimIndent()
+        assertThat(PlaylistParsers.parseXspf(selfClosingTrackListBeforeLocation)).isEmpty()
+    }
+
     // --- ASX ---
 
     @Test
