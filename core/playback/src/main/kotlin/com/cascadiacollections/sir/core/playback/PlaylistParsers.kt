@@ -37,7 +37,7 @@ object PlaylistParsers {
     private val namedEntities = mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'")
 
     /** Real HLS, master or media playlist: any line starting with an `#EXT-X-` tag. */
-    fun isHls(text: String): Boolean = hlsTag.containsMatchIn(text)
+    fun isHls(text: String): Boolean = hlsTag.containsMatchIn(text.removePrefix(BOM))
 
     /** `FileN=` values, keys matched without regard to case, ordered by N and then by line. */
     fun parsePls(text: String): List<String> = lines(text).withIndex().mapNotNull { (line, raw) ->
@@ -146,13 +146,14 @@ object PlaylistParsers {
 
     /** Drops `<!-- … -->` so a commented-out entry is not played. Linear; an unclosed one ends the text. */
     private fun stripXmlComments(text: String): String {
-        val out = StringBuilder(text.length)
+        val input = text.removePrefix(BOM)
+        val out = StringBuilder(input.length)
         var cursor = 0
-        while (cursor < text.length) {
-            val open = text.indexOf(COMMENT_OPEN, cursor).takeIf { it != -1 } ?: text.length
-            out.append(text, cursor, open)
-            val close = if (open == text.length) -1 else text.indexOf(COMMENT_CLOSE, open + COMMENT_OPEN.length)
-            cursor = if (close == -1) text.length else close + COMMENT_CLOSE.length
+        while (cursor < input.length) {
+            val open = input.indexOf(COMMENT_OPEN, cursor).takeIf { it != -1 } ?: input.length
+            out.append(input, cursor, open)
+            val close = if (open == input.length) -1 else input.indexOf(COMMENT_CLOSE, open + COMMENT_OPEN.length)
+            cursor = if (close == -1) input.length else close + COMMENT_CLOSE.length
         }
         return out.toString()
     }
