@@ -3,8 +3,8 @@ package com.cascadiacollections.sir.report
 import assertk.assertThat
 import assertk.assertions.contains
 import assertk.assertions.doesNotContain
-import org.junit.Test
 import java.util.Base64
+import org.junit.Test
 
 class DiagnosticLogRedactorTest {
 
