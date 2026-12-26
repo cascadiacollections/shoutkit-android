@@ -18,6 +18,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Metadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -248,7 +249,7 @@ class WearPlaybackService : MediaSessionService() {
         val url = station.streamUrl
         val resolver = playlistResolver
         when {
-            player.currentMediaItem?.mediaId == WearStations.mediaId(station) -> {
+            isLoadedStream(player, station) -> {
                 // Idle after a failure, or ended after a live stream closed: stop first so
                 // prepare() isn't ignored, and rebuild the media source for the same item.
                 val item = player.currentMediaItem
@@ -269,6 +270,20 @@ class WearPlaybackService : MediaSessionService() {
             }
 
             else -> start(station, listOf(StreamEndpoint(url, station.isHls)))
+        }
+    }
+
+    private fun isLoadedStream(player: Player, station: Station): Boolean {
+        val item = player.currentMediaItem
+        if (item == null || item.mediaId != WearStations.mediaId(station)) return false
+        val loaded = currentStation
+        return if (loaded != null) {
+            loaded.streamUrl == station.streamUrl && loaded.isHls == station.isHls
+        } else {
+            val config = item.localConfiguration
+            config != null &&
+                config.uri.toString() == station.streamUrl &&
+                (config.mimeType == MimeTypes.APPLICATION_M3U8) == station.isHls
         }
     }
 
