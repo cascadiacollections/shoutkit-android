@@ -35,19 +35,27 @@ the APK. The application id stays `com.cascadiacollections.sir.foss`
 
 ## Version and commit
 
-`versionName`, `versionCode`, `CurrentVersion` and `CurrentVersionCode` are `1.4.0` and `513`.
-That is the release to tag `v1.4.0`. It contains `applicationIdSuffix = ".foss"` (added in
-`dacf863`), so the built application id is `com.cascadiacollections.sir.foss`.
+`versionName`, `versionCode`, `CurrentVersion` and `CurrentVersionCode` are `1.4.0` and `514`.
+That is the release to tag `v1.4.0`. (`1.4.0` / `513` was prepared on 2026-11-28 but never tagged,
+and `main` has changed a lot since, so the release carries a new `versionCode`.) It contains
+`applicationIdSuffix = ".foss"` (added in `dacf863`), so the built application id is
+`com.cascadiacollections.sir.foss`.
 
-`commit` is the placeholder `0000000000000000000000000000000000000000`. Replace it with the full
-40-character hash of the `v1.4.0` tag after that tag is pushed. A short hash or the tag name
-fails the build. The owner cuts the release. This tree does not tag one and does not publish one.
+`commit` is the placeholder `0000000000000000000000000000000000000000`. It can only be filled in
+after `v1.4.0` is pushed, because it names the commit the tag points at. A short hash or the tag
+name fails review. The owner cuts the release. This tree does not tag one and does not publish one.
 
 ## Submit the merge request
 
-1. Tag `v1.4.0` (CONTRIBUTING.md, "Releasing"), then replace the `commit` placeholder with that
-   tag's full 40-character hash. `versionName`, `versionCode`, `CurrentVersion` and
-   `CurrentVersionCode` are already `1.4.0` and `513`.
+1. Tag `v1.4.0` (CONTRIBUTING.md, "Releasing"), then replace the `commit` placeholder with the
+   commit the tag points at. `^{commit}` matters: on an annotated tag, a plain `git rev-parse v1.4.0`
+   prints the hash of the tag object instead.
+
+   ```bash
+   git fetch --tags
+   sed -i.bak "s/\"0\{40\}\"/$(git rev-parse 'v1.4.0^{commit}')/; /# Placeholder/d; /# Quoted so/d" \
+     docs/fdroid/com.cascadiacollections.sir.foss.yml
+   ```
 2. Fork <https://gitlab.com/fdroid/fdroiddata> and create a branch named
    `com.cascadiacollections.sir.foss`. Never commit to `master`.
 3. Copy the recipe to `metadata/com.cascadiacollections.sir.foss.yml` in the fork.
@@ -67,12 +75,16 @@ fails the build. The owner cuts the release. This tree does not tag one and does
    its build produces.
 5. Commit as `New app: ShoutKit`, push the branch and wait for the fork's pipeline to pass.
 6. Open a merge request against `fdroid/fdroiddata` `master`, titled `New app: ShoutKit`, and
-   fill in the "App inclusion" template. Points reviewers ask about:
+   fill in the default template. It asks for a summary, screenshots and why the app exists. Points
+   reviewers ask about:
    - License: the app is GPL-3.0-only with an additional permission for app stores
      (`LICENSE-EXCEPTION.md`); the `core` and `libs` modules are MIT.
    - The FOSS build has no Google Play services, Firebase, analytics or crash reporting.
    - Network use: Radio Browser (free, community-run) for the directory, and Apple's iTunes
      Search for album art, which is why the recipe declares `NonFreeNet`.
+   - Reproducible builds: not enabled, and the template asks for the reason. F-Droid signs its own
+     package under a separate application id. It can't be enabled later for that package.
+   - Categories: the template asks to avoid wide ones. Drop `Multimedia` and keep `Radio` if asked.
    - The application id is `com.cascadiacollections.sir.foss`, so the F-Droid package installs
      beside Play. F-Droid signs the build.
 7. Answer review comments on the merge request. After it merges, the app appears on
@@ -89,15 +101,17 @@ fails the build. The owner cuts the release. This tree does not tag one and does
 
 ## What was and was not verified
 
-The `sed` commands were applied to the Gradle files on `main` at `1.4.0` / `513`. They still
+The `sed` commands were applied to the Gradle files on `main` at `8c97e97` on 2026-12-26. They still
 delete the `cast`, `wear` and `benchmark` includes, the Foojay plugin line, the Google services
 and Crashlytics plugin lines (including `pluginManager.apply(...)`), the `dynamicFeatures` line,
 and every `"playImplementation"` dependency, including Install Referrer. With `cast`, `wear` and
 `benchmark` removed, no Gradle file the build still sees references the Google services plugin,
 Crashlytics, Play services, Play feature delivery, or Install Referrer.
 
-`fdroid build` has not been run: `commit` is a placeholder until `v1.4.0` is tagged. After the
-hash is filled in, run `fdroid build` (or the fork's CI) once before asking for review.
+With fdroidserver's current `master` on the same date, on the recipe with a real commit hash in place
+of the placeholder: `fdroid readmeta` and `fdroid lint` passed, `fdroid rewritemeta` left no diff, and
+its source scanner reported 0 problems on the tree the `rm` and `sed` steps leave. The scanner lists
+the fuzz-test seed files as binaries, but only as warnings.
 
-If the scanner still flags the Google entries in `gradle/libs.versions.toml`, delete those lines
-in `prebuild` too.
+`fdroid build` and `fdroid checkupdates` have not been run. Both need the pushed `v1.4.0` tag. Let the
+fork's CI run them once before asking for review.

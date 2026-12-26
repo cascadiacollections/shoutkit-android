@@ -1,0 +1,7 @@
+• Redesigned phone app: your stations on the Listen tab, easier browsing and search
+• Add a station by its stream URL, including PLS, M3U, XSPF and ASX playlists
+• Playback resumes on its own when the network comes back
+• Android TV: search for stations and save them
+• First-run welcome with genre picks, and a live audio level meter
+• Optional shake to report a problem (turn it on in Settings)
+• Accessibility improvements and many playback fixes

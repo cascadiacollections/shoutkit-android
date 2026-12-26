@@ -71,7 +71,7 @@ android {
         // both in the release commit, before tagging it vX.Y.Z (CONTRIBUTING.md#releasing).
         // versionCode must only go up: it continues the old `git rev-list --count HEAD` series
         // (v1.2.1 = 496, v1.3.0 = 505, last computed main build = 510).
-        versionCode = 513
+        versionCode = 514
         versionName = "1.4.0"
 
         // Short commit for Settings → About. providers.exec keeps this configuration-cache

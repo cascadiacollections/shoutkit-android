@@ -1,7 +1,7 @@
 AntiFeatures:
   NonFreeNet:
-    en-US: Album artwork is looked up through Apple's iTunes Search API. It is on
-      by default and can be turned off in Settings.
+    en-US: Album artwork is looked up through Apple's iTunes Search API. It is 
+      on by default and can be turned off in Settings.
 Categories:
   - Multimedia
   - Radio
@@ -19,13 +19,14 @@ Repo: https://github.com/cascadiacollections/shoutkit-android.git
 
 Builds:
   - versionName: 1.4.0
-    versionCode: 513
-    # Placeholder. Replace with the full 40-character SHA of the v1.4.0 tag before submitting.
+    versionCode: 514
+    # Placeholder. Replace with the full 40-character commit hash that v1.4.0 points at.
     # Quoted so YAML keeps all 40 zeros; an unquoted value is the integer 0.
     commit: "0000000000000000000000000000000000000000"
     subdir: app
     sudo:
-      - echo "deb https://deb.debian.org/debian trixie main" > /etc/apt/sources.list.d/trixie.list
+      - echo "deb https://deb.debian.org/debian trixie main" > 
+        /etc/apt/sources.list.d/trixie.list
       - apt-get update
       - apt-get install -y -t trixie openjdk-21-jdk-headless
       - update-java-alternatives -a
@@ -36,16 +37,19 @@ Builds:
       - wear
       - benchmark
     prebuild:
-      # compileSdk 37.1 (gradle/libs.versions.toml). Same platform package as bauhaus-android.
       - sdkmanager "platforms;android-37.1"
-      - sed -i -e '/include(":cast")/d' -e '/include(":wear")/d' -e '/include(":benchmark")/d'
-        -e '/foojay-resolver/d' ../settings.gradle.kts
-      - sed -i -e '/libs.plugins.google.services/d' -e '/libs.plugins.firebase.crashlytics/d'
-        ../build.gradle.kts build.gradle.kts
-      - sed -i -e '/dynamicFeatures/d' -e '/"playImplementation"/d' build.gradle.kts
+      - sed -i -e '/include(":cast")/d' -e '/include(":wear")/d' -e 
+        '/include(":benchmark")/d' -e '/foojay-resolver/d' 
+        ../settings.gradle.kts
+      - sed -i -e '/libs.plugins.google.services/d' -e 
+        '/libs.plugins.firebase.crashlytics/d' ../build.gradle.kts 
+        build.gradle.kts
+      - sed -i -e '/dynamicFeatures/d' -e '/"playImplementation"/d' 
+        build.gradle.kts
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-UpdateCheckData: app/build.gradle.kts|versionCode\s*=\s*(\d+)|.|versionName\s*=\s*"([^"]+)"
+UpdateCheckData: 
+  app/build.gradle.kts|versionCode\s*=\s*(\d+)|.|versionName\s*=\s*"([^"]+)"
 CurrentVersion: 1.4.0
-CurrentVersionCode: 513
+CurrentVersionCode: 514
