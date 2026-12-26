@@ -117,6 +117,9 @@ class StreamPlaylistsTest {
         assertThat(PlaylistParsers.isHls(fixture("icecast-mount.m3u8"))).isFalse()
         assertThat(PlaylistParsers.isHls(fixture("extended.m3u"))).isFalse()
         assertThat(PlaylistParsers.isHls("#EXTM3U\r\n  #ext-x-version:3\r\n")).isTrue()
+        assertThat(PlaylistParsers.isHls("\uFEFF#EXT-X-VERSION:3\nsegment1.ts")).isTrue()
+        assertThat(StreamPlaylists.entries("\uFEFF#EXT-X-VERSION:3\nsegment1.ts", BASE))
+            .isEqualTo(PlaylistEntries(isHls = true, urls = emptyList()))
     }
 
     // --- XSPF ---
