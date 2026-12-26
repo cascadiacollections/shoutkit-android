@@ -91,4 +91,36 @@ class DiagnosticLogRedactorTest {
         val emptyQuoted = "\"token\":\nD/Player: stream healthy"
         assertThat(DiagnosticLogRedactor.redact(emptyQuoted)).contains("D/Player: stream healthy")
     }
+
+    @Test
+    fun `cookie headers and camelCase or hyphenated token keys are redacted`() {
+        val headers = listOf(
+            "D/OkHttp: Cookie: PHPSESSID=secret123; cf_clearance=clear-tok",
+            "D/OkHttp: Set-Cookie: __Host-id=eyJ.cookie; Path=/; HttpOnly",
+            "D/OkHttp: Set-Cookie:",
+            "D/Player: playing station KEXP"
+        ).joinToString("\n")
+        val redactedHeaders = DiagnosticLogRedactor.redact(headers)
+        assertThat(redactedHeaders).doesNotContain("secret123")
+        assertThat(redactedHeaders).doesNotContain("clear-tok")
+        assertThat(redactedHeaders).doesNotContain("eyJ.cookie")
+        assertThat(redactedHeaders).contains("D/Player: playing station KEXP")
+
+        val json = """{"Cookie": "JSESSIONID=deadbeef; a=b", "Set-Cookie": "id=topsecret; HttpOnly", """ +
+            """"accessToken": "acc.1", "refreshToken": "ref.2", "idToken": "idt.3", "station": "KEXP"}"""
+        val redactedJson = DiagnosticLogRedactor.redact(json)
+        assertThat(redactedJson).doesNotContain("deadbeef")
+        assertThat(redactedJson).doesNotContain("topsecret")
+        assertThat(redactedJson).doesNotContain("acc.1")
+        assertThat(redactedJson).doesNotContain("ref.2")
+        assertThat(redactedJson).doesNotContain("idt.3")
+        assertThat(redactedJson).contains("\"station\": \"KEXP\"")
+
+        val unquoted = "accessToken=acc.4 refresh-token=ref.5 id-token=idt.6 ok=true"
+        val redactedUnquoted = DiagnosticLogRedactor.redact(unquoted)
+        assertThat(redactedUnquoted).doesNotContain("acc.4")
+        assertThat(redactedUnquoted).doesNotContain("ref.5")
+        assertThat(redactedUnquoted).doesNotContain("idt.6")
+        assertThat(redactedUnquoted).contains("ok=true")
+    }
 }

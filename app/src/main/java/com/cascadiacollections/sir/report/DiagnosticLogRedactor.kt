@@ -14,10 +14,12 @@ object DiagnosticLogRedactor {
     fun redact(text: String): String {
         var redacted = LogRedaction.urlsIn(text)
         redacted = BEARER.replace(redacted, "Bearer $REDACTED")
-        redacted = QUOTED_AUTHORIZATION.replace(redacted) { match ->
+        redacted = QUOTED_HEADER_SECRET.replace(redacted) { match ->
             "${match.groupValues[1]}$REDACTED"
         }
-        redacted = AUTHORIZATION_HEADER.replace(redacted, "Authorization: $REDACTED")
+        redacted = HEADER_SECRET.replace(redacted) { match ->
+            "${match.groupValues[1]}${match.groupValues[2]}$REDACTED"
+        }
         redacted = QUOTED_CREDENTIAL_ASSIGNMENT.replace(redacted) { match ->
             "${match.groupValues[1]}$REDACTED"
         }
@@ -28,16 +30,17 @@ object DiagnosticLogRedactor {
     }
 
     private const val REDACTED = "<redacted>"
+    private const val HEADER_SECRET_KEYS = "Authorization|Set-Cookie|Cookie"
     private const val CREDENTIAL_KEYS =
-        "token|access_token|refresh_token|id_token|password|passwd|secret|" +
+        "token|access[_-]?token|refresh[_-]?token|id[_-]?token|password|passwd|secret|" +
             "api[_-]?key|auth|session|sid|credential"
     private const val QUOTED_VALUE = """(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')"""
 
     private val BEARER = Regex("""(?i)\bBearer[ \t]+[^\s"']+""")
-    private val QUOTED_AUTHORIZATION = Regex(
-        """(?i)((["'])Authorization\2[ \t]*[:=][ \t]*)(?:$QUOTED_VALUE|[^\s,}\]]+)"""
+    private val QUOTED_HEADER_SECRET = Regex(
+        """(?i)((["'])(?:$HEADER_SECRET_KEYS)\2[ \t]*[:=][ \t]*)(?:$QUOTED_VALUE|[^\s,}\]]+)"""
     )
-    private val AUTHORIZATION_HEADER = Regex("""(?i)\bAuthorization[ \t]*[:=][ \t]*\S[^\r\n]*""")
+    private val HEADER_SECRET = Regex("""(?i)\b($HEADER_SECRET_KEYS)([ \t]*[:=][ \t]*)\S[^\r\n]*""")
     private val QUOTED_CREDENTIAL_ASSIGNMENT = Regex(
         """(?i)((["'])(?:$CREDENTIAL_KEYS)\2[ \t]*[:=][ \t]*)(?:$QUOTED_VALUE|[^\s,}\]]+)"""
     )
