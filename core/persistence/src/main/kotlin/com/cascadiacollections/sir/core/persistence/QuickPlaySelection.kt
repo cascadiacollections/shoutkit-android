@@ -59,7 +59,7 @@ object QuickPlaySelection {
      * Up to two initials for the artwork placeholder: the first letter of the first two
      * words ("Radio Paradise" → "RP"), or the first letter of a one-word name.
      */
-    fun initials(name: String): String = name.split(Regex("[\\s_\\p{Pd}]+"))
+    fun initials(name: String): String = name.split(Regex("""[\s\p{Zs}_\p{Pd}]+"""))
         .mapNotNull { word -> letterOrDigit.find(word)?.value }
         .take(2)
         .joinToString("")
