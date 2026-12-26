@@ -158,24 +158,24 @@ object IcyMetadataParser {
             cursor = equals + 1
 
             val quote = rawMetadata.getOrNull(cursor)
+            val close = if (quote == '\'' || quote == '"') {
+                closingQuote(rawMetadata, from = cursor + 1, quote = quote)
+            } else {
+                null
+            }
             val value: String
-            if (quote == '\'' || quote == '"') {
-                cursor++
-                val close = closingQuote(rawMetadata, from = cursor, quote = quote)
-                if (close != null) {
-                    value = rawMetadata.substring(cursor, close)
-                    cursor = close + 1
-                } else {
-                    value = rawMetadata.substring(cursor)
-                    cursor = end
-                }
+            if (close != null) {
+                value = rawMetadata.substring(cursor + 1, close)
+                cursor = close + 1
             } else {
                 // An unquoted value may contain separator characters of its own
                 // (`StreamTitle=Earth, Wind & Fire - September;`, `artist=Tyler, The
-                // Creator`), so it ends only at a separator actually followed by another
-                // `key=` pair or the end of the block — the boundary rule quoted values
-                // use. Cutting at the first bare `,`/`;` leaves a remainder that cannot
-                // tokenize, which fails the whole block and leaks raw wire text.
+                // Creator`) or start with a quote that has no matching close
+                // (`title='74-'75,artist=The Connells`), so it ends only at a separator
+                // actually followed by another `key=` pair or the end of the block — the
+                // boundary rule quoted values use. Cutting at the first bare `,`/`;`
+                // leaves a remainder that cannot tokenize, which fails the whole block
+                // and leaks raw wire text.
                 val separator = (cursor until end).firstOrNull { index ->
                     val character = rawMetadata[index]
                     (character == ';' || character == ',') &&

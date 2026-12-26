@@ -189,4 +189,14 @@ class IcyMetadataParserTest {
         assertThat(IcyMetadataParser.parseTrack("title=\"Spot Block End\""))
             .isEqualTo(IcyTrack.NONE)
     }
+
+    @Test
+    fun `unquoted fields starting with a quote keep the leading quote and preserve following fields`() {
+        assertThat(IcyMetadataParser.parseTrack("title='74-'75,artist=The Connells"))
+            .isEqualTo(IcyTrack(title = "'74-'75", artist = "The Connells"))
+        assertThat(IcyMetadataParser.parseTrack("artist='Til Tuesday,title=Voices Carry"))
+            .isEqualTo(IcyTrack(title = "Voices Carry", artist = "'Til Tuesday"))
+        assertThat(IcyMetadataParser.parseTrack("StreamTitle='Round Midnight; StreamUrl=;"))
+            .isEqualTo(IcyTrack(title = "'Round Midnight", artist = null))
+    }
 }
