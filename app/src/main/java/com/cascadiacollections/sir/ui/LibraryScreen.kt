@@ -665,14 +665,23 @@ private fun LazyListScope.libraryTopTracks(
             )
         }
     } else {
-        items(topTracks, key = {
-            "top-${it.title.lowercase()}\u001F${it.artist.lowercase()}"
-        }) { track ->
+        items(topTracks, key = ::topTrackItemKey) { track ->
             TopTrackRow(title = track.title, artist = track.artist, playCount = track.playCount) {
                 TrackArtwork(track.artworkUrl)
             }
         }
     }
+}
+
+/**
+ * Unambiguous Compose list key for a ranked [TopTrack]. Length-prefixing the lowercased title
+ * prevents distinct `(title, artist)` pairs that contain control or separator characters from
+ * colliding and crashing [LazyColumn].
+ */
+internal fun topTrackItemKey(track: TopTrack): String {
+    val title = track.title.lowercase()
+    val artist = track.artist.lowercase()
+    return "top-${title.length}:$title:$artist"
 }
 
 /**

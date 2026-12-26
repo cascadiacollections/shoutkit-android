@@ -14,6 +14,9 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import com.cascadiacollections.sir.PlaybackStatus
 import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.core.persistence.HeardTrack
+import com.cascadiacollections.sir.core.persistence.TopTrack
+import com.cascadiacollections.sir.core.persistence.TopTracks
 import com.cascadiacollections.sir.core.persistence.TopTracksTimeframe
 import com.cascadiacollections.sir.ui.theme.SirTheme
 import org.junit.Rule
@@ -38,15 +41,19 @@ class LibraryContentTest {
     private var imported = 0
     private var reorderToggles = 0
 
-    private fun setContent(savedStations: List<Station> = emptyList()) {
+    private fun setContent(
+        savedStations: List<Station> = emptyList(),
+        heardTracks: List<HeardTrack> = emptyList(),
+        topTracks: List<TopTrack> = emptyList()
+    ) {
         composeRule.setContent {
             val lazyListState = rememberLazyListState()
             SirTheme {
                 LibraryContent(
                     savedStations = savedStations,
                     recentStations = emptyList(),
-                    heardTracks = emptyList(),
-                    topTracks = emptyList(),
+                    heardTracks = heardTracks,
+                    topTracks = topTracks,
                     selectedStationId = null,
                     playbackStatus = PlaybackStatus.IDLE,
                     playbackFailure = null,
@@ -108,5 +115,20 @@ class LibraryContentTest {
             .assertWidthIsAtLeast(48.dp)
             .performClick()
         assertThat(reorderToggles).isEqualTo(1)
+    }
+
+    @Test
+    fun `top tracks whose title and artist contain a unit separator render without key collision`() {
+        val now = 1_700_000_000_000L
+        val heard = listOf(
+            HeardTrack(title = "Medley\u001FReprise", artist = "Band", stationName = "SIR", timestampMillis = now - 2),
+            HeardTrack(title = "Medley", artist = "Reprise\u001FBand", stationName = "SIR", timestampMillis = now - 1)
+        )
+        val top = TopTracks.rank(heard, TopTracksTimeframe.ALL_TIME, nowMillis = now)
+
+        setContent(heardTracks = heard, topTracks = top)
+
+        composeRule.onNodeWithText("Medley\u001FReprise").assertIsDisplayed()
+        composeRule.onNodeWithText("Medley").assertIsDisplayed()
     }
 }
