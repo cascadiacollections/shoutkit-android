@@ -67,4 +67,25 @@ class DiagnosticLogRedactorTest {
         assertThat(redacted).contains("D/Player: buffer healthy")
         assertThat(redacted).contains("D/Player: reconnect succeeded")
     }
+
+    @Test
+    fun `json and quoted-key secrets and authorization headers are redacted`() {
+        val json = """{"access_token": "eyJ.secret.jwt", "password": "my \"escaped\" pass", """ +
+            """"Authorization": "Basic dXNlcjpwYXNz", "sid": 987654, "station": "KEXP"}"""
+        val redactedJson = DiagnosticLogRedactor.redact(json)
+        assertThat(redactedJson).doesNotContain("eyJ.secret.jwt")
+        assertThat(redactedJson).doesNotContain("escaped")
+        assertThat(redactedJson).doesNotContain("dXNlcjpwYXNz")
+        assertThat(redactedJson).doesNotContain("987654")
+        assertThat(redactedJson).contains("\"station\": \"KEXP\"")
+
+        val singleQuoted = "{'api_key': 'sk-live-98765', 'Authorization': 'Bearer tok.123', 'ok': true}"
+        val redactedSingle = DiagnosticLogRedactor.redact(singleQuoted)
+        assertThat(redactedSingle).doesNotContain("sk-live-98765")
+        assertThat(redactedSingle).doesNotContain("tok.123")
+        assertThat(redactedSingle).contains("'ok': true")
+
+        val emptyQuoted = "\"token\":\nD/Player: stream healthy"
+        assertThat(DiagnosticLogRedactor.redact(emptyQuoted)).contains("D/Player: stream healthy")
+    }
 }
