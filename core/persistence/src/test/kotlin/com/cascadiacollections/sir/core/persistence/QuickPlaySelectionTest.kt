@@ -68,6 +68,7 @@ class QuickPlaySelectionTest {
 
     @Test
     fun `initials take the first letter of up to two words`() {
+        assertThat(QuickPlaySelection.initials("Radio\u00A0Paradise Live")).isEqualTo("RP")
         assertThat(QuickPlaySelection.initials("Radio Paradise")).isEqualTo("RP")
         assertThat(QuickPlaySelection.initials("soma_fm groove salad")).isEqualTo("SF")
         assertThat(QuickPlaySelection.initials("KEXP")).isEqualTo("K")
