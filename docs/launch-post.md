@@ -1,7 +1,7 @@
 # Launch post drafts
 
 Drafts only. Nothing here has been posted. Before posting, check every link opens and that the
-v1.3.1 release carries the signed APK; fill the bracketed parts and delete this note.
+v1.4.0 release carries the signed APK; fill the bracketed parts and delete this note.
 
 Facts the posts rely on, so they stay true:
 
