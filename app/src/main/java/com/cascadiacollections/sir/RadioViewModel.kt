@@ -240,11 +240,7 @@ class RadioViewModel(
             // Not bound yet: ask the service to play directly. A plain startService is
             // allowed because the user just tapped in the foreground activity, and it
             // carries no startForeground() deadline if playback can't begin.
-            val app = getApplication<Application>()
-            app.startService(
-                Intent(app, RadioPlaybackService::class.java)
-                    .setAction(RadioPlaybackService.ACTION_PLAY)
-            )
+            sendPlayAction()
             return
         }
         when (_uiState.value.transportAction) {
@@ -258,22 +254,26 @@ class RadioViewModel(
             }
 
             TransportAction.PLAY, TransportAction.RETRY -> {
-                // A failed, stalled or cancelled player is idle; a live stream that gave up
-                // after its server closed the connection is ended, and an ended player ignores
-                // prepare() until stopped.
                 when (activeController.playbackState) {
-                    Player.STATE_IDLE -> activeController.prepare()
+                    // Go through the service so it calls rejoinLiveEdge() and builds a fresh
+                    // media source instead of re-preparing the stale progressive one (which
+                    // keeps the closed connection's duration and trips Media3's stuck check).
+                    // Calling prepare() here would also move the player to BUFFERING before
+                    // play() runs, bypassing onPlayWhenReadyChanged's rejoin.
+                    Player.STATE_IDLE, Player.STATE_ENDED -> sendPlayAction()
 
-                    Player.STATE_ENDED -> {
-                        activeController.stop()
-                        activeController.prepare()
-                    }
-
-                    Player.STATE_BUFFERING, Player.STATE_READY -> Unit
+                    Player.STATE_BUFFERING, Player.STATE_READY -> activeController.play()
                 }
-                activeController.play()
             }
         }
+    }
+
+    private fun sendPlayAction() {
+        val app = getApplication<Application>()
+        app.startService(
+            Intent(app, RadioPlaybackService::class.java)
+                .setAction(RadioPlaybackService.ACTION_PLAY)
+        )
     }
 
     /**
