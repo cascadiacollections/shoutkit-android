@@ -89,7 +89,17 @@ object SongTitleFilter {
      * between a `StreamTitle` station plug and the canonical station name (e.g. "KEXP 90.3
      * FM" vs "KEXP903FM") don't defeat the match.
      */
-    private fun normalizeForComparison(text: String): String = text.lowercase().filter(Char::isLetterOrDigit)
+    private fun normalizeForComparison(text: String): String {
+        val lowercased = text.lowercase()
+        return buildString(lowercased.length) {
+            var index = 0
+            while (index < lowercased.length) {
+                val codePoint = lowercased.codePointAt(index)
+                if (Character.isLetterOrDigit(codePoint)) appendCodePoint(codePoint)
+                index += Character.charCount(codePoint)
+            }
+        }
+    }
 
     private fun containsPromoPhrasing(text: String): Boolean {
         val lowercased = text.lowercase()
@@ -116,6 +126,16 @@ object SongTitleFilter {
     private fun isBareSingleWordId(title: String): Boolean {
         if (title.any(Char::isWhitespace)) return false
         if (title.lowercase() in junkSingleWords) return true
-        return title.any(Char::isDigit)
+        return containsDigit(title)
+    }
+
+    private fun containsDigit(text: String): Boolean {
+        var index = 0
+        while (index < text.length) {
+            val codePoint = text.codePointAt(index)
+            if (Character.isDigit(codePoint)) return true
+            index += Character.charCount(codePoint)
+        }
+        return false
     }
 }
