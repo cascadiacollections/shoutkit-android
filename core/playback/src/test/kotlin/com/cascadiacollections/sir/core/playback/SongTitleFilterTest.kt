@@ -83,6 +83,22 @@ class SongTitleFilterTest {
     }
 
     @Test
+    fun `station comparison and bare id check respect supplementary letters and digits`() {
+        val boldA = "\uD835\uDC00"
+        val boldB = "\uD835\uDC01"
+        val bold1 = "\uD835\uDFCF"
+        val bold2 = "\uD835\uDFD0"
+        // Station plugs made only of supplementary letters/digits still match the station.
+        assertThat(accepts("$boldA$boldB", station = "$boldA $boldB")).isFalse()
+        // Distinct supplementary letters or digits keep names apart instead of collapsing.
+        assertThat(accepts("Radio $bold2", station = "Radio $bold1")).isTrue()
+        assertThat(accepts("FM $boldB", station = "FM $boldA")).isTrue()
+        // A bare single-word ID containing a supplementary digit is rejected without an artist.
+        assertThat(accepts("SIR$bold1$bold2")).isFalse()
+        assertThat(accepts("SIR$bold1$bold2", artist = "Phoenix")).isTrue()
+    }
+
+    @Test
     fun `a real song title that only resembles a plug is kept`() {
         assertThat(accepts("Not Like Us", artist = "Kendrick Lamar")).isTrue()
         assertThat(accepts("People Like Us", artist = "Kelly Clarkson")).isTrue()
