@@ -218,4 +218,18 @@ class DiscoveringMirrorProviderTest {
             all
         )
     }
+
+    @Test
+    fun `server list source strips leading BOM before parsing JSON`() {
+        val bodies = listOf(
+            "\uFEFF" + """[{"ip":"1.2.3.4","name":"de1.api.radio-browser.info"}]""",
+            " \uFEFF" + """[{"ip":"1.2.3.4","name":"de1.api.radio-browser.info"}]""",
+            "\uFEFF\uFEFF" + """[{"ip":"1.2.3.4","name":"de1.api.radio-browser.info"}]"""
+        )
+        for (body in bodies) {
+            val transport = FakeTransport { Reply.Http(body = body) }
+            assertThat(RadioBrowserServerListSource(transport.client).serverNames())
+                .containsExactly("de1.api.radio-browser.info")
+        }
+    }
 }
