@@ -101,8 +101,8 @@ object SongTitleFilter {
         var index = text.indexOf(phrase)
         while (index >= 0) {
             val end = index + phrase.length
-            val startsWord = index == 0 || !text[index - 1].isLetterOrDigit()
-            val endsWord = end == text.length || !text[end].isLetterOrDigit()
+            val startsWord = index == 0 || !Character.isLetterOrDigit(text.codePointBefore(index))
+            val endsWord = end == text.length || !Character.isLetterOrDigit(text.codePointAt(end))
             if (startsWord && endsWord) return true
             index = text.indexOf(phrase, index + 1)
         }
