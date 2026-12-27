@@ -30,6 +30,20 @@ class StreamEndpointsTest {
     }
 
     @Test
+    fun `hostnames are not mistaken for paths when URI parsing fails`() {
+        assertThat(StreamEndpoints.classify("https://example.m3u8?a={1}")).isEqualTo(StreamUrlKind.DIRECT)
+        assertThat(StreamEndpoints.classify("http://example.pls?x=[1]")).isEqualTo(StreamUrlKind.DIRECT)
+        assertThat(StreamEndpoints.classify("https://example.m3u8#frag{1}")).isEqualTo(StreamUrlKind.DIRECT)
+        assertThat(StreamEndpoints.classify("http://example.m3u a")).isEqualTo(StreamUrlKind.DIRECT)
+        assertThat(StreamEndpoints.classify("http://user:pass@example.m3u8:8080?x=[1]"))
+            .isEqualTo(StreamUrlKind.DIRECT)
+        assertThat(StreamEndpoints.withoutFetch("https://example.m3u8?a={1}"))
+            .isEqualTo(StreamEndpoint("https://example.m3u8?a={1}"))
+        assertThat(StreamEndpoints.withoutFetch("http://example.pls?x=[1]"))
+            .isEqualTo(StreamEndpoint("http://example.pls?x=[1]"))
+    }
+
+    @Test
     fun `surrounding whitespace does not hide the extension of an unparseable url`() {
         // The space makes java.net.URI reject it, and the fallback used to see ".pls\n".
         assertThat(StreamEndpoints.classify("http://example.com/my station.pls\n")).isEqualTo(StreamUrlKind.PLAYLIST)
