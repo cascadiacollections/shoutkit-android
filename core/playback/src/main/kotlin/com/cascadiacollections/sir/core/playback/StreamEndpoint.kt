@@ -78,7 +78,7 @@ object StreamEndpoints {
         return parsed ?: fallbackPathOf(trimmed)
     }
 
-    private fun fallbackPathOf(trimmed: String): String {
+    internal fun fallbackPathOf(trimmed: String): String {
         val withoutQuery = trimmed.substringBefore('#').substringBefore('?')
         return if ("://" in withoutQuery) {
             val afterScheme = withoutQuery.substringAfter("://")

@@ -35,6 +35,17 @@ class StreamPlaylistsTest {
     }
 
     @Test
+    fun `hostnames are not mistaken for playlist extensions when URL parsing fails`() {
+        assertThat(StreamPlaylists.formatFromUrl("http://bad host.pls")).isNull()
+        assertThat(StreamPlaylists.formatFromUrl("http://bad host.pls?x=1")).isNull()
+        assertThat(StreamPlaylists.formatFromUrl("http://user:pass@bad host.m3u#frag")).isNull()
+        assertThat(StreamPlaylists.formatFromUrl("https://[invalid.xspf")).isNull()
+        assertThat(StreamPlaylists.formatFromUrl("http://a{b}.asx")).isNull()
+        assertThat(StreamPlaylists.formatFromUrl("http://example.com/a b/listen.pls?x=1"))
+            .isEqualTo(PlaylistFormat.PLS)
+    }
+
+    @Test
     fun `names playlists by Content-Type`() {
         assertThat(StreamPlaylists.formatFromContentType("audio/x-scpls")).isEqualTo(PlaylistFormat.PLS)
         assertThat(StreamPlaylists.formatFromContentType("Audio/X-MpegURL; charset=utf-8"))

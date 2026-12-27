@@ -83,7 +83,7 @@ object StreamPlaylists {
     /** The playlist format [url]'s file extension names, ignoring query, fragment and case. */
     fun formatFromUrl(url: String): PlaylistFormat? {
         val trimmed = url.trim()
-        val path = trimmed.toHttpUrlOrNull()?.encodedPath ?: trimmed.substringBefore('#').substringBefore('?')
+        val path = trimmed.toHttpUrlOrNull()?.encodedPath ?: StreamEndpoints.fallbackPathOf(trimmed)
         return formatFromPath(path)
     }
 
