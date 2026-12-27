@@ -72,6 +72,17 @@ class SongTitleFilterTest {
     }
 
     @Test
+    fun `a promo phrase touching a supplementary letter or digit is not a standalone word`() {
+        // U+1D400 is MATHEMATICAL BOLD CAPITAL A, U+1D7CF is MATHEMATICAL BOLD DIGIT ONE.
+        val boldA = "\uD835\uDC00"
+        val bold1 = "\uD835\uDFCF"
+        assertThat(accepts("Don ${boldA}irey")).isTrue()
+        assertThat(accepts("On air${boldA}")).isTrue()
+        assertThat(accepts("${bold1}on air")).isTrue()
+        assertThat(accepts("On air${bold1}")).isTrue()
+    }
+
+    @Test
     fun `a real song title that only resembles a plug is kept`() {
         assertThat(accepts("Not Like Us", artist = "Kendrick Lamar")).isTrue()
         assertThat(accepts("People Like Us", artist = "Kelly Clarkson")).isTrue()
