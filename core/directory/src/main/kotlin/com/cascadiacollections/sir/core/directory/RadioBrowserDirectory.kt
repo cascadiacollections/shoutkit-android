@@ -256,9 +256,10 @@ class RadioBrowserDirectory(
      * not an array is the request's, and fails as a [SerializationException].
      */
     private fun <T> decodeRecords(body: String, serializer: KSerializer<T>): List<T> {
-        val start = body.trimStart('\uFEFF', ' ', '\t', '\r', '\n').firstOrNull()
+        val trimmed = body.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        val start = trimmed.firstOrNull()
         if (start != '[' && start != '{') throw IOException("radio-browser returned a body that is not JSON")
-        val records = json.parseToJsonElement(body) as? JsonArray
+        val records = json.parseToJsonElement(trimmed) as? JsonArray
             ?: throw SerializationException("radio-browser returned JSON that is not an array")
         return records.mapNotNull { record ->
             try {

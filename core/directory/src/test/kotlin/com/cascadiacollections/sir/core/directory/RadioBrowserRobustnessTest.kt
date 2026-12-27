@@ -214,6 +214,20 @@ class RadioBrowserRobustnessTest {
     }
 
     @Test
+    fun `a JSON response with a leading BOM after whitespace or a duplicate BOM still parses`() = runTest {
+        val bodies = listOf(
+            " \uFEFF[" + record() + "]",
+            "\uFEFF\uFEFF[" + record() + "]"
+        )
+        for (body in bodies) {
+            val transport = FakeTransport { Reply.Http(body = body) }
+            val stations = directory(transport).topStations(10).getOrThrow()
+            assertThat(stations.map { it.name }).containsExactly("Jazz FM")
+            assertThat(transport.requests).hasSize(1)
+        }
+    }
+
+    @Test
     fun `a body past the size cap is not read and fails over`() = runTest {
         var bytesServed = 0L
         val endless = object : Interceptor {
