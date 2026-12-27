@@ -77,9 +77,9 @@ class SongTitleFilterTest {
         val boldA = "\uD835\uDC00"
         val bold1 = "\uD835\uDFCF"
         assertThat(accepts("Don ${boldA}irey")).isTrue()
-        assertThat(accepts("On air${boldA}")).isTrue()
+        assertThat(accepts("On air$boldA")).isTrue()
         assertThat(accepts("${bold1}on air")).isTrue()
-        assertThat(accepts("On air${bold1}")).isTrue()
+        assertThat(accepts("On air$bold1")).isTrue()
     }
 
     @Test
