@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -11,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
@@ -73,6 +75,36 @@ class RadioPlaybackServiceSelectionTest {
         runBlocking { settings.selectStation(station) }
 
         awaitTrue("re-selecting the paused station plays it") { player.playWhenReady }
+    }
+
+    @Test
+    fun `re-selecting a station with an updated HLS flag updates the player MIME type`() {
+        val player = startService()
+        val progressive = Station(id = "jazz", name = "Jazz FM", url = "https://example.invalid/stream", hls = 0)
+        val hls = progressive.copy(hls = 1)
+
+        runBlocking { settings.selectStation(progressive) }
+        awaitTrue("progressive station adopted") { player.currentMediaItem?.mediaId == progressive.url }
+        assertThat(player.currentMediaItem?.localConfiguration?.mimeType).isNull()
+        assertThat(
+            player.currentMediaItem?.mediaMetadata?.extras?.getString(RadioPlaybackService.EXTRA_STREAM_MIME_TYPE)
+        ).isNull()
+
+        runBlocking { settings.selectStation(hls) }
+        awaitTrue("HLS MIME type adopted") {
+            player.currentMediaItem?.localConfiguration?.mimeType == MimeTypes.APPLICATION_M3U8
+        }
+        assertThat(
+            player.currentMediaItem?.mediaMetadata?.extras?.getString(RadioPlaybackService.EXTRA_STREAM_MIME_TYPE)
+        ).isEqualTo(MimeTypes.APPLICATION_M3U8)
+
+        runBlocking { settings.selectStation(progressive) }
+        awaitTrue("progressive MIME type restored") {
+            player.currentMediaItem?.localConfiguration?.mimeType == null
+        }
+        assertThat(
+            player.currentMediaItem?.mediaMetadata?.extras?.getString(RadioPlaybackService.EXTRA_STREAM_MIME_TYPE)
+        ).isNull()
     }
 
     @Test

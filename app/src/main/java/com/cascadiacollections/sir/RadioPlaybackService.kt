@@ -202,10 +202,11 @@ class RadioPlaybackService : MediaLibraryService() {
     private val lastSearch =
         ConcurrentHashMap<MediaSession.ControllerInfo, Pair<String, List<MediaItem>>>()
 
-    // Current stream URL (may be a directory station or a debug override). This is the
-    // station's own URL, used to tell whether a selection actually changed; what the
-    // player opens is currentEndpoint, which differs when the URL is a playlist.
+    // Current stream URL and HLS flag (may be a directory station or a debug override). Used
+    // to tell whether a selection actually changed; what the player opens is currentEndpoint,
+    // which differs when the URL is a playlist.
     private var currentStreamUrl: String = DEFAULT_STREAM_URL
+    private var currentStreamIsHls: Boolean = false
 
     // What the player is actually pointed at for currentStreamUrl: one of candidates. Kept
     // for the life of the selection, so reconnects re-prepare it and never re-fetch the playlist.
@@ -222,6 +223,7 @@ class RadioPlaybackService : MediaLibraryService() {
     // The most recent source anything asked to adopt. A playlist fetch suspends, so an
     // older request can finish after a newer one; it must not win.
     private var requestedStreamUrl: String = DEFAULT_STREAM_URL
+    private var requestedStreamIsHls: Boolean = false
 
     // In-flight or finished playlist resolution, keyed by the URL it is for, so the
     // selection collector and onAddMediaItems resolving the same station share one fetch.
@@ -1286,8 +1288,8 @@ class RadioPlaybackService : MediaLibraryService() {
         reportFailure(failure, retrying = true)
         serviceScope.launch {
             val resolution = probePlaylist(url)
-            // A new station, or a pause, while the check ran: it no longer matters.
-            if (url != currentStreamUrl || player?.playWhenReady != true) return@launch
+            // A new station, an HLS toggle, or a pause while the check ran: it no longer matters.
+            if (url != currentStreamUrl || currentStreamIsHls || player?.playWhenReady != true) return@launch
             when (resolution) {
                 is PlaylistResolution.Streams, PlaylistResolution.Hls -> {
                     Log.w(TAG, "Stream ${LogRedaction.url(url)} is a playlist")
@@ -1847,16 +1849,21 @@ class RadioPlaybackService : MediaLibraryService() {
         currentStationTitle = source.title
         currentStationId = source.stationId
         requestedStreamUrl = source.url
-        if (source.url == currentStreamUrl) return null
+        requestedStreamIsHls = source.isHls
+        val isCurrent = source.url == currentStreamUrl && source.isHls == currentStreamIsHls
+        if (isCurrent) return null
         val endpoints = endpointsFor(source)
-        if (source.url == currentStreamUrl || source.url != requestedStreamUrl) return null
+        val superseded = source.url != requestedStreamUrl || source.isHls != requestedStreamIsHls
+        val alreadyCurrent = source.url == currentStreamUrl && source.isHls == currentStreamIsHls
+        if (alreadyCurrent || superseded) return null
         currentStreamUrl = source.url
+        currentStreamIsHls = source.isHls
         candidates = StreamCandidates(endpoints)
         currentEndpoint = candidates.current
         probedStreamUrl = null
         // Only the current station's resolution is worth keeping: picking another
-        // station and coming back is a new selection and fetches the playlist again.
-        if (endpointResolution?.first != source.url) endpointResolution = null
+        // station (or switching to HLS) and coming back is a new selection.
+        if (endpointResolution?.first != source.url || source.isHls) endpointResolution = null
         timeShift.reset()
         playbackMode = PlaybackMode.Live
         // The track belongs to the stream it came from. The resolver keeps the previous track
