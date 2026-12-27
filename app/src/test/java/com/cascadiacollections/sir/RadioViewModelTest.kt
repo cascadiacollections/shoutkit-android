@@ -16,7 +16,7 @@ import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.playback.StreamFailure
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verifyOrder
+import io.mockk.verify
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -157,33 +157,40 @@ class RadioViewModelTest {
     }
 
     @Test
-    fun `togglePlayback retries an ended live stream by stopping before preparing`() {
-        val vm = createViewModel()
-        val mockController = mockk<MediaController>(relaxed = true) {
-            every { playbackState } returns Player.STATE_ENDED
-            every { playWhenReady } returns true
-        }
-        val controllerField = RadioViewModel::class.java.getDeclaredField("controller")
-        controllerField.isAccessible = true
-        controllerField.set(vm, mockController)
+    fun `togglePlayback retries an ended or idle live stream via ACTION_PLAY so the service rebuilds the source`() {
+        for (state in listOf(Player.STATE_ENDED, Player.STATE_IDLE)) {
+            shadowOf(app).clearStartedServices()
+            val vm = createViewModel()
+            val mockController = mockk<MediaController>(relaxed = true) {
+                every { playbackState } returns state
+                every { playWhenReady } returns true
+            }
+            val controllerField = RadioViewModel::class.java.getDeclaredField("controller")
+            controllerField.isAccessible = true
+            controllerField.set(vm, mockController)
 
-        val stateField = RadioViewModel::class.java.getDeclaredField("_uiState")
-        stateField.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val stateFlow = stateField.get(vm) as MutableStateFlow<RadioUiState>
-        stateFlow.value = RadioUiState(
-            isConnected = true,
-            isPlayRequested = true,
-            failure = StreamFailure.Transient
-        )
+            val stateField = RadioViewModel::class.java.getDeclaredField("_uiState")
+            stateField.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val stateFlow = stateField.get(vm) as MutableStateFlow<RadioUiState>
+            stateFlow.value = RadioUiState(
+                isConnected = true,
+                isPlayRequested = true,
+                failure = StreamFailure.Transient
+            )
 
-        assertThat(vm.uiState.value.transportAction).isEqualTo(TransportAction.RETRY)
-        vm.togglePlayback()
+            assertThat(vm.uiState.value.transportAction).isEqualTo(TransportAction.RETRY)
+            // Clear any MediaSessionService intent queued during init's MediaController connect.
+            shadowOf(app).clearStartedServices()
+            vm.togglePlayback()
 
-        verifyOrder {
-            mockController.stop()
-            mockController.prepare()
-            mockController.play()
+            val intent = shadowOf(app).nextStartedService
+            assertThat(intent?.component?.className).isEqualTo(RadioPlaybackService::class.java.name)
+            assertThat(intent?.action).isEqualTo(RadioPlaybackService.ACTION_PLAY)
+            verify(exactly = 0) {
+                mockController.stop()
+                mockController.prepare()
+            }
         }
     }
 
