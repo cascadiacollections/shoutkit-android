@@ -71,4 +71,16 @@ class ITunesSearchTest {
     fun `parse rejects a body that is not a search response`() {
         ITunesSearch.parse("<html>rate limited</html>")
     }
+
+    @Test
+    fun `parse strips leading BOM before decoding JSON`() {
+        val bodies = listOf(
+            "\uFEFF" + """{"results":[{"artworkUrl100":"https://a/100x100bb.jpg"}]}""",
+            " \uFEFF" + """{"results":[{"artworkUrl100":"https://a/100x100bb.jpg"}]}""",
+            "\uFEFF\uFEFF" + """{"results":[{"artworkUrl100":"https://a/100x100bb.jpg"}]}"""
+        )
+        for (body in bodies) {
+            assertThat(ITunesSearch.parse(body)?.artworkUrl).isEqualTo("https://a/600x600bb.jpg")
+        }
+    }
 }

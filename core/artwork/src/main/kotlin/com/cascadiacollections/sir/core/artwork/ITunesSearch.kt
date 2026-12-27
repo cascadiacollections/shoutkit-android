@@ -62,7 +62,8 @@ object ITunesSearch {
      *   malfunction, which the caller must not cache as "this song has no artwork".
      */
     fun parse(body: String): AlbumArt? {
-        val response = json.decodeFromString(SearchResponse.serializer(), body)
+        val trimmed = body.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        val response = json.decodeFromString(SearchResponse.serializer(), trimmed)
         val first = response.results.firstOrNull()
         val thumbnail = first?.artworkUrl100?.takeIf { it.isNotBlank() }
         return thumbnail?.let {
