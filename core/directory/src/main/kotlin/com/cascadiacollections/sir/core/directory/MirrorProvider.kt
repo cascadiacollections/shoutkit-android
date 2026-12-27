@@ -152,7 +152,7 @@ class RadioBrowserServerListSource(
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw HttpStatusException(response.code)
-            val body = response.body.string()
+            val body = response.body.string().trimStart('\uFEFF', ' ', '\t', '\r', '\n')
             if (body.isBlank()) throw IOException("radio-browser server list was empty")
             return runCatching { json.decodeFromString<List<ServerEntry>>(body) }
                 .getOrElse { throw IOException("radio-browser server list was malformed", it) }
