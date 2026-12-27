@@ -75,6 +75,16 @@ object StreamEndpoints {
         } catch (_: java.net.URISyntaxException) {
             null
         }
-        return parsed ?: trimmed.substringBefore('#').substringBefore('?')
+        return parsed ?: fallbackPathOf(trimmed)
+    }
+
+    private fun fallbackPathOf(trimmed: String): String {
+        val withoutQuery = trimmed.substringBefore('#').substringBefore('?')
+        return if ("://" in withoutQuery) {
+            val afterScheme = withoutQuery.substringAfter("://")
+            if ('/' in afterScheme) "/" + afterScheme.substringAfter('/') else ""
+        } else {
+            withoutQuery
+        }
     }
 }
