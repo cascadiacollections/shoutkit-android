@@ -8,6 +8,20 @@ import org.junit.Test
 class IcyMetadataParserTest {
 
     @Test
+    fun `explicit break boundaries survive nested metadata parsing`() {
+        val end = """StreamTitle=' - text="Spot Block End" amgTrackId="123"';"""
+        assertThat(IcyMetadataParser.parseMetadata("SPOT BLOCK START")).isEqualTo(AdBreakCue.START)
+        assertThat(IcyMetadataParser.parseMetadata(end)).isEqualTo(AdBreakCue.END)
+        assertThat(IcyMetadataParser.parseTrack(end)).isEqualTo(IcyTrack.NONE)
+    }
+
+    @Test
+    fun `a song with a cue title and an artist remains a track`() {
+        assertThat(IcyMetadataParser.parseMetadata("Artist - Spot Block Start"))
+            .isEqualTo(IcyTrack(title = "Spot Block Start", artist = "Artist"))
+    }
+
+    @Test
     fun `plain artist and title are split`() {
         val track = IcyMetadataParser.parseTrack("Black Eyed Peas - Boom Boom Pow")
 

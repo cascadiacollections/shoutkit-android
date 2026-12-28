@@ -1,10 +1,14 @@
 package com.cascadiacollections.sir.core.playback
 
+sealed interface IcyMetadata
+
+enum class AdBreakCue : IcyMetadata { START, END }
+
 /**
  * Track info parsed out of a stream's metadata. Both halves are independently optional:
  * a dialect may carry only a title, and a suppressed block carries neither.
  */
-data class IcyTrack(val title: String? = null, val artist: String? = null) {
+data class IcyTrack(val title: String? = null, val artist: String? = null) : IcyMetadata {
     companion object {
         /** Nothing usable in the block — the caller keeps whatever it already had. */
         val NONE = IcyTrack()
@@ -63,7 +67,10 @@ object IcyMetadataParser {
      * Triton Digital ad-break cue markers delivered in the `text` field. They describe the
      * break, not what is playing, and reading one as a song title looks like a glitch.
      */
-    private val adCueMarkers = setOf("spot block start", "spot block end")
+    private val adCueMarkers = mapOf(
+        "spot block start" to AdBreakCue.START,
+        "spot block end" to AdBreakCue.END
+    )
 
     /** Observed dialects nest one level; the rest is a backstop against a pathological block. */
     private const val MAX_NESTING_DEPTH = 4
@@ -74,22 +81,23 @@ object IcyMetadataParser {
      * Parses [rawMetadata] from an ICY or broadcaster-HLS stream into an [IcyTrack],
      * returning [IcyTrack.NONE] for ad cues or unparseable wire soup.
      */
-    fun parseTrack(rawMetadata: String): IcyTrack = parse(rawMetadata, depth = 0)
+    fun parseTrack(rawMetadata: String): IcyTrack = parseMetadata(rawMetadata) as? IcyTrack ?: IcyTrack.NONE
 
-    private fun parse(rawMetadata: String, depth: Int): IcyTrack {
+    /** Preserves explicit break boundaries while leaving unknown metadata as [IcyTrack.NONE]. */
+    fun parseMetadata(rawMetadata: String): IcyMetadata = parse(rawMetadata, depth = 0)
+
+    private fun parse(rawMetadata: String, depth: Int): IcyMetadata {
         if (depth >= MAX_NESTING_DEPTH) return IcyTrack.NONE
 
         val parsedFields = fields(rawMetadata)
-        if (parsedFields != null) return parseFields(parsedFields, depth)
-
-        return if (isBlankCombined(rawMetadata)) {
-            IcyTrack.NONE
-        } else {
-            finalize(splitArtistTitle(rawMetadata), depth)
+        return when {
+            parsedFields != null -> parseFields(parsedFields, depth)
+            isBlankCombined(rawMetadata) -> IcyTrack.NONE
+            else -> finalize(splitArtistTitle(rawMetadata), depth)
         }
     }
 
-    private fun parseFields(fields: Map<String, String>, depth: Int): IcyTrack {
+    private fun parseFields(fields: Map<String, String>, depth: Int): IcyMetadata {
         // A combined field's value may itself be another layer of wire format. Skip blank
         // or separator-only combined values so e.g. `text="" title="Song" artist="Artist"`
         // or `StreamTitle=' - ',title="Song"` falls through to the explicit split fields.
@@ -109,20 +117,22 @@ object IcyMetadataParser {
         }
     }
 
-    private fun finalize(info: IcyTrack, depth: Int): IcyTrack {
+    private fun finalize(info: IcyTrack, depth: Int): IcyMetadata {
         if (info == IcyTrack.NONE) return IcyTrack.NONE
 
         // A leading or trailing " - " (or an HLS title/artist field) can hide a nested block
         // from the outer tokenizer.
         val nested = info.title?.takeIf { fields(it) != null }
             ?: info.artist?.takeIf { fields(it) != null }
-        val suppressed = (info.artist == null && isAdCue(info.title)) ||
-            (info.title == null && isAdCue(info.artist)) ||
-            containsSoupMarker(info.title) ||
-            containsSoupMarker(info.artist)
+        val cue = if (info.artist == null || info.title == null) {
+            (info.title ?: info.artist)?.lowercase()?.let(adCueMarkers::get)
+        } else {
+            null
+        }
         return when {
             nested != null -> parse(nested, depth + 1)
-            suppressed -> IcyTrack.NONE
+            cue != null -> cue
+            containsSoupMarker(info.title) || containsSoupMarker(info.artist) -> IcyTrack.NONE
             else -> info
         }
     }
@@ -145,8 +155,6 @@ object IcyMetadataParser {
         }
         return true
     }
-
-    private fun isAdCue(value: String?): Boolean = value != null && value.lowercase() in adCueMarkers
 
     /**
      * A bare `=` stays allowed — legitimate titles like "E=MC²" contain one — but a quote
