@@ -17,7 +17,9 @@ object DiagnosticLogRedactor {
         redacted = QUOTED_AUTHORIZATION.replace(redacted) { match ->
             "${match.groupValues[1]}$REDACTED"
         }
-        redacted = AUTHORIZATION_HEADER.replace(redacted, "Authorization: $REDACTED")
+        redacted = AUTHORIZATION_HEADER.replace(redacted) { match ->
+            "${match.groupValues[1]}$REDACTED"
+        }
         redacted = QUOTED_CREDENTIAL_ASSIGNMENT.replace(redacted) { match ->
             "${match.groupValues[1]}$REDACTED"
         }
@@ -28,6 +30,7 @@ object DiagnosticLogRedactor {
     }
 
     private const val REDACTED = "<redacted>"
+    private const val KEY_PREFIX = """(?:[A-Za-z0-9.]++[_-]){0,4}"""
     private const val CREDENTIAL_KEYS =
         "token|access_token|refresh_token|id_token|password|passwd|secret|" +
             "api[_-]?key|auth|session|sid|credential"
@@ -35,13 +38,15 @@ object DiagnosticLogRedactor {
 
     private val BEARER = Regex("""(?i)\bBearer[ \t]+(?:$QUOTED_VALUE|[^\s"']+)""")
     private val QUOTED_AUTHORIZATION = Regex(
-        """(?i)((["'])Authorization\2[ \t]*[:=][ \t]*)(?:$QUOTED_VALUE|[^\s,}\]]+)"""
+        """(?i)((["'])${KEY_PREFIX}Authorization\2[ \t]*[:=][ \t]*)(?:$QUOTED_VALUE|[^\s,}\]]+)"""
     )
-    private val AUTHORIZATION_HEADER = Regex("""(?i)\bAuthorization[ \t]*[:=][ \t]*\S[^\r\n]*""")
+    private val AUTHORIZATION_HEADER = Regex(
+        """(?i)(\b${KEY_PREFIX}Authorization[ \t]*[:=][ \t]*)\S[^\r\n]*"""
+    )
     private val QUOTED_CREDENTIAL_ASSIGNMENT = Regex(
-        """(?i)((["'])(?:$CREDENTIAL_KEYS)\2[ \t]*[:=][ \t]*)(?:$QUOTED_VALUE|[^\s,}\]]+)"""
+        """(?i)((["'])$KEY_PREFIX(?:$CREDENTIAL_KEYS)\2[ \t]*[:=][ \t]*)(?:$QUOTED_VALUE|[^\s,}\]]+)"""
     )
     private val CREDENTIAL_ASSIGNMENT = Regex(
-        """(?i)\b($CREDENTIAL_KEYS)([ \t]*[:=][ \t]*)(?:$QUOTED_VALUE|\S+)"""
+        """(?i)\b($KEY_PREFIX(?:$CREDENTIAL_KEYS))([ \t]*[:=][ \t]*)(?:$QUOTED_VALUE|\S+)"""
     )
 }
