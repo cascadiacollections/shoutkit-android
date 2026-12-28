@@ -214,7 +214,7 @@ class WearPlaybackService : MediaSessionService() {
 
             ACTION_PLAY_LAST -> {
                 enterForeground()
-                play(WatchStationStore.from(this).load().last ?: defaultStation())
+                play(WatchStationStore.from(this).load().last?.takeIf { it.isPlayable } ?: defaultStation())
             }
 
             // Started by startForegroundService() to resume: honour that contract again,
