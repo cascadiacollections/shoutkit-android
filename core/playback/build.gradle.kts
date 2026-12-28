@@ -15,6 +15,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.assertk)
+    testImplementation(libs.kotlinx.serialization.json)
     // DefaultNetworkWatch and ServiceNetworkResume run on ConnectivityManager and a Handler.
     testImplementation(libs.robolectric)
 }
