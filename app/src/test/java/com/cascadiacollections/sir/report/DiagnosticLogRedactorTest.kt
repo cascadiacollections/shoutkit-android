@@ -91,4 +91,20 @@ class DiagnosticLogRedactorTest {
         val emptyQuoted = "\"token\":\nD/Player: stream healthy"
         assertThat(DiagnosticLogRedactor.redact(emptyQuoted)).contains("D/Player: stream healthy")
     }
+
+    @Test
+    fun `quoted bearer tokens without authorization header are redacted`() {
+        val text = "D/Radio: Bearer \"eyJ.secret.jwt\"\n" +
+            "D/Radio: Bearer 'top secret token' ok=true\n" +
+            "D/Radio: Bearer \"my \\\"escaped\\\" secret\" done=true\n" +
+            "{\"msg\": \"Bearer plain.tok\", \"station\": \"KEXP\"}"
+        val redacted = DiagnosticLogRedactor.redact(text)
+        assertThat(redacted).doesNotContain("eyJ.secret.jwt")
+        assertThat(redacted).doesNotContain("top secret token")
+        assertThat(redacted).doesNotContain("escaped")
+        assertThat(redacted).doesNotContain("plain.tok")
+        assertThat(redacted).contains("ok=true")
+        assertThat(redacted).contains("done=true")
+        assertThat(redacted).contains("{\"msg\": \"Bearer <redacted>\", \"station\": \"KEXP\"}")
+    }
 }
