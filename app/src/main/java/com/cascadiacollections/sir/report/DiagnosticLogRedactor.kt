@@ -33,7 +33,7 @@ object DiagnosticLogRedactor {
             "api[_-]?key|auth|session|sid|credential"
     private const val QUOTED_VALUE = """(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')"""
 
-    private val BEARER = Regex("""(?i)\bBearer[ \t]+[^\s"']+""")
+    private val BEARER = Regex("""(?i)\bBearer[ \t]+(?:$QUOTED_VALUE|[^\s"']+)""")
     private val QUOTED_AUTHORIZATION = Regex(
         """(?i)((["'])Authorization\2[ \t]*[:=][ \t]*)(?:$QUOTED_VALUE|[^\s,}\]]+)"""
     )
