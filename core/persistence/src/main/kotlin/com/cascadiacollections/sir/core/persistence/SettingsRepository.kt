@@ -52,6 +52,7 @@ class SettingsRepository(context: Context) :
     private val connectionPrewarmingEnabledKey =
         booleanPreferencesKey("connection_prewarming_enabled")
     private val loopFinishedBroadcastsKey = booleanPreferencesKey("loop_finished_broadcasts")
+    private val skipAdBreaksKey = booleanPreferencesKey("skip_ad_breaks")
     private val reportPlaysToDirectoryKey = booleanPreferencesKey("report_plays_to_directory")
     private val fetchAlbumArtworkKey = booleanPreferencesKey("fetch_album_artwork")
     private val shakeToReportEnabledKey = booleanPreferencesKey("shake_to_report_enabled")
@@ -231,6 +232,21 @@ class SettingsRepository(context: Context) :
     suspend fun setLoopFinishedBroadcasts(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[loopFinishedBroadcastsKey] = enabled
+        }
+    }
+
+    /**
+     * Whether marked HLS ad segments are skipped and metadata-announced ad breaks are muted.
+     * Off by default so stream playback stays unaltered unless the listener opts in.
+     */
+    val skipAdBreaks: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[skipAdBreaksKey] ?: false
+    }
+
+    /** Persists whether ad-break skipping and muting is [enabled]. */
+    suspend fun setSkipAdBreaks(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[skipAdBreaksKey] = enabled
         }
     }
 

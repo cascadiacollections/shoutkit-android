@@ -707,9 +707,14 @@ private fun CardText(
     reserveLines: Boolean = true
 ) {
     val status = state.status
+    val subtitle = if (state.isAdBreakMuted) {
+        stringResource(R.string.ad_break_muted)
+    } else {
+        state.trackLine() ?: stringResource(R.string.track_live_radio)
+    }
     NameAndTrack(
         stationName = state.displayName(),
-        trackLine = state.trackLine() ?: stringResource(R.string.track_live_radio),
+        trackLine = subtitle,
         failure = state.displayedFailure.takeIf { status == PlaybackStatus.FAILED },
         supporting = cardSupportingColor(status),
         alignment = alignment,

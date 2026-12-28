@@ -166,7 +166,12 @@ private fun miniPlayerSubtitle(state: RadioUiState): String {
 
         else -> null
     }
-    return status ?: state.trackLine() ?: stringResource(R.string.track_live_radio)
+    if (status != null) return status
+    return if (state.isAdBreakMuted) {
+        stringResource(R.string.ad_break_muted)
+    } else {
+        state.trackLine() ?: stringResource(R.string.track_live_radio)
+    }
 }
 
 /**

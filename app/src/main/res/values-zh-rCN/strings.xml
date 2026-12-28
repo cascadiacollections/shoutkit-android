@@ -252,6 +252,9 @@
     <string name="showing_saved_stations">正在显示上次访问时的电台</string>
     <string name="show_visualizer">显示可视化效果</string>
     <string name="show_visualizer_summary">在“正在播放”页面显示实时音量条。开启系统的“移除动画”设置时会隐藏。</string>
+    <string name="skip_ad_breaks">跳过或静音广告时段</string>
+    <string name="skip_ad_breaks_summary">跳过已标记的 HLS 广告片段，并对在元数据中宣告广告时段的电台自动静音。</string>
+    <string name="ad_break_muted">广告时段 · 已静音</string>
 
     <!-- 设置：反馈 -->
     <string name="feedback_heading">反馈</string>

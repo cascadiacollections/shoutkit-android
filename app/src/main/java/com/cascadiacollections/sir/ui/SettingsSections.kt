@@ -43,6 +43,7 @@ internal fun PlaybackSettingsSection(settingsRepository: SettingsRepository, mod
     val scope = rememberCoroutineScope()
     val prewarm by settingsRepository.connectionPrewarmingEnabled.collectAsState(initial = false)
     val loopBroadcasts by settingsRepository.loopFinishedBroadcasts.collectAsState(initial = false)
+    val skipAdBreaks by settingsRepository.skipAdBreaks.collectAsState(initial = false)
     val spatialAudio by settingsRepository.spatialAudioEnabled.collectAsState(initial = false)
     val showVisualizer by settingsRepository.showVisualizer.collectAsState(initial = true)
     val context = LocalContext.current
@@ -63,6 +64,13 @@ internal fun PlaybackSettingsSection(settingsRepository: SettingsRepository, mod
             summary = stringResource(R.string.loop_finished_broadcasts_summary),
             checked = loopBroadcasts,
             onCheckedChange = { enabled -> scope.launch { settingsRepository.setLoopFinishedBroadcasts(enabled) } }
+        )
+        // Read live by RadioPlaybackService (HLS playlist parser + ICY metadata muter).
+        SettingsSwitchItem(
+            title = stringResource(R.string.skip_ad_breaks),
+            summary = stringResource(R.string.skip_ad_breaks_summary),
+            checked = skipAdBreaks,
+            onCheckedChange = { enabled -> scope.launch { settingsRepository.setSkipAdBreaks(enabled) } }
         )
         // Only where the device has a spatializer; read live by RadioPlaybackService.
         if (spatialSupported) {
