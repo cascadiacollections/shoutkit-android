@@ -54,6 +54,8 @@ object FavoritesBackupCodec {
     class UnsupportedSchemaException(val schemaVersion: Int) :
         IllegalArgumentException("Unsupported favorites backup format version: $schemaVersion")
 
+    private val LEADING_BOM_OR_WHITESPACE = charArrayOf('\uFEFF', ' ', '\t', '\r', '\n')
+
     private val json = Json {
         ignoreUnknownKeys = true
         // ShoutKit decodes `genre`, `sortIndex` and `schemaVersion` as required keys, so
@@ -96,9 +98,10 @@ object FavoritesBackupCodec {
      * @throws kotlinx.serialization.SerializationException when [text] isn't a backup document.
      */
     fun decode(text: String): List<Station> {
-        // looksLikeBackup skips a byte order mark; the JSON parser rejects one.
+        // looksLikeBackup skips leading BOMs and whitespace; the JSON parser rejects a BOM.
+        val trimmed = text.trimStart(*LEADING_BOM_OR_WHITESPACE)
         val document = try {
-            json.decodeFromString<Document>(text.removePrefix("\uFEFF"))
+            json.decodeFromString<Document>(trimmed)
         } catch (e: StringIndexOutOfBoundsException) {
             // kotlinx.serialization 1.13 reads past the end of text that stops inside a quoted
             // number (`"schemaVersion":"1`) instead of reporting it as malformed.
@@ -141,7 +144,7 @@ object FavoritesBackupCodec {
      * extension is the fallback.
      */
     fun looksLikeBackup(text: String, fileName: String?): Boolean {
-        val firstChar = text.trimStart('\uFEFF', ' ', '\t', '\r', '\n').firstOrNull()
+        val firstChar = text.trimStart(*LEADING_BOM_OR_WHITESPACE).firstOrNull()
         if (firstChar == '{') return true
         if (firstChar == '#' || firstChar == '[') return false
         return fileName?.endsWith(".json", ignoreCase = true) == true

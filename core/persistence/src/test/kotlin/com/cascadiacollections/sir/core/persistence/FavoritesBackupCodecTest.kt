@@ -248,6 +248,20 @@ class FavoritesBackupCodecTest {
         assertThat(FavoritesBackupCodec.decode(text).map { it.id }).containsExactly("a")
     }
 
+    @Test
+    fun `decodes backups with leading whitespace or repeated byte order marks`() {
+        val cases = listOf(
+            " \uFEFF{\"schemaVersion\":1,\"favorites\":[{\"id\":\"a\",\"streamURL\":\"https://example.com/a\"}]}",
+            "\n\t\uFEFF{\"schemaVersion\":1,\"favorites\":[{\"id\":\"a\",\"streamURL\":\"https://example.com/a\"}]}",
+            "\uFEFF\uFEFF{\"schemaVersion\":1,\"favorites\":[{\"id\":\"a\",\"streamURL\":\"https://example.com/a\"}]}"
+        )
+
+        for (text in cases) {
+            assertThat(FavoritesBackupCodec.looksLikeBackup(text, null)).isTrue()
+            assertThat(FavoritesBackupCodec.decode(text).map { it.id }).containsExactly("a")
+        }
+    }
+
     /** Found by StationUrlRulesFuzzTest: a backup kept these and the add-station field did not. */
     @Test
     fun `a backup keeps only addresses the add-station field takes`() {
