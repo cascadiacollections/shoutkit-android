@@ -65,12 +65,6 @@ object IcyMetadataParser {
      */
     private val adCueMarkers = setOf("spot block start", "spot block end")
 
-    /**
-     * A bare `=` stays allowed — legitimate titles like "E=MC²" contain one — but a quote
-     * immediately after it means we are looking at wire format we failed to decompose.
-     */
-    private val soupMarkers = listOf("=\"", "='")
-
     /** Observed dialects nest one level; the rest is a backstop against a pathological block. */
     private const val MAX_NESTING_DEPTH = 4
 
@@ -85,51 +79,92 @@ object IcyMetadataParser {
     private fun parse(rawMetadata: String, depth: Int): IcyTrack {
         if (depth >= MAX_NESTING_DEPTH) return IcyTrack.NONE
 
-        val fields = fields(rawMetadata)
-        if (fields != null) return parseFields(fields, depth)
+        val parsedFields = fields(rawMetadata)
+        if (parsedFields != null) return parseFields(parsedFields, depth)
 
-        val info = splitArtistTitle(rawMetadata)
-        // Checked before the empty-title return: the " - " split can land the soup on the
-        // artist side with no title after it (`StreamTitle='Ada='x - ';`).
-        if (isSoup(info.artist)) return IcyTrack.NONE
-        val title = info.title ?: return info
-
-        // A leading " - " hides a nested block from the tokenizer; the split strips it, so
-        // the title half has to be re-checked for wire format.
-        if (fields(title) != null) return parse(title, depth + 1)
-
-        if (isAdCueMarker(title, info.artist)) return IcyTrack.NONE
-
-        if (isSoup(title)) return IcyTrack.NONE
-
-        return info
+        return if (isBlankCombined(rawMetadata)) {
+            IcyTrack.NONE
+        } else {
+            finalize(splitArtistTitle(rawMetadata), depth)
+        }
     }
 
     private fun parseFields(fields: Map<String, String>, depth: Int): IcyTrack {
         // A combined field's value may itself be another layer of wire format. Skip blank
-        // combined values so e.g. `text="" title="Song" artist="Artist"` falls through to
-        // the explicit split fields instead of discarding them.
-        val combined = combinedTitleKeys.firstNotNullOfOrNull { fields[it]?.takeIf(String::isNotBlank) }
-        if (combined != null) return parse(combined, depth + 1)
+        // or separator-only combined values so e.g. `text="" title="Song" artist="Artist"`
+        // or `StreamTitle=' - ',title="Song"` falls through to the explicit split fields.
+        val combined = combinedTitleKeys.firstNotNullOfOrNull { key ->
+            fields[key]?.takeUnless(::isBlankCombined)
+        }
+        return when {
+            combined != null -> parse(combined, depth + 1)
 
-        val title = fields["title"]?.trim()?.takeUnless(String::isEmpty)
-        val artist = fields["artist"]?.trim()?.takeUnless(String::isEmpty)
-        val hasTitleKey = fields.containsKey("title") || fields.containsKey("artist")
-        // Recognized wire format with no title-bearing key (cue metadata carrying only
-        // TrackId/length, say) is suppressed rather than displayed as a key dump, and so is
-        // a split field that still carries soup (`title=Song='x`) or an ad-break cue marker.
-        val hasSoup = isSoup(title) || isSoup(artist)
-        return if (!hasTitleKey || isAdCueMarker(title, artist) || hasSoup) {
-            IcyTrack.NONE
-        } else {
-            IcyTrack(title = title, artist = artist)
+            fields.containsKey("title") || fields.containsKey("artist") -> {
+                val title = fields["title"]?.trim()?.takeUnless(String::isEmpty)
+                val artist = fields["artist"]?.trim()?.takeUnless(String::isEmpty)
+                finalize(IcyTrack(title = title, artist = artist), depth)
+            }
+
+            else -> IcyTrack.NONE
         }
     }
 
-    private fun isAdCueMarker(title: String?, artist: String?): Boolean =
-        artist == null && title != null && title.lowercase() in adCueMarkers
+    private fun finalize(info: IcyTrack, depth: Int): IcyTrack {
+        if (info == IcyTrack.NONE) return IcyTrack.NONE
 
-    private fun isSoup(value: String?): Boolean = value != null && soupMarkers.any { value.contains(it) }
+        // A leading or trailing " - " (or an HLS title/artist field) can hide a nested block
+        // from the outer tokenizer.
+        val nested = info.title?.takeIf { fields(it) != null }
+            ?: info.artist?.takeIf { fields(it) != null }
+        val suppressed = (info.artist == null && isAdCue(info.title)) ||
+            (info.title == null && isAdCue(info.artist)) ||
+            containsSoupMarker(info.title) ||
+            containsSoupMarker(info.artist)
+        return when {
+            nested != null -> parse(nested, depth + 1)
+            suppressed -> IcyTrack.NONE
+            else -> info
+        }
+    }
+
+    private fun isBlankCombined(text: String): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return true
+        return text.contains(ARTIST_TITLE_SEPARATOR) && allTokensAreHyphen(trimmed)
+    }
+
+    private fun allTokensAreHyphen(trimmed: String): Boolean {
+        var cursor = 0
+        val end = trimmed.length
+        while (cursor < end) {
+            while (cursor < end && trimmed[cursor].isWhitespace()) cursor++
+            if (cursor >= end) break
+            val start = cursor
+            while (cursor < end && !trimmed[cursor].isWhitespace()) cursor++
+            if (cursor - start != 1 || trimmed[start] != '-') return false
+        }
+        return true
+    }
+
+    private fun isAdCue(value: String?): Boolean = value != null && value.lowercase() in adCueMarkers
+
+    /**
+     * A bare `=` stays allowed — legitimate titles like "E=MC²" contain one — but a quote
+     * after `=` (with optional whitespace) means we are looking at wire soup we failed to
+     * decompose.
+     */
+    private fun containsSoupMarker(value: String?): Boolean {
+        if (value == null) return false
+        var eq = value.indexOf('=')
+        var found = false
+        while (eq >= 0 && !found) {
+            var next = eq + 1
+            while (next < value.length && value[next].isWhitespace()) next++
+            found = next < value.length && (value[next] == '"' || value[next] == '\'')
+            eq = value.indexOf('=', eq + 1)
+        }
+        return found
+    }
 
     /**
      * Tokenizes a wire-format block into lowercased-key fields, or returns null when the
@@ -155,60 +190,85 @@ object IcyMetadataParser {
             if (equals < 0) return null
             val key = rawMetadata.substring(cursor, equals).trim().lowercase()
             if (key.isEmpty() || !key.all(::isKeyCharacter)) return null
-            cursor = equals + 1
 
-            val quote = rawMetadata.getOrNull(cursor)
-            val value: String
-            if (quote == '\'' || quote == '"') {
-                cursor++
-                val close = closingQuote(rawMetadata, from = cursor, quote = quote)
-                if (close != null) {
-                    value = rawMetadata.substring(cursor, close)
-                    cursor = close + 1
-                } else {
-                    value = rawMetadata.substring(cursor)
-                    cursor = end
-                }
-            } else {
-                // An unquoted value may contain separator characters of its own
-                // (`StreamTitle=Earth, Wind & Fire - September;`, `artist=Tyler, The
-                // Creator`), so it ends only at a separator actually followed by another
-                // `key=` pair or the end of the block — the boundary rule quoted values
-                // use. Cutting at the first bare `,`/`;` leaves a remainder that cannot
-                // tokenize, which fails the whole block and leaks raw wire text.
-                val separator = (cursor until end).firstOrNull { index ->
-                    val character = rawMetadata[index]
-                    (character == ';' || character == ',') &&
-                        looksLikeFieldBoundary(rawMetadata, index + 1)
-                }
-                if (separator != null) {
-                    value = rawMetadata.substring(cursor, separator)
-                    cursor = separator
-                } else {
-                    value = rawMetadata.substring(cursor)
-                    cursor = end
-                }
-            }
+            val (value, nextCursor) = readFieldValue(rawMetadata, equals + 1)
             fields[key] = value
+            cursor = nextCursor
         }
 
         if (fields.size < 2 && fields.keys.none(recognizedSingleFieldKeys::contains)) return null
         return fields
     }
 
+    private fun readFieldValue(rawMetadata: String, afterEq: Int): Pair<String, Int> {
+        val end = rawMetadata.length
+        var trimmed = afterEq
+        while (trimmed < end && rawMetadata[trimmed].isWhitespace()) trimmed++
+
+        val quote = rawMetadata.getOrNull(trimmed)
+        if (quote == '\'' || quote == '"') {
+            val close = closingQuote(rawMetadata, from = trimmed + 1, quote = quote)
+            if (close != null) {
+                return rawMetadata.substring(trimmed + 1, close) to (close + 1)
+            }
+        }
+
+        // An unquoted value (or a value whose leading quote has no matching closing
+        // delimiter, e.g. `title='Round Midnight, artist=...`) keeps raw text from `afterEq`
+        // so leading empty-artist separators (`StreamTitle= - Orphan`) survive intact, and
+        // ends only at a `,`/`;` actually followed by another `key=` pair or end-of-block.
+        val separator = unquotedSeparator(rawMetadata, afterEq)
+        return if (separator != null) {
+            rawMetadata.substring(afterEq, separator) to separator
+        } else {
+            rawMetadata.substring(afterEq) to end
+        }
+    }
+
+    private fun unquotedSeparator(text: String, from: Int): Int? {
+        val end = text.length
+        var offset = from
+        var result: Int? = null
+        while (offset < end && result == null) {
+            val sep = (offset until end).firstOrNull { text[it] == ';' || text[it] == ',' } ?: break
+            val next = sep + 1
+            if (looksLikeFieldBoundary(text, next)) {
+                result = sep
+            } else {
+                offset = next
+                while (offset < end && isSeparator(text[offset])) offset++
+            }
+        }
+        return result
+    }
+
     /**
-     * The quote that actually closes a value: the earliest occurrence of [quote] after
-     * which the remainder looks like a genuine field boundary, skipping any occurrence
-     * that is part of the value itself.
+     * The quote that actually closes a value: the earliest occurrence of [quote] followed
+     * immediately by end-of-block or a field separator and then a genuine field boundary,
+     * skipping any quote that is part of the value itself (e.g. `Don't Stop` or `Rock'n=Roll`).
      */
     private fun closingQuote(text: String, from: Int, quote: Char): Int? {
+        val end = text.length
         var searchFrom = from
-        while (true) {
+        var result: Int? = null
+        while (searchFrom < end && result == null) {
             val index = text.indexOf(quote, searchFrom)
-            if (index < 0) return null
-            if (looksLikeFieldBoundary(text, index + 1)) return index
-            searchFrom = index + 1
+            if (index < 0) break
+            val after = index + 1
+            val separated = after == end || isSeparator(text[after])
+            if (separated && looksLikeFieldBoundary(text, after)) {
+                result = index
+            } else {
+                searchFrom = if (separated) skipSeparators(text, after) else after
+            }
         }
+        return result
+    }
+
+    private fun skipSeparators(text: String, from: Int): Int {
+        var cursor = from
+        while (cursor < text.length && isSeparator(text[cursor])) cursor++
+        return cursor
     }
 
     /**
@@ -225,7 +285,9 @@ object IcyMetadataParser {
 
         var keyEnd = cursor
         while (keyEnd < end && isKeyCharacter(text[keyEnd])) keyEnd++
-        return keyEnd != cursor && keyEnd != end && text[keyEnd] == '='
+        var eqPos = keyEnd
+        while (eqPos < end && text[eqPos].isWhitespace()) eqPos++
+        return keyEnd != cursor && eqPos < end && text[eqPos] == '='
     }
 
     private fun isSeparator(character: Char): Boolean = character == ';' || character == ',' || character.isWhitespace()

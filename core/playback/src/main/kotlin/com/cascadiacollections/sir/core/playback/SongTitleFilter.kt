@@ -50,7 +50,8 @@ object SongTitleFilter {
      */
     fun isLikelySongTitle(track: IcyTrack, stationName: String?): Boolean {
         val title = track.title?.trim()?.takeUnless(String::isEmpty) ?: return false
-        val candidates = listOfNotNull(title, track.artist)
+        val artist = track.artist?.trim()?.takeUnless(String::isEmpty)
+        val candidates = listOfNotNull(title, artist)
 
         if (candidates.any(::looksLikeUrl)) return false
         if (stationName != null && candidates.any {
@@ -60,7 +61,7 @@ object SongTitleFilter {
             return false
         }
         if (candidates.any(::containsPromoPhrasing)) return false
-        if (track.artist == null && isBareSingleWordId(title)) return false
+        if (artist == null && isBareSingleWordId(title)) return false
         return true
     }
 
