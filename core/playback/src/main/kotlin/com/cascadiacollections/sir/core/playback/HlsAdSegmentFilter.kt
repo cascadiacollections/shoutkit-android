@@ -311,7 +311,7 @@ object HlsAdSegmentFilter {
     private fun updateAdCursor(current: AdCursor, tag: String): AdCursor = when {
         tag.startsWith(TAG_CUE_IN) -> AdCursor()
 
-        tag.startsWith(TAG_CUE_OUT_CONT) -> if (current.inAdBreak) current else AdCursor(inAdBreak = true)
+        tag.startsWith(TAG_CUE_OUT_CONT) -> continueAdBreak(current, tag)
 
         tag.startsWith(TAG_CUE_OUT) -> {
             val duration = cueOutDurationRegex.find(tag)?.groupValues?.get(1)?.toDoubleOrNull()
@@ -326,6 +326,27 @@ object HlsAdSegmentFilter {
         }
 
         else -> current
+    }
+
+    private fun continueAdBreak(current: AdCursor, tag: String): AdCursor {
+        if (current.remainingSeconds != null) return current
+
+        // A sliding live playlist can start after the original CUE-OUT tag.
+        val attributes = tag.substringAfter(':', "").split(',')
+        fun seconds(name: String): Double? = attributes
+            .firstOrNull { it.substringBefore('=').trim().equals(name, ignoreCase = true) }
+            ?.substringAfter('=', "")?.trim()?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it >= 0.0 }
+
+        val elapsed = seconds("ElapsedTime")
+        val duration = seconds("Duration")
+        return if (elapsed == null || duration == null || duration == 0.0) {
+            AdCursor(inAdBreak = true)
+        } else if (elapsed >= duration) {
+            AdCursor()
+        } else {
+            AdCursor(inAdBreak = true, remainingSeconds = duration - elapsed)
+        }
     }
 
     private fun parseExtInfDuration(line: String): Double? {

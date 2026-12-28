@@ -109,6 +109,48 @@ class HlsAdSegmentFilterTest {
     }
 
     @Test
+    fun `continuation at start of live window skips only remaining ad time without CUE-IN`() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:4
+            #EXT-X-MEDIA-SEQUENCE:12
+            #EXT-X-CUE-OUT-CONT:ElapsedTime=8.0,Duration=12.0
+            #EXTINF:4.0,
+            ad_12.aac
+            #EXTINF:4.0,
+            music_13.aac
+        """.trimIndent()
+
+        val result = HlsAdSegmentFilter.filter(playlist)
+
+        assertThat(result.skippedSegments).isEqualTo(1)
+        assertThat(result.allSegmentsAreAds).isFalse()
+        assertThat(result.playlist).contains("#EXT-X-MEDIA-SEQUENCE:13")
+        assertThat(result.playlist).doesNotContain("ad_12.aac")
+        assertThat(result.playlist).contains("music_13.aac")
+    }
+
+    @Test
+    fun `continuation without usable timing still waits for CUE-IN`() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:4
+            #EXT-X-CUE-OUT-CONT:ElapsedTime=invalid,Duration=12.0
+            #EXTINF:4.0,
+            ad_12.aac
+            #EXT-X-CUE-IN
+            #EXTINF:4.0,
+            music_13.aac
+        """.trimIndent()
+
+        val result = HlsAdSegmentFilter.filter(playlist)
+
+        assertThat(result.skippedSegments).isEqualTo(1)
+        assertThat(result.playlist).doesNotContain("ad_12.aac")
+        assertThat(result.playlist).contains("music_13.aac")
+    }
+
+    @Test
     fun `mid-playlist ad break is removed and discontinuity is inserted`() {
         val playlist = """
             #EXTM3U
