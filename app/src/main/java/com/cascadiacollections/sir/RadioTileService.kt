@@ -10,6 +10,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import java.util.concurrent.CancellationException
 
 private const val TAG = "RadioTileService"
 
@@ -19,13 +21,22 @@ private const val TAG = "RadioTileService"
  */
 class RadioTileService : TileService() {
 
+    private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
 
     override fun onStartListening() {
         super.onStartListening()
+        releaseController()
         val token = SessionToken(this, ComponentName(this, RadioPlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
+        controllerFuture = future
         future.addListener({
+            if (controllerFuture !== future) {
+                if (future.isDone && !future.isCancelled) {
+                    val _ = runCatching { future.get().release() }
+                }
+                return@addListener
+            }
             try {
                 val ctrl = future.get()
                 controller = ctrl
@@ -35,6 +46,8 @@ class RadioTileService : TileService() {
                     override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = syncTile()
                 })
                 syncTile()
+            } catch (_: CancellationException) {
+                // Stopped listening before connection completed.
             } catch (e: Exception) {
                 Log.e(TAG, "Tile failed to connect to media session", e)
                 syncTile()
@@ -44,8 +57,19 @@ class RadioTileService : TileService() {
 
     override fun onStopListening() {
         super.onStopListening()
-        controller?.release()
+        releaseController()
+    }
+
+    private fun releaseController() {
+        val future = controllerFuture
+        controllerFuture = null
+        val ctrl = controller
         controller = null
+        if (ctrl != null) {
+            ctrl.release()
+        } else if (future != null) {
+            MediaController.releaseFuture(future)
+        }
     }
 
     override fun onClick() {

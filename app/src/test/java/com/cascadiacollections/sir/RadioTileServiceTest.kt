@@ -1,8 +1,18 @@
 package com.cascadiacollections.sir
 
 import android.content.Intent
+import android.os.Looper
+import androidx.media3.session.MediaController
 import assertk.assertThat
+import assertk.assertions.isFalse
 import assertk.assertions.isNotNull
+import assertk.assertions.isTrue
+import com.google.common.util.concurrent.SettableFuture
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkConstructor
+import io.mockk.unmockkConstructor
+import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -16,7 +26,7 @@ import org.robolectric.annotation.Config
  *
  * The tile connects to MediaController in onStartListening() which requires
  * a running MediaSession. Tests here exercise the null/disconnected paths
- * that don't require full Media3 infrastructure.
+ * and controller future lifecycle without requiring full Media3 infrastructure.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -40,6 +50,81 @@ class RadioTileServiceTest {
         val service = RadioTileService()
         service.onStopListening()
         service.onStopListening()
+    }
+
+    @Test
+    fun `onStopListening cancels an in-flight MediaController future`() {
+        mockkConstructor(MediaController.Builder::class)
+        try {
+            val future = SettableFuture.create<MediaController>()
+            every { anyConstructed<MediaController.Builder>().buildAsync() } returns future
+
+            val service = Robolectric.buildService(RadioTileService::class.java)
+                .create()
+                .get()
+
+            service.onStartListening()
+            assertThat(future.isCancelled).isFalse()
+
+            service.onStopListening()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertThat(future.isCancelled).isTrue()
+        } finally {
+            unmockkConstructor(MediaController.Builder::class)
+        }
+    }
+
+    @Test
+    fun `onStopListening releases a MediaController completed before its listener ran`() {
+        mockkConstructor(MediaController.Builder::class)
+        try {
+            val future = SettableFuture.create<MediaController>()
+            val ctrl = mockk<MediaController>(relaxed = true)
+            every { anyConstructed<MediaController.Builder>().buildAsync() } returns future
+
+            val service = Robolectric.buildService(RadioTileService::class.java)
+                .create()
+                .get()
+
+            service.onStartListening()
+            future.set(ctrl)
+            service.onStopListening()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            verify(atLeast = 1) { ctrl.release() }
+            verify(exactly = 0) { ctrl.addListener(any()) }
+        } finally {
+            unmockkConstructor(MediaController.Builder::class)
+        }
+    }
+
+    @Test
+    fun `repeated onStartListening cancels the prior in-flight MediaController future`() {
+        mockkConstructor(MediaController.Builder::class)
+        try {
+            val firstFuture = SettableFuture.create<MediaController>()
+            val secondFuture = SettableFuture.create<MediaController>()
+            every {
+                anyConstructed<MediaController.Builder>().buildAsync()
+            } returnsMany listOf(firstFuture, secondFuture)
+
+            val service = Robolectric.buildService(RadioTileService::class.java)
+                .create()
+                .get()
+
+            service.onStartListening()
+            service.onStartListening()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertThat(firstFuture.isCancelled).isTrue()
+            assertThat(secondFuture.isCancelled).isFalse()
+
+            service.onStopListening()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertThat(secondFuture.isCancelled).isTrue()
+        } finally {
+            unmockkConstructor(MediaController.Builder::class)
+        }
     }
 
     @Test
