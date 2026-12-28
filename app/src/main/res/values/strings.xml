@@ -231,6 +231,9 @@
     <string name="prewarm_connections">Pre-connect to favorite stations</string>
     <string name="prewarm_connections_summary">Starts your most-played favorites faster. Uses a little data when the app launches.</string>
     <string name="loop_finished_broadcasts">Loop finished broadcasts</string>
+    <string name="skip_ad_breaks">Skip or mute ad breaks</string>
+    <string name="skip_ad_breaks_summary">Skips marked HLS ad segments and mutes streams that announce ad breaks in metadata.</string>
+    <string name="ad_break_muted">Ad break · Muted</string>
     <string name="spatial_audio">Spatial Audio</string>
     <string name="spatial_audio_summary">Places the stream around you on supported headphones.</string>
     <string name="show_visualizer">Show visualizer</string>

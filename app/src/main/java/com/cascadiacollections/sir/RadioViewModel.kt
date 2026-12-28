@@ -79,7 +79,9 @@ data class RadioUiState(
      * until the controller says otherwise, so a state built without a player reads as before.
      * A failure or a buffering spell is only shown while this is true.
      */
-    val isPlayRequested: Boolean = true
+    val isPlayRequested: Boolean = true,
+    /** Whether audio is currently muted because an ad break was detected in stream metadata. */
+    val isAdBreakMuted: Boolean = false
 )
 
 /**

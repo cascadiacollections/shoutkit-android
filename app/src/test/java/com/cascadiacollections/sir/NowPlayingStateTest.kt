@@ -254,4 +254,29 @@ class NowPlayingStateTest {
         assertThat(connected.copy(station = Station(name = "Imported", url = "https://i")).canFavorite).isFalse()
         assertThat(connected.copy(station = Station(id = "x", name = "X", url = "https://x")).canFavorite).isTrue()
     }
+
+    @Test
+    fun `ad break mute flag propagates from session metadata extras`() {
+        val muted = MediaMetadata.Builder()
+            .setTitle("Song")
+            .setExtras(
+                Bundle().apply {
+                    putBoolean(RadioPlaybackService.EXTRA_HAS_RESOLVED_TRACK, true)
+                    putBoolean(RadioPlaybackService.EXTRA_AD_BREAK_MUTED, true)
+                }
+            )
+            .build()
+        assertThat(connected.withMediaMetadata(muted).isAdBreakMuted).isTrue()
+
+        val resumed = MediaMetadata.Builder()
+            .setTitle("Song")
+            .setExtras(
+                Bundle().apply {
+                    putBoolean(RadioPlaybackService.EXTRA_HAS_RESOLVED_TRACK, true)
+                    putBoolean(RadioPlaybackService.EXTRA_AD_BREAK_MUTED, false)
+                }
+            )
+            .build()
+        assertThat(connected.withMediaMetadata(muted).withMediaMetadata(resumed).isAdBreakMuted).isFalse()
+    }
 }

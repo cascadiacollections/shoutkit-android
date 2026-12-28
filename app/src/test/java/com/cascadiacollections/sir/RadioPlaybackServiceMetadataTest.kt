@@ -118,6 +118,35 @@ class RadioPlaybackServiceMetadataTest {
         assertThat(player.mediaMetadata.artist.toString()).isEqualTo("Some Artist")
     }
 
+    @Test
+    fun `ad break cues mute and resume session metadata when skipAdBreaks is enabled`() {
+        runBlocking { settings.setSkipAdBreaks(true) }
+        val (_, player) = startService()
+        runBlocking { settings.selectStation(oldStation) }
+        awaitTrue("station playing") { player.currentMediaItem?.mediaId == oldStation.url }
+
+        streamAnnounces(player, "Radiohead - Weird Fishes")
+        awaitTrue("track shown") { player.mediaMetadata.title == "Weird Fishes" }
+
+        streamAnnounces(player, """ - text="Spot Block Start" amgTrackId="9876543" length="00:00:00"""")
+        awaitTrue("ad break muted") {
+            player.mediaMetadata.extras?.getBoolean(RadioPlaybackService.EXTRA_AD_BREAK_MUTED) == true
+        }
+
+        streamAnnounces(player, """ - text="Spot Block End" amgTrackId="9876543" length="00:00:00"""")
+        awaitTrue("ad break unmuted") {
+            player.mediaMetadata.extras?.getBoolean(RadioPlaybackService.EXTRA_AD_BREAK_MUTED) == false
+        }
+
+        // An AdsWizz ad block carrying a title must mute without overwriting the song or polluting history.
+        streamAnnounces(player, """adw_ad="true" title="Sponsor Spot"""")
+        awaitTrue("adswizz break muted") {
+            player.mediaMetadata.extras?.getBoolean(RadioPlaybackService.EXTRA_AD_BREAK_MUTED) == true
+        }
+        assertThat(player.mediaMetadata.title.toString()).isEqualTo("Weird Fishes")
+        assertThat(heard().filter { it.title == "Sponsor Spot" }).isEmpty()
+    }
+
     // --- helpers ---
 
     private fun icy(title: String) = MediaMetadata.Builder().setTitle(title).build()

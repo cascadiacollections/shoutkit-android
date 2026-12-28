@@ -61,6 +61,9 @@ import com.cascadiacollections.sir.core.persistence.HeardTrack
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
 import com.cascadiacollections.sir.core.persistence.StationCollections
 import com.cascadiacollections.sir.core.persistence.TrackHistoryRepository
+import com.cascadiacollections.sir.core.playback.AdBreakDetector
+import com.cascadiacollections.sir.core.playback.AdBreakMuter
+import com.cascadiacollections.sir.core.playback.AdBreakSignal
 import com.cascadiacollections.sir.core.playback.AudioRoutePolicy
 import com.cascadiacollections.sir.core.playback.EndOfStreamAction
 import com.cascadiacollections.sir.core.playback.EqualizerCurves
@@ -142,6 +145,13 @@ class RadioPlaybackService : MediaLibraryService() {
 
     // Settings → Playback → "Loop finished broadcasts" (finite media only; live streams rejoin).
     private var loopFinishedBroadcasts = false
+
+    // Settings → Playback → "Skip or mute ad breaks" (HLS segment filtering + ICY auto-mute).
+    @Volatile
+    private var skipAdBreaksEnabled = false
+    private val adBreakMuter = AdBreakMuter(clock = SystemClock::elapsedRealtime)
+    private var adBreakSafetyRunnable: Runnable? = null
+    private var lastHlsAllAds = false
 
     // Settings → Spatial Audio, applied to the player now and to any player built later
     private var spatialAudioEnabled = false
@@ -385,6 +395,8 @@ class RadioPlaybackService : MediaLibraryService() {
             }
         }
 
+        observeSkipAdBreaks()
+
         // Keep the notification heart in step with the selection and My Stations, whoever
         // changed them (the heart itself, the phone UI, a shortcut, Assistant).
         serviceScope.launch {
@@ -469,6 +481,12 @@ class RadioPlaybackService : MediaLibraryService() {
                 if (SEEKBACK_ENABLED) timeShiftFactory else httpDataSourceFactory
             ),
             hls = HlsMediaSource.Factory(httpDataSourceFactory)
+                .setPlaylistParserFactory(
+                    AdSkippingHlsPlaylistParserFactory(
+                        isEnabled = { skipAdBreaksEnabled },
+                        onAllAdsPlaylist = ::onHlsAllAdsPlaylist
+                    )
+                )
         ).setLoadErrorHandlingPolicy(StreamLoadErrorHandlingPolicy())
 
         // Generate the audio session id ourselves so it's available immediately,
@@ -896,7 +914,11 @@ class RadioPlaybackService : MediaLibraryService() {
                     // Bluetooth — so this is the one place that sees all resumes.
                     audioRoutePolicy.onPlaybackStarted()
                     playbackLocks?.acquire()
-                    volumeFader.fadeIn()
+                    if (adBreakMuter.isMuted) {
+                        volumeFader.silence()
+                    } else {
+                        volumeFader.fadeIn()
+                    }
                     if (SEEKBACK_ENABLED) scheduleSeekBackReveal()
                 } else {
                     playbackLocks?.release()
@@ -967,6 +989,7 @@ class RadioPlaybackService : MediaLibraryService() {
             ACTION_STOP -> {
                 audioRoutePolicy.onPlaybackStateChangedByUser()
                 cancelSleepTimer()
+                resetAdBreakMute()
                 player?.pause()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -1059,6 +1082,7 @@ class RadioPlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         // Cancel pending callbacks
         seekBackRevealRunnable?.let { sleepTimerHandler.removeCallbacks(it) }
+        cancelAdBreakSafetyTimeout()
         // A running timer ends with the service; its deadline must not be restored later.
         if (sleepTimerRunnable != null) cancelSleepTimer()
         // Unregisters the network callback, if one is waiting.
@@ -1101,6 +1125,12 @@ class RadioPlaybackService : MediaLibraryService() {
      */
     @OptIn(UnstableApi::class)
     private fun onTimedMetadata(metadata: Metadata) {
+        if (BuildConfig.DEBUG) {
+            for (i in 0 until metadata.length()) {
+                val entry = metadata.get(i)
+                Log.d(TAG, "Timed metadata frame: ${entry.javaClass.simpleName} -> $entry")
+            }
+        }
         val reported = MediaMetadata.Builder().populateFromMetadata(metadata).build()
         TimedStreamMetadata.read(reported.title, reported.artist, station = player?.mediaMetadata?.station)
             ?.let(::onStreamMetadata)
@@ -1136,15 +1166,89 @@ class RadioPlaybackService : MediaLibraryService() {
 
         val stationName = currentStationTitle ?: getString(R.string.station_name)
         val previous = streamMetadata
+        val adSignal = AdBreakDetector.classify(raw.title, raw.artist)
+        if (adSignal == AdBreakSignal.START) {
+            val adMuteChanged = adBreakMuter.onMetadata(adSignal, hasNewResolvedTrack = false)
+            if (adMuteChanged) applyAdBreakMuteChange(reason = "ICY signal=$adSignal")
+            return
+        }
         val update = metadataResolver.resolve(
             previous = previous,
             raw = raw,
             stationName = stationName
         )
         streamMetadata = update.metadata
+        val hasNewTrack = (update.metadata.trackTitle != null && update.metadata.trackTitle != previous.trackTitle) ||
+            (update.metadata.artist != null && update.metadata.artist != previous.artist)
+        val adMuteChanged = adBreakMuter.onMetadata(adSignal, hasNewTrack)
+        if (adMuteChanged) {
+            applyAdBreakMuteChange(reason = "ICY signal=$adSignal newTrack=$hasNewTrack")
+        }
         val artCleared = albumArt.onTrackChanged(currentArtist, currentTrackTitle)
-        if (update.notifyChanged || artCleared) publishResolvedMetadata()
+        if (!adMuteChanged && (update.notifyChanged || artCleared)) publishResolvedMetadata()
         recordHeardTrack(previous, update.metadata, stationName)
+    }
+
+    private fun observeSkipAdBreaks() {
+        serviceScope.launch {
+            settingsRepository.skipAdBreaks.collect { enabled ->
+                skipAdBreaksEnabled = enabled
+                if (!enabled) lastHlsAllAds = false
+                if (adBreakMuter.setEnabled(enabled)) {
+                    applyAdBreakMuteChange(reason = "setting toggled off")
+                }
+            }
+        }
+    }
+
+    private fun onHlsAllAdsPlaylist(allAds: Boolean) {
+        sleepTimerHandler.post {
+            if (!currentStreamIsHls || !skipAdBreaksEnabled || allAds == lastHlsAllAds) return@post
+            lastHlsAllAds = allAds
+            val signal = if (allAds) AdBreakSignal.START else AdBreakSignal.END
+            if (adBreakMuter.onMetadata(signal, hasNewResolvedTrack = false)) {
+                applyAdBreakMuteChange(reason = "HLS allAds=$allAds")
+            }
+        }
+    }
+
+    private fun applyAdBreakMuteChange(reason: String) {
+        if (adBreakMuter.isMuted) {
+            volumeFader.silence()
+            scheduleAdBreakSafetyTimeout()
+            Log.i(TAG, "Ad break detected — muting audio ($reason)")
+        } else {
+            cancelAdBreakSafetyTimeout()
+            if (player?.isPlaying == true) volumeFader.fadeIn()
+            Log.i(TAG, "Ad break ended — resuming audio ($reason)")
+        }
+        publishResolvedMetadata()
+    }
+
+    private fun scheduleAdBreakSafetyTimeout() {
+        cancelAdBreakSafetyTimeout()
+        val delayMs = adBreakMuter.remainingSafetyMs() ?: return
+        val runnable = Runnable {
+            adBreakSafetyRunnable = null
+            if (adBreakMuter.onSafetyTimeoutCheck()) {
+                applyAdBreakMuteChange(reason = "safety timeout")
+            }
+        }
+        adBreakSafetyRunnable = runnable
+        sleepTimerHandler.postDelayed(runnable, delayMs)
+    }
+
+    private fun cancelAdBreakSafetyTimeout() {
+        adBreakSafetyRunnable?.let { sleepTimerHandler.removeCallbacks(it) }
+        adBreakSafetyRunnable = null
+    }
+
+    private fun resetAdBreakMute() {
+        lastHlsAllAds = false
+        cancelAdBreakSafetyTimeout()
+        if (adBreakMuter.reset() && player?.isPlaying == true) {
+            volumeFader.fadeIn()
+        }
     }
 
     /**
@@ -1219,6 +1323,7 @@ class RadioPlaybackService : MediaLibraryService() {
                     putBoolean(EXTRA_HAS_RESOLVED_ARTIST, currentArtist != null)
                     putString(EXTRA_ALBUM_ART_URL, art?.artworkUrl)
                     putString(EXTRA_TRACK_VIEW_URL, art?.trackViewUrl)
+                    putBoolean(EXTRA_AD_BREAK_MUTED, adBreakMuter.isMuted)
                 }
             )
             .build()
@@ -1870,6 +1975,7 @@ class RadioPlaybackService : MediaLibraryService() {
         // through updates that carry none, which is right within one station and wrong across
         // two: a station that sends no titles went on showing the last one's song.
         streamMetadata = StreamMetadata()
+        resetAdBreakMute()
         albumArt.onTrackChanged(artist = null, title = null)
         return buildMediaItem()
     }
@@ -2080,6 +2186,9 @@ class RadioPlaybackService : MediaLibraryService() {
 
         /** [MediaMetadata.extras] key: the current track's Apple Music page, when one was found. */
         const val EXTRA_TRACK_VIEW_URL = "track_view_url"
+
+        /** [MediaMetadata.extras] key: whether audio is currently muted for an announced ad break. */
+        const val EXTRA_AD_BREAK_MUTED = "ad_break_muted"
 
         private val USER_AGENT = "SIR Android/${Build.VERSION.SDK_INT}"
         private const val MS_PER_MINUTE = 60_000

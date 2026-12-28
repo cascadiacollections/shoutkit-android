@@ -157,6 +157,7 @@ internal fun RadioUiState.withMediaMetadata(metadata: MediaMetadata): RadioUiSta
         },
         trackViewUrl = extras?.getString(RadioPlaybackService.EXTRA_TRACK_VIEW_URL)?.takeIf {
             resolved
-        }
+        },
+        isAdBreakMuted = extras?.getBoolean(RadioPlaybackService.EXTRA_AD_BREAK_MUTED) == true
     )
 }
