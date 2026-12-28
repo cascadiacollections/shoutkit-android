@@ -1,0 +1,427 @@
+{
+  "schemaVersion": 1,
+  "parseTrack": [
+    {
+      "name": "plain_artist_and_title",
+      "raw": "Radiohead - Weird Fishes",
+      "artist": "Radiohead",
+      "title": "Weird Fishes"
+    },
+    {
+      "name": "plain_title_only",
+      "raw": "  September  ",
+      "artist": null,
+      "title": "September"
+    },
+    {
+      "name": "first_separator_splits",
+      "raw": "Simon - Garfunkel - Mrs. Robinson",
+      "artist": "Simon",
+      "title": "Garfunkel - Mrs. Robinson"
+    },
+    {
+      "name": "classic_icy",
+      "raw": "StreamTitle='Fleetwood Mac - Dreams';StreamUrl='https://example.org';",
+      "artist": "Fleetwood Mac",
+      "title": "Dreams"
+    },
+    {
+      "name": "classic_icy_apostrophe",
+      "raw": "StreamTitle='Fleetwood Mac - Don't Stop';StreamUrl='';",
+      "artist": "Fleetwood Mac",
+      "title": "Don't Stop"
+    },
+    {
+      "name": "spaces_around_equals_quoted",
+      "raw": "title = \"Don't Stop\", artist = \"Fleetwood Mac\"",
+      "artist": "Fleetwood Mac",
+      "title": "Don't Stop"
+    },
+    {
+      "name": "spaces_around_equals_mixed",
+      "raw": "title=Don't Stop, artist = \"Fleetwood Mac\"",
+      "artist": "Fleetwood Mac",
+      "title": "Don't Stop"
+    },
+    {
+      "name": "spaces_around_equals_classic_icy",
+      "raw": "StreamTitle = 'Fleetwood Mac - Don't Stop'; StreamUrl = '';",
+      "artist": "Fleetwood Mac",
+      "title": "Don't Stop"
+    },
+    {
+      "name": "unquoted_comma_in_artist",
+      "raw": "title=\"EARFQUAKE\",artist=Tyler, The Creator",
+      "artist": "Tyler, The Creator",
+      "title": "EARFQUAKE"
+    },
+    {
+      "name": "unquoted_comma_in_stream_title",
+      "raw": "StreamTitle=Earth, Wind & Fire - September;",
+      "artist": "Earth, Wind & Fire",
+      "title": "September"
+    },
+    {
+      "name": "triton_cue_track",
+      "raw": "text=\"Prince - Kiss\" amgTrackId=\"9876543\" length=\"00:03:46\"",
+      "artist": "Prince",
+      "title": "Kiss"
+    },
+    {
+      "name": "embedded_quote_before_equals_spaced",
+      "raw": "StreamTitle='Artist - Don't = Stop';StreamUrl='';",
+      "artist": "Artist",
+      "title": "Don't = Stop"
+    },
+    {
+      "name": "embedded_quote_before_equals_tight",
+      "raw": "StreamTitle='Mariah Carey - It's=MC²';StreamUrl='';",
+      "artist": "Mariah Carey",
+      "title": "It's=MC²"
+    },
+    {
+      "name": "embedded_quote_before_equals_hls",
+      "raw": "title='Rock'n=Roll',artist='The Band'",
+      "artist": "The Band",
+      "title": "Rock'n=Roll"
+    },
+    {
+      "name": "unquoted_leading_quote_74_75",
+      "raw": "title='74-'75,artist=The Connells",
+      "artist": "The Connells",
+      "title": "'74-'75"
+    },
+    {
+      "name": "unquoted_leading_quote_til_tuesday",
+      "raw": "artist='Til Tuesday,title=Voices Carry",
+      "artist": "'Til Tuesday",
+      "title": "Voices Carry"
+    },
+    {
+      "name": "unquoted_leading_quote_round_midnight",
+      "raw": "title='Round Midnight, artist=Thelonious Monk",
+      "artist": "Thelonious Monk",
+      "title": "'Round Midnight"
+    },
+    {
+      "name": "unquoted_leading_quote_stream_title",
+      "raw": "StreamTitle='Round Midnight; StreamUrl=;",
+      "artist": null,
+      "title": "'Round Midnight"
+    },
+    {
+      "name": "unquoted_leading_double_quote",
+      "raw": "title=\"Hello,artist=The Band",
+      "artist": "The Band",
+      "title": "\"Hello"
+    },
+    {
+      "name": "leading_empty_artist_raw",
+      "raw": " - Orphan Title",
+      "artist": null,
+      "title": "Orphan Title"
+    },
+    {
+      "name": "leading_empty_artist_unquoted",
+      "raw": "StreamTitle= - Orphan Title; StreamUrl=;",
+      "artist": null,
+      "title": "Orphan Title"
+    },
+    {
+      "name": "leading_empty_artist_unquoted_spaced",
+      "raw": "StreamTitle =  - Orphan Title",
+      "artist": null,
+      "title": "Orphan Title"
+    },
+    {
+      "name": "leading_empty_artist_unquoted_ad_cue",
+      "raw": "StreamTitle= - Spot Block End; StreamUrl=;",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "leading_empty_artist_unquoted_nested_cue",
+      "raw": "StreamTitle= - text=Spot Block End, amgTrackId=9876543",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "nested_iheart_cue_block",
+      "raw": "StreamTitle=' - text=\"Spot Block End\" amgTrackId=\"9876543\" length=\"00:00:00\"';",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "cue_without_title_key",
+      "raw": "TrackId=\"123\" length=\"00:03:00\"",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "blank_text_falls_through",
+      "raw": "text=\"\",title=\"Weird Fishes\",artist=\"Radiohead\"",
+      "artist": "Radiohead",
+      "title": "Weird Fishes"
+    },
+    {
+      "name": "blank_stream_title_falls_through",
+      "raw": "StreamTitle='',title=\"Weird Fishes\",artist=\"Radiohead\"",
+      "artist": "Radiohead",
+      "title": "Weird Fishes"
+    },
+    {
+      "name": "whitespace_stream_title_falls_through_to_text",
+      "raw": "StreamTitle='   ';text=\"Radiohead - Weird Fishes\"",
+      "artist": "Radiohead",
+      "title": "Weird Fishes"
+    },
+    {
+      "name": "separator_only_stream_title_falls_through",
+      "raw": "StreamTitle=' - ',title=\"Weird Fishes\",artist=\"Radiohead\"",
+      "artist": "Radiohead",
+      "title": "Weird Fishes"
+    },
+    {
+      "name": "repeated_separator_stream_title_falls_through",
+      "raw": "StreamTitle=' - - ';text=\"Radiohead - Weird Fishes\"",
+      "artist": "Radiohead",
+      "title": "Weird Fishes"
+    },
+    {
+      "name": "repeated_separator_only_suppressed",
+      "raw": "StreamTitle=' - - ';StreamUrl='';",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "raw_repeated_separator_suppressed",
+      "raw": " - - ",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "single_hyphen_title_kept",
+      "raw": "-",
+      "artist": null,
+      "title": "-"
+    },
+    {
+      "name": "ad_cue_in_text_does_not_fall_through",
+      "raw": "text=\"Spot Block End\",title=\"Weird Fishes\",artist=\"Radiohead\"",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "ad_cue_in_hls_title",
+      "raw": "title=\"Spot Block End\"",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "ad_cue_in_hls_artist",
+      "raw": "artist=\"Spot Block End\"",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "ad_cue_trailing_separator",
+      "raw": "Spot Block End - ",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "artist_only_trailing_separator",
+      "raw": "Radiohead - ",
+      "artist": "Radiohead",
+      "title": null
+    },
+    {
+      "name": "bare_equals_in_title_kept",
+      "raw": "Mariah Carey - E=MC²",
+      "artist": "Mariah Carey",
+      "title": "E=MC²"
+    },
+    {
+      "name": "soup_tight_in_artist",
+      "raw": "bad-key=\"value\" - Song",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "soup_spaced_in_artist",
+      "raw": "bad-key = \"value\" - Song",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "soup_spaced_trailing_separator",
+      "raw": "bad-key = 'value' - ",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "soup_spaced_in_hls_artist",
+      "raw": "title=\"Song\",artist='bad-key = \"value\"'",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "nested_cue_in_hls_title",
+      "raw": "title='text=\"Spot Block End\" amgTrackId=\"9876543\"'",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "nested_cue_in_hls_artist",
+      "raw": "artist='text=\"Spot Block End\" amgTrackId=\"9876543\"'",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "nested_wire_block_in_hls_artist_suppressed",
+      "raw": "title=\"Live\",artist=\"TrackId=123, length=00:00:00\"",
+      "artist": null,
+      "title": null
+    },
+    {
+      "name": "nested_stream_title_in_hls_artist_unwrapped",
+      "raw": "title=\"Live\",artist=\"StreamTitle=Radiohead - Weird Fishes\"",
+      "artist": "Radiohead",
+      "title": "Weird Fishes"
+    },
+    {
+      "name": "nested_wire_block_before_separator",
+      "raw": "TrackId=123, length=00:00:00 - Song",
+      "artist": null,
+      "title": null
+    }
+  ],
+  "songTitleFilter": [
+    {
+      "name": "real_song_with_artist",
+      "title": "Paranoid Android",
+      "artist": "Radiohead",
+      "station": "KEXP 90.3 FM",
+      "expected": true
+    },
+    {
+      "name": "one_word_title_no_artist",
+      "title": "Dreams",
+      "artist": null,
+      "station": "Radio Paradise",
+      "expected": true
+    },
+    {
+      "name": "numeric_title_with_artist",
+      "title": "1901",
+      "artist": "Phoenix",
+      "station": "KEXP 90.3 FM",
+      "expected": true
+    },
+    {
+      "name": "dot_in_title_not_url",
+      "title": "Mrs. Robinson",
+      "artist": "Simon & Garfunkel",
+      "station": "KEXP 90.3 FM",
+      "expected": true
+    },
+    {
+      "name": "missing_title_null",
+      "title": null,
+      "artist": "Radiohead",
+      "station": "KEXP",
+      "expected": false
+    },
+    {
+      "name": "blank_title",
+      "title": "   ",
+      "artist": "Radiohead",
+      "station": "KEXP",
+      "expected": false
+    },
+    {
+      "name": "bare_domain",
+      "title": "kexp.org",
+      "artist": null,
+      "station": "KEXP",
+      "expected": false
+    },
+    {
+      "name": "url_in_title",
+      "title": "https://kexp.org",
+      "artist": null,
+      "station": "KEXP",
+      "expected": false
+    },
+    {
+      "name": "station_plug_normalized",
+      "title": "KEXP903FM",
+      "artist": null,
+      "station": "KEXP 90.3 FM",
+      "expected": false
+    },
+    {
+      "name": "promo_in_title",
+      "title": "Commercial Break - Stay Tuned",
+      "artist": null,
+      "station": "WBEZ",
+      "expected": false
+    },
+    {
+      "name": "promo_in_artist",
+      "title": "Dreams",
+      "artist": "Brought to you by Acme",
+      "station": "KEXP",
+      "expected": false
+    },
+    {
+      "name": "junk_word_no_artist",
+      "title": "Unknown",
+      "artist": null,
+      "station": "WQXR",
+      "expected": false
+    },
+    {
+      "name": "numeric_id_no_artist",
+      "title": "ID12345",
+      "artist": null,
+      "station": "WQXR",
+      "expected": false
+    },
+    {
+      "name": "blank_artist_does_not_save_junk_word",
+      "title": "Unknown",
+      "artist": "   ",
+      "station": "WQXR",
+      "expected": false
+    },
+    {
+      "name": "empty_artist_does_not_save_numeric_id",
+      "title": "ID12345",
+      "artist": "",
+      "station": "WQXR",
+      "expected": false
+    },
+    {
+      "name": "padded_url_in_artist_rejected",
+      "title": "Live Session",
+      "artist": " kexp.org ",
+      "station": "Station",
+      "expected": false
+    },
+    {
+      "name": "blank_artist_keeps_real_one_word_title",
+      "title": "Dreams",
+      "artist": "   ",
+      "station": "Radio Paradise",
+      "expected": true
+    },
+    {
+      "name": "padded_artist_real_song",
+      "title": "Paranoid Android",
+      "artist": " Radiohead ",
+      "station": "KEXP 90.3 FM",
+      "expected": true
+    }
+  ]
+}
