@@ -81,8 +81,7 @@ object IcyMetadataParser {
      * Parses [rawMetadata] from an ICY or broadcaster-HLS stream into an [IcyTrack],
      * returning [IcyTrack.NONE] for ad cues or unparseable wire soup.
      */
-    fun parseTrack(rawMetadata: String): IcyTrack =
-        parseMetadata(rawMetadata) as? IcyTrack ?: IcyTrack.NONE
+    fun parseTrack(rawMetadata: String): IcyTrack = parseMetadata(rawMetadata) as? IcyTrack ?: IcyTrack.NONE
 
     /** Preserves explicit break boundaries while leaving unknown metadata as [IcyTrack.NONE]. */
     fun parseMetadata(rawMetadata: String): IcyMetadata = parse(rawMetadata, depth = 0)
@@ -91,12 +90,10 @@ object IcyMetadataParser {
         if (depth >= MAX_NESTING_DEPTH) return IcyTrack.NONE
 
         val parsedFields = fields(rawMetadata)
-        if (parsedFields != null) return parseFields(parsedFields, depth)
-
-        return if (isBlankCombined(rawMetadata)) {
-            IcyTrack.NONE
-        } else {
-            finalize(splitArtistTitle(rawMetadata), depth)
+        return when {
+            parsedFields != null -> parseFields(parsedFields, depth)
+            isBlankCombined(rawMetadata) -> IcyTrack.NONE
+            else -> finalize(splitArtistTitle(rawMetadata), depth)
         }
     }
 
