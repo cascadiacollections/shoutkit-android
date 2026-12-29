@@ -147,6 +147,20 @@ class PlaylistCodecTest {
     }
 
     @Test
+    fun `untitled playlist entries ignore trailing slashes in the stream path`() {
+        val stream = "https://example.com/radio/live//?quality=high"
+        val root = "https://example.com/"
+
+        val m3u = PlaylistCodec.parseM3u("#EXTM3U\n$stream\n$root")
+        val pls = PlaylistCodec.parsePls("[playlist]\nFile1=$stream\nFile2=$root")
+
+        for (stations in listOf(m3u, pls)) {
+            assertThat(stations.map { it.name }).containsExactly("live", root)
+            assertThat(stations.map { it.url }).containsExactly(stream, root)
+        }
+    }
+
+    @Test
     fun `PLS parsing accepts whitespace around equals in File and Title entries`() {
         val text = """
             [playlist]
