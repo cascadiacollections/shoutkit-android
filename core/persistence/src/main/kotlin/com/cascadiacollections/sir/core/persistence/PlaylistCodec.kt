@@ -145,7 +145,10 @@ object PlaylistCodec {
         id = IMPORTED_ID_PREFIX + url,
         name = name.orEmpty().ifBlank {
             val withoutSuffix = url.substringBefore('?').substringBefore('#')
-            withoutSuffix.substringAfterLast('/').ifBlank { withoutSuffix }
+            val path = withoutSuffix.substringAfter("://").substringAfter('/', missingDelimiterValue = "")
+            path.trimEnd('/').substringAfterLast('/').ifBlank {
+                withoutSuffix.substringAfterLast('/').ifBlank { withoutSuffix }
+            }
         },
         url = url
     )
