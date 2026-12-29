@@ -133,6 +133,44 @@ class WearActivity : ComponentActivity() {
         ctrl.play()
     }
 
+    private fun bindController(onControllerChanged: (MediaController?) -> Unit, onSync: (Player) -> Unit): () -> Unit {
+        val token = SessionToken(this, ComponentName(this, WearPlaybackService::class.java))
+        val future = MediaController.Builder(this, token).buildAsync()
+        var disposed = false
+        var activeController: MediaController? = null
+        future.addListener({
+            if (disposed) {
+                if (future.isDone && !future.isCancelled) {
+                    val _ = runCatching { future.get().release() }
+                }
+                return@addListener
+            }
+            val ctrl = try {
+                future.get()
+            } catch (_: Exception) {
+                return@addListener
+            }
+            activeController = ctrl
+            onControllerChanged(ctrl)
+            onSync(ctrl)
+            ctrl.addListener(object : Player.Listener {
+                override fun onEvents(player: Player, events: Player.Events) = onSync(player)
+            })
+        }, ContextCompat.getMainExecutor(this))
+
+        return {
+            disposed = true
+            val current = activeController
+            activeController = null
+            onControllerChanged(null)
+            if (current != null) {
+                current.release()
+            } else {
+                MediaController.releaseFuture(future)
+            }
+        }
+    }
+
     @Composable
     private fun WearApp() {
         var controller by remember { mutableStateOf<MediaController?>(null) }
@@ -164,37 +202,19 @@ class WearActivity : ComponentActivity() {
         }
 
         DisposableEffect(Unit) {
-            val token = SessionToken(
-                this@WearActivity,
-                ComponentName(this@WearActivity, WearPlaybackService::class.java)
-            )
-            val future = MediaController.Builder(this@WearActivity, token).buildAsync()
-            fun sync(player: Player) {
-                isPlaying = player.isPlaying
-                isBuffering = player.playbackState == Player.STATE_BUFFERING
-                // The service publishes the stream's track to the item (WearStations.withTrack).
-                val nowPlaying = WearNowPlaying.from(player.mediaMetadata)
-                stationName = nowPlaying.station
-                trackTitle = nowPlaying.trackLine
-                currentStationId = player.currentMediaItem?.mediaId
-            }
-            future.addListener({
-                val ctrl = try {
-                    future.get()
-                } catch (_: Exception) {
-                    return@addListener
+            val dispose = bindController(
+                onControllerChanged = { controller = it },
+                onSync = { player ->
+                    isPlaying = player.isPlaying
+                    isBuffering = player.playbackState == Player.STATE_BUFFERING
+                    // The service publishes the stream's track to the item (WearStations.withTrack).
+                    val nowPlaying = WearNowPlaying.from(player.mediaMetadata)
+                    stationName = nowPlaying.station
+                    trackTitle = nowPlaying.trackLine
+                    currentStationId = player.currentMediaItem?.mediaId
                 }
-                controller = ctrl
-                sync(ctrl)
-                ctrl.addListener(object : Player.Listener {
-                    override fun onEvents(player: Player, events: Player.Events) = sync(player)
-                })
-            }, ContextCompat.getMainExecutor(this@WearActivity))
-
-            onDispose {
-                controller?.release()
-                controller = null
-            }
+            )
+            onDispose(dispose)
         }
 
         MaterialTheme {
