@@ -1,6 +1,7 @@
 package com.cascadiacollections.sir.core.persistence
 
 import com.cascadiacollections.sir.core.model.Station
+import com.cascadiacollections.sir.core.playback.PlaylistParsers
 import com.cascadiacollections.sir.core.playback.StationUrls
 
 /**
@@ -22,12 +23,12 @@ object PlaylistCodec {
     private val LINE_BREAKS = Regex("[\\r\\n]+")
 
     /**
-     * Parses M3U/M3U8 text into stations. Blank and unrecognized lines are skipped, and so
-     * is any line that isn't an http(s) URL: a PLS file or an HLS media playlist read as
-     * M3U would otherwise save every `key=value` or segment line as a station. A line must be
-     * a station address the add-station field would take ([StationUrls]).
+     * Parses M3U/M3U8 station lists. HLS manifests are not station lists: their media
+     * segment and variant URLs are not imported. For ordinary lists, entries must be
+     * station addresses the add-station field would take ([StationUrls]).
      */
     fun parseM3u(text: String): List<Station> {
+        if (PlaylistParsers.isHls(text)) return emptyList()
         val stations = mutableListOf<Station>()
         var pendingName: String? = null
         text.removePrefix(BOM).lineSequence().forEach { rawLine ->

@@ -30,6 +30,30 @@ class PlaylistCodecTest {
     }
 
     @Test
+    fun `M3U import does not save HLS media segments as stations`() {
+        val text = """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:6
+            #EXTINF:6,
+            https://example.com/segment-1.aac
+            #EXTINF:6,
+            https://example.com/segment-2.aac
+        """.trimIndent()
+
+        assertThat(PlaylistCodec.parseM3u(text)).isEmpty()
+    }
+
+    @Test
+    fun `M3U import does not save HLS variants but accepts a station with an HLS URL`() {
+        val url = "https://example.com/live.m3u8"
+        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=64000\n$url"
+        val stations = "#EXTM3U\n#EXTINF:-1,Live Radio\n$url"
+
+        assertThat(PlaylistCodec.parseM3u(master)).isEmpty()
+        assertThat(PlaylistCodec.parseM3u(stations).map { it.url }).containsExactly(url)
+    }
+
+    @Test
     fun `M3U titles start after commas in quoted EXTINF attributes`() {
         val text = """
             #EXTM3U
