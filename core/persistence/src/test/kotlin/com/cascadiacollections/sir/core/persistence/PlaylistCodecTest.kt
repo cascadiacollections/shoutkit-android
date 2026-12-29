@@ -133,6 +133,20 @@ class PlaylistCodecTest {
     }
 
     @Test
+    fun `playlist fallback names ignore slashes in the query and fragment`() {
+        val withQuery = "https://example.com/stream-a?mount=/live/mobile"
+        val withFragment = "https://example.com/stream-b#player/live"
+
+        val m3u = PlaylistCodec.parseM3u("#EXTM3U\n$withQuery")
+        val pls = PlaylistCodec.parsePls("[playlist]\nFile1=$withFragment")
+
+        assertThat(m3u.single().name).isEqualTo("stream-a")
+        assertThat(m3u.single().url).isEqualTo(withQuery)
+        assertThat(pls.single().name).isEqualTo("stream-b")
+        assertThat(pls.single().url).isEqualTo(withFragment)
+    }
+
+    @Test
     fun `PLS parsing accepts whitespace around equals in File and Title entries`() {
         val text = """
             [playlist]

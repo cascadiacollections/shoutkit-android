@@ -143,7 +143,10 @@ object PlaylistCodec {
 
     private fun stationFor(url: String, name: String?): Station = Station(
         id = IMPORTED_ID_PREFIX + url,
-        name = name?.ifBlank { null } ?: url.substringAfterLast('/').ifBlank { url },
+        name = name.orEmpty().ifBlank {
+            val withoutSuffix = url.substringBefore('?').substringBefore('#')
+            withoutSuffix.substringAfterLast('/').ifBlank { withoutSuffix }
+        },
         url = url
     )
 }
