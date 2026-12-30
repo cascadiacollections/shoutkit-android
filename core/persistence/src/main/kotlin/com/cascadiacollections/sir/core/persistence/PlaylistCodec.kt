@@ -132,13 +132,13 @@ object PlaylistCodec {
     }
 
     /**
-     * Whether [text] is PLS rather than M3U: its first non-blank line is `[playlist]`. A
-     * picked file's display name often has no extension, so the name alone can't tell.
+     * Whether [text] is PLS rather than M3U: its first line after blank lines and INI
+     * semicolon comments is `[playlist]`. A picked file may not have an extension.
      */
     fun looksLikePls(text: String): Boolean = text.removePrefix(BOM)
         .lineSequence()
         .map(String::trim)
-        .firstOrNull(String::isNotEmpty)
+        .firstOrNull { it.isNotEmpty() && !it.startsWith(';') }
         .equals("[playlist]", ignoreCase = true)
 
     private fun stationFor(url: String, name: String?): Station = Station(

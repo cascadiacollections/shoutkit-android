@@ -297,7 +297,15 @@ class PlaylistCodecTest {
     }
 
     @Test
-    fun `looksLikePls goes by the first non-blank line`() {
+    fun `looksLikePls accepts a leading semicolon comment before the header`() {
+        val text = "\uFEFF\n  ; Exported stations\r\n\r\n[playlist]\r\nFile1=https://example.com/a"
+
+        assertThat(PlaylistCodec.looksLikePls(text)).isEqualTo(true)
+        assertThat(PlaylistCodec.looksLikePls("; A comment without a header")).isEqualTo(false)
+    }
+
+    @Test
+    fun `looksLikePls goes by the first significant line`() {
         assertThat(PlaylistCodec.looksLikePls("\uFEFF\n  [Playlist]\nFile1=https://example.com/a")).isEqualTo(true)
         assertThat(PlaylistCodec.looksLikePls("#EXTM3U\n[playlist]")).isEqualTo(false)
         assertThat(PlaylistCodec.looksLikePls("")).isEqualTo(false)
