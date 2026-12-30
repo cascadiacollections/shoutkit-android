@@ -70,8 +70,8 @@ object PlaylistCodec {
         val titlesByIndex = mutableMapOf<Int, String>()
         val entry = Regex("""^(File|Title)(\d+)\s*=(.*)$""", RegexOption.IGNORE_CASE)
 
-        text.removePrefix(BOM).lineSequence().forEach { rawLine ->
-            val match = entry.matchEntire(rawLine.trim()) ?: return@forEach
+        plsEntryLines(text).forEach { line ->
+            val match = entry.matchEntire(line) ?: return@forEach
             val (key, index, value) = match.destructured
             val i = index.toIntOrNull() ?: return@forEach
             if (key.equals("File", ignoreCase = true)) {
@@ -87,6 +87,17 @@ object PlaylistCodec {
             if (StationUrls.isStationUrl(url)) stationFor(url = url, name = titlesByIndex[index]) else null
         }
     }
+
+    private fun plsEntryLines(text: String): Sequence<String> {
+        val lines = text.removePrefix(BOM).lineSequence().map(String::trim)
+        // Keep supporting headerless files, but don't import keys from unrelated INI sections.
+        if (lines.none(::isPlsSection)) return lines
+        return lines.dropWhile { !it.equals("[playlist]", ignoreCase = true) }
+            .drop(1)
+            .takeWhile { !isPlsSection(it) }
+    }
+
+    private fun isPlsSection(line: String): Boolean = line.startsWith('[') && line.endsWith(']')
 
     /**
      * Renders [stations] as M3U text: one `#EXTINF` + URL pair per station. The format is

@@ -126,6 +126,34 @@ class PlaylistCodecTest {
     }
 
     @Test
+    fun `PLS import reads entries only from the playlist section`() {
+        val text = """
+            [metadata]
+            Title1=Unrelated title
+            File3=https://example.com/metadata
+            [Playlist]
+            File1=https://example.com/live
+            Title1=Live Station
+            [archive]
+            File1=https://example.com/archived
+            File2=https://example.com/extra
+            Title1=Archived Station
+        """.trimIndent()
+
+        val stations = PlaylistCodec.parsePls(text)
+
+        assertThat(stations.map { it.url }).containsExactly("https://example.com/live")
+        assertThat(stations.map { it.name }).containsExactly("Live Station")
+    }
+
+    @Test
+    fun `PLS import still accepts a sectionless file`() {
+        val text = "File1=https://example.com/live\nTitle1=Live Station"
+
+        assertThat(PlaylistCodec.parsePls(text).single().name).isEqualTo("Live Station")
+    }
+
+    @Test
     fun `PLS entries without a title fall back to the URL's last path segment`() {
         val text = "[playlist]\nFile1=https://example.com/stream-a\n"
 
