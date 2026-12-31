@@ -248,4 +248,41 @@ class HlsAdSegmentFilterTest {
         assertThat(result.playlist).contains("music_2.m4s")
         assertThat(result.playlist).contains("#EXT-X-ENDLIST")
     }
+
+    @Test
+    fun `KEY and MAP declared on skipped mid-playlist segments apply to later content`() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:4
+            #EXT-X-KEY:METHOD=AES-128,URI="key1"
+            #EXT-X-MAP:URI="init1.mp4"
+            #EXTINF:4.0,
+            music_1.m4s
+            #EXT-X-CUE-OUT:4.0
+            #EXT-X-KEY:METHOD=AES-128,URI="key2"
+            #EXT-X-MAP:URI="init2.mp4"
+            #EXTINF:4.0,
+            ad_2.m4s
+            #EXT-X-CUE-IN
+            #EXTINF:4.0,
+            music_3.m4s
+            #EXTINF:4.0,
+            music_4.m4s
+        """.trimIndent()
+
+        val result = HlsAdSegmentFilter.filter(playlist)
+
+        assertThat(result.playlist.lines().dropWhile { it != "music_1.m4s" }).isEqualTo(
+            listOf(
+                "music_1.m4s",
+                "#EXT-X-DISCONTINUITY",
+                "#EXT-X-KEY:METHOD=AES-128,URI=\"key2\"",
+                "#EXT-X-MAP:URI=\"init2.mp4\"",
+                "#EXTINF:4.0,",
+                "music_3.m4s",
+                "#EXTINF:4.0,",
+                "music_4.m4s"
+            )
+        )
+    }
 }
