@@ -276,6 +276,7 @@ object HlsAdSegmentFilter {
     private fun appendKeptSegments(out: MutableList<String>, segments: List<Segment>) {
         var droppedSinceLastKept = 0
         var emittedFirst = false
+        var lastKept: Segment? = null
         for (segment in segments) {
             if (segment.isAd) {
                 if (emittedFirst) droppedSinceLastKept++
@@ -284,8 +285,14 @@ object HlsAdSegmentFilter {
             if (emittedFirst && (droppedSinceLastKept > 0 || segment.hasDiscontinuity)) {
                 out.add(TAG_DISCONTINUITY)
             }
+            // KEY and MAP carry forward, so one declared on a dropped segment must be restated.
+            lastKept?.let { previous ->
+                segment.activeKey?.takeIf { it != previous.activeKey && it !in segment.tags }?.let(out::add)
+                segment.activeMap?.takeIf { it != previous.activeMap && it !in segment.tags }?.let(out::add)
+            }
             out.addAll(segment.tags)
             out.add(segment.uri)
+            lastKept = segment
             emittedFirst = true
             droppedSinceLastKept = 0
         }
