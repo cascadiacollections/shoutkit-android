@@ -292,8 +292,19 @@ class PlaylistCodecTest {
     }
 
     @Test
+    fun `stationForUrl strips a mixed-case www prefix from the fallback name only`() {
+        val url = "https://WwW.Radio.example.com:8000/Live"
+        val station = PlaylistCodec.stationForUrl(url)
+
+        assertThat(station?.name).isEqualTo("Radio.example.com")
+        assertThat(station?.url).isEqualTo(url)
+        assertThat(station?.id).isEqualTo("imported:$url")
+    }
+
+    @Test
     fun `stationForUrl keeps a host that is nothing but www`() {
         assertThat(PlaylistCodec.stationForUrl("www.")?.name).isEqualTo("www.")
+        assertThat(PlaylistCodec.stationForUrl("WwW.")?.name).isEqualTo("WwW.")
     }
 
     @Test
