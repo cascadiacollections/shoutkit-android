@@ -15,6 +15,8 @@ object PlaylistCodec {
 
     private const val IMPORTED_ID_PREFIX = "imported:"
 
+    private const val WWW_PREFIX = "www."
+
     /** Windows tools often start a text file with a byte order mark; `trim()` keeps it. */
     private const val BOM = "\uFEFF"
 
@@ -139,9 +141,14 @@ object PlaylistCodec {
      */
     fun stationForUrl(input: String, name: String = ""): Station? {
         val url = normalizeStreamUrl(input) ?: return null
-        // "www." alone is a host too, and must not leave the station without a name.
-        val host = StationUrls.writtenHost(url).orEmpty().let { full -> full.removePrefix("www.").ifEmpty { full } }
-        return Station(id = IMPORTED_ID_PREFIX + url, name = name.trim().ifBlank { host }, url = url)
+        val host = StationUrls.writtenHost(url).orEmpty()
+        // Strip the prefix without changing the rest of the host or dropping a host that's just "www.".
+        val fallbackName = if (host.length > WWW_PREFIX.length && host.startsWith(WWW_PREFIX, ignoreCase = true)) {
+            host.drop(WWW_PREFIX.length)
+        } else {
+            host
+        }
+        return Station(id = IMPORTED_ID_PREFIX + url, name = name.trim().ifBlank { fallbackName }, url = url)
     }
 
     /**
