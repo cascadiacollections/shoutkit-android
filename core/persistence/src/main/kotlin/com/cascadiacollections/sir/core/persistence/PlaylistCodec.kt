@@ -92,12 +92,14 @@ object PlaylistCodec {
         val lines = text.removePrefix(BOM).lineSequence().map(String::trim)
         // Keep supporting headerless files, but don't import keys from unrelated INI sections.
         if (lines.none(::isPlsSection)) return lines
-        return lines.dropWhile { !it.equals("[playlist]", ignoreCase = true) }
+        return lines.dropWhile { !isPlaylistSection(it) }
             .drop(1)
             .takeWhile { !isPlsSection(it) }
     }
 
     private fun isPlsSection(line: String): Boolean = line.startsWith('[') && line.endsWith(']')
+
+    private fun isPlaylistSection(line: String): Boolean = line.equals("[playlist]", ignoreCase = true)
 
     /**
      * Renders [stations] as M3U text: one `#EXTINF` + URL pair per station. The format is
@@ -143,14 +145,16 @@ object PlaylistCodec {
     }
 
     /**
-     * Whether [text] is PLS rather than M3U: its first line after blank lines and INI
-     * semicolon comments is `[playlist]`. A picked file may not have an extension.
+     * Recognizes a PLS file without relying on its name. The first significant line must
+     * be an INI section header, but other sections can precede `[playlist]`.
      */
-    fun looksLikePls(text: String): Boolean = text.removePrefix(BOM)
-        .lineSequence()
-        .map(String::trim)
-        .firstOrNull { it.isNotEmpty() && !it.startsWith(';') }
-        .equals("[playlist]", ignoreCase = true)
+    fun looksLikePls(text: String): Boolean {
+        val lines = text.removePrefix(BOM).lineSequence().map(String::trim)
+            .dropWhile { it.isEmpty() || it.startsWith(';') }.iterator()
+        if (!lines.hasNext()) return false
+        val first = lines.next()
+        return isPlaylistSection(first) || (isPlsSection(first) && lines.asSequence().any(::isPlaylistSection))
+    }
 
     private fun stationFor(url: String, name: String?): Station = Station(
         id = IMPORTED_ID_PREFIX + url,

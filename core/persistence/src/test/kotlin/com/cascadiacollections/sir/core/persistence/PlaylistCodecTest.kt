@@ -142,6 +142,7 @@ class PlaylistCodecTest {
 
         val stations = PlaylistCodec.parsePls(text)
 
+        assertThat(PlaylistCodec.looksLikePls(text)).isEqualTo(true)
         assertThat(stations.map { it.url }).containsExactly("https://example.com/live")
         assertThat(stations.map { it.name }).containsExactly("Live Station")
     }
@@ -333,9 +334,10 @@ class PlaylistCodecTest {
     }
 
     @Test
-    fun `looksLikePls goes by the first significant line`() {
+    fun `looksLikePls requires a section header first and a playlist section somewhere`() {
         assertThat(PlaylistCodec.looksLikePls("\uFEFF\n  [Playlist]\nFile1=https://example.com/a")).isEqualTo(true)
         assertThat(PlaylistCodec.looksLikePls("#EXTM3U\n[playlist]")).isEqualTo(false)
+        assertThat(PlaylistCodec.looksLikePls("[metadata]\nFile1=https://example.com/a")).isEqualTo(false)
         assertThat(PlaylistCodec.looksLikePls("")).isEqualTo(false)
     }
 
