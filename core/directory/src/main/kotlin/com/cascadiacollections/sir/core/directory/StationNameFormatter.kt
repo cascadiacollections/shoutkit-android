@@ -14,8 +14,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  */
 object StationNameFormatter {
 
-    /** A short bracketed or parenthesized clutter tag, e.g. `[HD]` or `(128k)`. */
-    private val CLUTTER_TAG = Regex("""\[[^\]]{0,24}]|\([^)]{0,24}\)""")
+    /**
+     * A short bracketed or parenthesized clutter tag, e.g. `[HD]` or `(128k)`.
+     * A second opener of the same kind starts a new candidate, preserving name text
+     * between an unmatched opener and a valid tag.
+     */
+    private val CLUTTER_TAG = Regex("""\[[^\[\]]{0,24}]|\([^()]{0,24}\)""")
     private val WHITESPACE = Regex("""[\s\p{Z}]+""")
 
     /** Normalized [raw], or [raw] trimmed if normalizing would leave nothing. */
