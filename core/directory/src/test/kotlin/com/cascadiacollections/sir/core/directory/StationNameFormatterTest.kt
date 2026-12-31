@@ -23,6 +23,16 @@ class StationNameFormatterTest {
     }
 
     @Test
+    fun `unmatched bracket before a tag does not swallow station name text`() {
+        assertThat(StationNameFormatter.normalize("Radio [Live [HD]")).isEqualTo("Radio [Live")
+    }
+
+    @Test
+    fun `unmatched parenthesis before a tag does not swallow station name text`() {
+        assertThat(StationNameFormatter.normalize("Radio (Live (128k)")).isEqualTo("Radio (Live")
+    }
+
+    @Test
     fun `long parentheticals are kept`() {
         val raw = "Station (an unusually long description that is real text)"
         assertThat(StationNameFormatter.normalize(raw)).isEqualTo(raw)
