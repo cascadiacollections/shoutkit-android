@@ -11,7 +11,7 @@ import java.util.Locale
  * launches, lists and devices — which is what makes it recognisable.
  */
 data class StationMonogram(
-    /** One or two uppercase characters, never empty. */
+    /** One or two characters, uppercased where possible without expanding; never empty. */
     val initials: String,
     /** Hue in degrees, `[0, 360)`. Saturation and lightness are a theming decision for the UI. */
     val hue: Float
@@ -41,13 +41,14 @@ data class StationMonogram(
         fun initials(name: String): String {
             val words = name.split(WORD_BOUNDARY).mapNotNull(::initialOf)
             if (words.isEmpty()) return FALLBACK_INITIAL
-            return words.take(2).joinToString(separator = "").uppercase(Locale.ROOT)
+            return words.take(2).joinToString(separator = "")
         }
 
         /**
          * The first letter or digit in [word], skipping any marks it starts with. Marks right
          * after it are composed into it when that gives one character that stays one when
-         * uppercased (decomposed "e\u0301" becomes "é"); otherwise the bare letter is used.
+         * uppercased (decomposed "e\u0301" becomes "É"); otherwise use the bare letter's
+         * single-code-point uppercase mapping, which leaves it unchanged if none exists.
          */
         private fun initialOf(word: String): String? {
             var index = 0
@@ -55,13 +56,16 @@ data class StationMonogram(
                 index += Character.charCount(word.codePointAt(index))
             }
             if (index >= word.length) return null
-            val base = String(Character.toChars(word.codePointAt(index)))
-            var end = index + base.length
+            val base = word.codePointAt(index)
+            var end = index + Character.charCount(base)
             while (end < word.length && Character.getType(word[end]).toByte() in MARK_TYPES) end++
             val composed = Normalizer.normalize(word.substring(index, end), Normalizer.Form.NFC)
-            val isOneCharacter = composed.codePointCount(0, composed.length) == 1 &&
-                composed.uppercase(Locale.ROOT).let { it.codePointCount(0, it.length) == 1 }
-            return if (isOneCharacter) composed else base
+            val upper = composed.uppercase(Locale.ROOT)
+            return if (composed.codePointCount(0, composed.length) == 1 && upper.codePointCount(0, upper.length) == 1) {
+                upper
+            } else {
+                String(Character.toChars(Character.toUpperCase(base)))
+            }
         }
 
         /**
