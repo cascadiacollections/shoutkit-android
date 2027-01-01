@@ -1,6 +1,7 @@
 package com.cascadiacollections.sir
 
 import android.content.Intent
+import android.media.audiofx.Equalizer
 import android.os.Bundle
 import android.os.Looper
 import androidx.media3.common.MediaItem
@@ -16,9 +17,13 @@ import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import com.cascadiacollections.sir.core.model.Station
 import com.cascadiacollections.sir.core.persistence.SettingsRepository
+import com.cascadiacollections.sir.core.playback.EqualizerCurves
+import com.cascadiacollections.sir.core.playback.EqualizerPreset
 import com.cascadiacollections.sir.core.playback.SleepTimerDuration
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkConstructor
+import io.mockk.unmockkConstructor
 import io.mockk.verifyOrder
 import java.time.Duration
 import kotlinx.coroutines.flow.first
@@ -52,12 +57,14 @@ class RadioPlaybackServiceSelectionTest {
         settings.clearSelectedStation()
         settings.setSleepTimerDuration(SleepTimerDuration.OFF)
         settings.setSleepTimerFiresAt(0L)
+        settings.setEqualizerPreset(EqualizerPreset.NORMAL)
     }
 
     @After
     fun tearDown() {
         serviceController?.destroy()
         idleMain()
+        unmockkConstructor(Equalizer::class)
     }
 
     // --- choosing a station ---
@@ -212,7 +219,70 @@ class RadioPlaybackServiceSelectionTest {
         assertThat(player.playWhenReady, "paused at the deadline").isFalse()
     }
 
+    // --- equalizer ---
+
+    @Test
+    fun `the saved equalizer preset is applied when the service starts`() {
+        runBlocking { settings.setEqualizerPreset(EqualizerPreset.BASS_BOOST) }
+
+        val levels = recordEqualizer()
+        startService()
+
+        val expected = EqualizerCurves.levelsFor(EqualizerPreset.BASS_BOOST, BANDS.toInt(), MIN_LEVEL, MAX_LEVEL)
+        awaitTrue("preset applied") { levels.values.toList() == expected.toList() }
+    }
+
+    @Test
+    fun `the saved custom equalizer curve is applied when the service starts`() {
+        val gains = listOf(1f, 0.5f, 0f, -0.5f, -1f)
+        runBlocking { settings.setEqualizerCustomBands(gains) }
+
+        val levels = recordEqualizer()
+        startService()
+
+        val expected = EqualizerCurves.levelsForCustomBands(gains, BANDS.toInt(), MIN_LEVEL, MAX_LEVEL)
+        awaitTrue("custom curve applied") { levels.values.toList() == expected.toList() }
+    }
+
+    @Test
+    fun `a preset picked while the service starts is not undone by the saved one`() {
+        runBlocking { settings.setEqualizerPreset(EqualizerPreset.BASS_BOOST) }
+
+        val levels = recordEqualizer()
+        val controller = Robolectric.buildService(RadioPlaybackService::class.java)
+        serviceController = controller
+        // Not create(), which runs the main looper: the saved preset must still be unread.
+        controller.get().onCreate()
+        controller.get().onStartCommand(
+            Intent().apply {
+                action = RadioPlaybackService.ACTION_SET_EQUALIZER
+                putExtra(RadioPlaybackService.EXTRA_EQUALIZER_PRESET, EqualizerPreset.TREBLE.ordinal)
+            },
+            0,
+            1
+        )
+
+        awaitTrue("picked preset saved") {
+            runBlocking { settings.equalizerPreset.first() } == EqualizerPreset.TREBLE
+        }
+        val expected = EqualizerCurves.levelsFor(EqualizerPreset.TREBLE, BANDS.toInt(), MIN_LEVEL, MAX_LEVEL)
+        assertThat(levels.values.toList()).isEqualTo(expected.toList())
+    }
+
     // --- helpers ---
+
+    /**
+     * Records the levels set, by band, on the equalizer the service creates next.
+     * Robolectric's own reports no bands.
+     */
+    private fun recordEqualizer(): Map<Short, Short> {
+        val levels = sortedMapOf<Short, Short>()
+        mockkConstructor(Equalizer::class)
+        every { anyConstructed<Equalizer>().numberOfBands } returns BANDS
+        every { anyConstructed<Equalizer>().bandLevelRange } returns shortArrayOf(MIN_LEVEL, MAX_LEVEL)
+        every { anyConstructed<Equalizer>().setBandLevel(any(), any()) } answers { levels[firstArg()] = secondArg() }
+        return levels
+    }
 
     private fun startService(): Player {
         val controller = Robolectric.buildService(RadioPlaybackService::class.java).create()
@@ -251,5 +321,9 @@ class RadioPlaybackServiceSelectionTest {
     private companion object {
         const val AWAIT_ATTEMPTS = 200
         const val AWAIT_STEP_MS = 10L
+
+        const val BANDS: Short = 5
+        const val MIN_LEVEL: Short = -1500
+        const val MAX_LEVEL: Short = 1500
     }
 }
