@@ -147,6 +147,28 @@ class RadioPlaybackServiceMetadataTest {
         assertThat(heard().filter { it.title == "Sponsor Spot" }).isEmpty()
     }
 
+    @Test
+    fun `an all-ads HLS playlist mutes a station the directory did not flag as HLS`() {
+        // Added by URL or imported: the .m3u8 path is all that says it is HLS.
+        val added = Station(id = "added", name = "Added FM", url = "https://example.invalid/live.m3u8")
+        runBlocking { settings.setSkipAdBreaks(true) }
+        val (service, player) = startService()
+        runBlocking { settings.selectStation(added) }
+        awaitTrue("station playing") { player.currentMediaItem?.mediaId == added.url }
+
+        // Repeated, as each playlist reload does, until the setting has been read.
+        awaitTrue("ad break muted") {
+            service.onHlsAllAdsPlaylist(true)
+            idleMain()
+            player.mediaMetadata.extras?.getBoolean(RadioPlaybackService.EXTRA_AD_BREAK_MUTED) == true
+        }
+
+        service.onHlsAllAdsPlaylist(false)
+        awaitTrue("ad break unmuted") {
+            player.mediaMetadata.extras?.getBoolean(RadioPlaybackService.EXTRA_AD_BREAK_MUTED) == false
+        }
+    }
+
     // --- helpers ---
 
     private fun icy(title: String) = MediaMetadata.Builder().setTitle(title).build()
