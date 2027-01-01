@@ -100,6 +100,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -184,6 +185,9 @@ class RadioPlaybackService : MediaLibraryService() {
     // currentEqualizerPreset / currentCustomEqualizerBands is currently in effect.
     private var isUsingCustomEqualizerBands: Boolean = false
     private var currentCustomEqualizerBands: List<Float> = emptyList()
+
+    // Reading the saved equalizer; cancelled by a choice made before it has been read.
+    private var equalizerRestore: Job? = null
 
     // Generated ourselves in onCreate so the equalizer can be constructed without racing
     // renderer initialization. Media3's C.AUDIO_SESSION_ID_UNSET is @UnstableApi and is
@@ -353,14 +357,6 @@ class RadioPlaybackService : MediaLibraryService() {
         serviceScope.launch {
             applyStreamSource(resolveStreamSource())
 
-            // Load and apply the equalizer, whichever mode it was last left in
-            isUsingCustomEqualizerBands = settingsRepository.equalizerUseCustomBands.first()
-            if (isUsingCustomEqualizerBands) {
-                currentCustomEqualizerBands = settingsRepository.equalizerCustomBands.first()
-            } else {
-                currentEqualizerPreset = settingsRepository.equalizerPreset.first()
-            }
-
             // Restore sleep timer if it was active before process death. Re-armed for exactly
             // the time left, and the persisted deadline is left as it is.
             val firesAt = settingsRepository.sleepTimerFiresAt.first()
@@ -378,6 +374,8 @@ class RadioPlaybackService : MediaLibraryService() {
                 }
             }
         }
+
+        equalizerRestore = restoreEqualizer()
 
         albumArt.start()
 
@@ -1061,6 +1059,7 @@ class RadioPlaybackService : MediaLibraryService() {
             }
 
             ACTION_SET_EQUALIZER -> {
+                equalizerRestore?.cancel()
                 val presetOrdinal = intent.getIntExtra(EXTRA_EQUALIZER_PRESET, 0)
                 applyEqualizerPreset(EqualizerPreset.fromOrdinal(presetOrdinal))
             }
@@ -1071,7 +1070,10 @@ class RadioPlaybackService : MediaLibraryService() {
                 // SettingsRepository, when the drag gesture ends (see SettingsScreen's
                 // onGainsSettled), rather than writing to DataStore on every tick here.
                 val bands = intent.getFloatArrayExtra(EXTRA_EQUALIZER_BANDS)?.toList()
-                if (bands != null) applyCustomEqualizerBands(bands, persist = false)
+                if (bands != null) {
+                    equalizerRestore?.cancel()
+                    applyCustomEqualizerBands(bands, persist = false)
+                }
             }
         }
         return super.onStartCommand(intent, flags, startId)
@@ -1817,6 +1819,19 @@ class RadioPlaybackService : MediaLibraryService() {
             Log.d(TAG, "Equalizer initialized with session $audioSessionId")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initialize equalizer", e)
+        }
+    }
+
+    /**
+     * Applies the saved equalizer, whichever mode it was last left in. It is read after
+     * [initializeEqualizer] has built the effect flat, so it has to be applied here. Its own
+     * coroutine, so a station whose playlist is slow to load doesn't hold it up.
+     */
+    private fun restoreEqualizer(): Job = serviceScope.launch {
+        if (settingsRepository.equalizerUseCustomBands.first()) {
+            applyCustomEqualizerBands(settingsRepository.equalizerCustomBands.first(), persist = false)
+        } else {
+            applyEqualizerPreset(settingsRepository.equalizerPreset.first(), persist = false)
         }
     }
 
