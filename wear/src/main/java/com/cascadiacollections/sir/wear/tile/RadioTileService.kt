@@ -63,7 +63,7 @@ class RadioTileService : TileService() {
         return Futures.transform(
             recoveredSnapshotFuture,
             { snapshot ->
-                val last = WatchStationStore.from(this).load().last
+                val last = WatchStationStore.from(this).load().last?.takeIf { it.isPlayable }
                 buildTile(snapshot, last?.name?.takeIf { it.isNotBlank() })
             },
             MoreExecutors.directExecutor()
