@@ -30,7 +30,10 @@ import com.cascadiacollections.sir.wear.sync.WatchStationStore
 class PlayLastComplicationService : SuspendingComplicationDataSourceService() {
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
-        val name = WatchStationStore.from(this).load().last?.name?.takeIf { it.isNotBlank() }
+        val name = WatchStationStore.from(this).load().last
+            ?.takeIf { it.isPlayable }
+            ?.name
+            ?.takeIf { it.isNotBlank() }
             ?: getString(R.string.station_name)
         return build(this, request.complicationType, name, playLastIntent(this))
     }
