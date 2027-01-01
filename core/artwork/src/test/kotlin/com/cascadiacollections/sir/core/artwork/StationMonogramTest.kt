@@ -37,6 +37,12 @@ class StationMonogramTest {
     }
 
     @Test
+    fun `uppercase expansions do not add extra initials`() {
+        assertThat(StationMonogram.initials("ß FM")).isEqualTo("ßF")
+        assertThat(StationMonogram.initials("ﬃ Radio")).isEqualTo("ﬃR")
+    }
+
+    @Test
     fun `initials fall back when the name has no letters`() {
         assertThat(StationMonogram.initials("")).isEqualTo(StationMonogram.FALLBACK_INITIAL)
         assertThat(StationMonogram.initials("  ~~ ")).isEqualTo(StationMonogram.FALLBACK_INITIAL)
