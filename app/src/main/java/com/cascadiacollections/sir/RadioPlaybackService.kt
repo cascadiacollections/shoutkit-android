@@ -1203,9 +1203,15 @@ class RadioPlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun onHlsAllAdsPlaylist(allAds: Boolean) {
+    /**
+     * An HLS playlist was read, and [allAds] says whether every segment in it is an ad. Judged
+     * by what the player was given, not by the directory's HLS flag: a station added by URL or
+     * imported never has the flag, and its `.m3u8` is played as HLS all the same.
+     */
+    @VisibleForTesting
+    internal fun onHlsAllAdsPlaylist(allAds: Boolean) {
         sleepTimerHandler.post {
-            if (!currentStreamIsHls || !skipAdBreaksEnabled || allAds == lastHlsAllAds) return@post
+            if (!currentEndpoint.isHls || !skipAdBreaksEnabled || allAds == lastHlsAllAds) return@post
             lastHlsAllAds = allAds
             val signal = if (allAds) AdBreakSignal.START else AdBreakSignal.END
             if (adBreakMuter.onMetadata(signal, hasNewResolvedTrack = false)) {
