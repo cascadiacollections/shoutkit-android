@@ -45,12 +45,13 @@ class SearchRankingTest {
     fun `word starts use the full preceding Unicode code point`() {
         val afterLetter = station("𠮷FM")
         val afterDigit = station("𝟙FM")
+        val afterVowelMark = station("हैFM")
         val afterSymbol = station("🎵FM")
         val afterSpace = station("Radio FM")
-        val results = listOf(afterLetter, afterDigit, afterSymbol, afterSpace)
+        val results = listOf(afterLetter, afterDigit, afterVowelMark, afterSymbol, afterSpace)
 
         assertThat(SearchRanking.rank("fm", results))
-            .containsExactly(afterSymbol, afterSpace, afterLetter, afterDigit)
+            .containsExactly(afterSymbol, afterSpace, afterLetter, afterDigit, afterVowelMark)
     }
 
     @Test
@@ -114,6 +115,16 @@ class SearchRankingTest {
         assertThat(SearchRanking.localMatches("radio", listOf(radio, cafe), emptyList())).containsExactly(radio)
         assertThat(SearchRanking.localMatches("café", listOf(radio, cafe), emptyList())).containsExactly(cafe)
         assertThat(SearchRanking.localMatches("cafe del", emptyList(), listOf(cafe))).containsExactly(cafe)
+    }
+
+    @Test
+    fun `search keeps vowel marks that distinguish names in Devanagari`() {
+        val match = station("दिन")
+        val other = station("दुन")
+        val stations = listOf(other, match)
+
+        assertThat(SearchRanking.localMatches("दिन", stations, emptyList())).containsExactly(match)
+        assertThat(SearchRanking.rank("दिन", stations)).containsExactly(match, other)
     }
 
     @Test

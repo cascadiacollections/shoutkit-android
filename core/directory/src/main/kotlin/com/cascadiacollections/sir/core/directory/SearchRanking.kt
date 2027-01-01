@@ -51,12 +51,14 @@ object SearchRanking {
     }
 
     /**
-     * [text] without its accents, so "radio" finds "Rádio Comercial" and "cafe" finds "Café del
-     * Mar": a listener types what the keyboard makes easy, not what the station's sign says.
+     * [text] without accents on Latin letters, so "radio" finds "Rádio Comercial". Keep marks
+     * in other scripts, where they can be distinct vowels or other parts of a word.
      */
     private fun fold(text: String): String {
         if (text.all { it.code < FIRST_NON_ASCII }) return text
-        return Normalizer.normalize(text, Normalizer.Form.NFD).replace(COMBINING_MARKS, "")
+        val decomposed = Normalizer.normalize(text, Normalizer.Form.NFD)
+        val folded = LATIN_WITH_MARKS.replace(decomposed, "$1")
+        return Normalizer.normalize(folded, Normalizer.Form.NFC)
     }
 
     /** [query] is already folded. */
@@ -74,17 +76,26 @@ object SearchRanking {
     /** Whether [name] is long enough to be a list of keywords rather than a station's name. */
     fun isKeywordList(name: String): Boolean = name.trim().length > KEYWORD_LIST_LENGTH
 
-    private val COMBINING_MARKS = Regex("\\p{M}+")
+    private val LATIN_WITH_MARKS = Regex("(\\p{IsLatin})\\p{M}+")
     private const val FIRST_NON_ASCII = 0x80
 
     private fun startsAWord(name: String, query: String): Boolean {
         var index = name.indexOf(query, ignoreCase = true)
         while (index >= 0) {
-            if (index == 0 || !Character.isLetterOrDigit(name.codePointBefore(index))) return true
+            if (index == 0 || !isWordContinuation(name.codePointBefore(index))) return true
             index = name.indexOf(query, index + 1, ignoreCase = true)
         }
         return false
     }
+
+    private fun isWordContinuation(codePoint: Int): Boolean = Character.isLetterOrDigit(codePoint) ||
+        when (Character.getType(codePoint)) {
+            Character.NON_SPACING_MARK.toInt(),
+            Character.COMBINING_SPACING_MARK.toInt(),
+            Character.ENCLOSING_MARK.toInt() -> true
+
+            else -> false
+        }
 
     private const val EXACT = 0
     private const val WORD_START = 1
