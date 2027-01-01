@@ -40,12 +40,25 @@ object PlaylistParsers {
     /** Real HLS, master or media playlist: any line starting with an `#EXT-X-` tag. */
     fun isHls(text: String): Boolean = hlsTag.containsMatchIn(text.removePrefix(BOM))
 
-    /** `FileN=` values, keys matched without regard to case, ordered by N and then by line. */
-    fun parsePls(text: String): List<String> = lines(text).withIndex().mapNotNull { (line, raw) ->
+    /** `FileN=` values from `[playlist]` (or a headerless file), ordered by N and then by line. */
+    fun parsePls(text: String): List<String> = plsEntryLines(text).withIndex().mapNotNull { (line, raw) ->
         val match = plsEntry.matchEntire(raw) ?: return@mapNotNull null
         val url = match.groupValues[2].trim()
         if (url.isEmpty()) null else Triple(match.groupValues[1].toLong(), line, url)
-    }.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
+    }.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }.toList()
+
+    private fun plsEntryLines(text: String): Sequence<String> {
+        val lines = lines(text).asSequence()
+        if (lines.none(::isPlsSection)) return lines
+        return lines.dropWhile { !it.trim().equals("[playlist]", ignoreCase = true) }
+            .drop(1)
+            .takeWhile { !isPlsSection(it) }
+    }
+
+    private fun isPlsSection(raw: String): Boolean {
+        val line = raw.trim()
+        return line.startsWith('[') && line.endsWith(']')
+    }
 
     /** Plain and extended M3U: every line that is not blank or a `#` comment. */
     fun parseM3u(text: String): List<String> = lines(text).map { it.trim() }.filter {
