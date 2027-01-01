@@ -105,6 +105,29 @@ class StreamPlaylistsTest {
             .containsExactly("x")
     }
 
+    @Test
+    fun `PLS playback uses only entries in the playlist section`() {
+        val body = """
+            File1=https://radio.example/preamble
+            [metadata]
+            File1=https://radio.example/preview
+            [PlayList]
+            File2=https://radio.example/backup
+            File1=https://radio.example/live
+            [archive]
+            File1=https://radio.example/old
+        """.trimIndent()
+        val entries = StreamPlaylists.entries(body, "https://radio.example/listen.pls")
+        assertThat(entries.urls).containsExactly("https://radio.example/live", "https://radio.example/backup")
+    }
+
+    @Test
+    fun `PLS playback accepts headerless files but ignores files with only unrelated sections`() {
+        assertThat(PlaylistParsers.parsePls("File1=https://radio.example/live"))
+            .containsExactly("https://radio.example/live")
+        assertThat(PlaylistParsers.parsePls("[archive]\nFile1=https://radio.example/old")).isEmpty()
+    }
+
     // --- M3U ---
 
     @Test
