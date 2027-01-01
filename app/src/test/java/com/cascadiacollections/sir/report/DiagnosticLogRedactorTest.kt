@@ -107,4 +107,25 @@ class DiagnosticLogRedactorTest {
         assertThat(redacted).contains("done=true")
         assertThat(redacted).contains("{\"msg\": \"Bearer <redacted>\", \"station\": \"KEXP\"}")
     }
+
+    @Test
+    fun `prefixed quoted-key headers and json credentials are redacted`() {
+        val basicCredentials = Base64.getEncoder().encodeToString("user:pass".toByteArray())
+        val json = """{"Proxy-Authorization": "Basic $basicCredentials", "X-API-Key": "sk-live-98765", """ +
+            """"x-auth-token": "tok.secret.456", "client_secret": "shh-top-secret", """ +
+            """"author": "Alice", "station": "KEXP"}"""
+        val redacted = DiagnosticLogRedactor.redact(json)
+        assertThat(redacted).doesNotContain(basicCredentials)
+        assertThat(redacted).doesNotContain("sk-live-98765")
+        assertThat(redacted).doesNotContain("tok.secret.456")
+        assertThat(redacted).doesNotContain("shh-top-secret")
+        assertThat(redacted).contains("\"author\": \"Alice\"")
+        assertThat(redacted).contains("\"station\": \"KEXP\"")
+
+        val unquoted = "client_secret=shh-unquoted x_auth_token=tok.unquoted.789 author=Alice"
+        val redactedUnquoted = DiagnosticLogRedactor.redact(unquoted)
+        assertThat(redactedUnquoted).doesNotContain("shh-unquoted")
+        assertThat(redactedUnquoted).doesNotContain("tok.unquoted.789")
+        assertThat(redactedUnquoted).contains("author=Alice")
+    }
 }
