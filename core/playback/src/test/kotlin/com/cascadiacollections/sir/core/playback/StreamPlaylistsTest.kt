@@ -77,6 +77,19 @@ class StreamPlaylistsTest {
         assertThat(PlaylistParsers.sniffFormat("http://x")).isEqualTo(PlaylistFormat.M3U)
     }
 
+    @Test
+    fun `a line starting with a PLS header is not enough to discard a plain URL list`() {
+        val body = "[playlist] Station links\r\nhttps://radio.example/live"
+
+        assertThat(StreamPlaylists.entries(body, BASE).urls).containsExactly("https://radio.example/live")
+    }
+
+    @Test
+    fun `recognizes a complete PLS header without file keys`() {
+        assertThat(PlaylistParsers.sniffFormat("\uFEFF\r\n  [PlayList] \t\r\nNumberOfEntries=0"))
+            .isEqualTo(PlaylistFormat.PLS)
+    }
+
     // --- PLS ---
 
     @Test
