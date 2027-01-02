@@ -108,7 +108,7 @@ object HlsAdSegmentFilter {
         }
 
         private fun acceptAdMarker(trimmed: String) {
-            inSegments = true
+            // A marker is not a segment: tags after one in the header still belong to the header.
             adCursor = updateAdCursor(adCursor, trimmed)
         }
 
@@ -146,7 +146,7 @@ object HlsAdSegmentFilter {
                     pendingTags.add(line)
                 }
 
-                trimmed.startsWith(TAG_BYTERANGE) || trimmed.startsWith(TAG_PDT) -> {
+                isSegmentTag(trimmed) -> {
                     inSegments = true
                     pendingTags.add(line)
                 }
@@ -212,6 +212,8 @@ object HlsAdSegmentFilter {
     private const val TAG_ENDLIST = "#EXT-X-ENDLIST"
     private const val TAG_BYTERANGE = "#EXT-X-BYTERANGE:"
     private const val TAG_PDT = "#EXT-X-PROGRAM-DATE-TIME:"
+    private const val TAG_GAP = "#EXT-X-GAP"
+    private const val TAG_PART = "#EXT-X-PART:"
     private const val INTERSTITIAL_CLASS = "com.apple.hls.interstitial"
 
     private val cueOutDurationRegex = Regex("""DURATION\s*=\s*([0-9]+(?:\.[0-9]+)?)""", RegexOption.IGNORE_CASE)
@@ -300,6 +302,11 @@ object HlsAdSegmentFilter {
 
     private fun isHeaderOrSequenceTag(trimmed: String): Boolean =
         trimmed.startsWith(TAG_MEDIA_SEQ) || trimmed.startsWith(TAG_DISC_SEQ)
+
+    private fun isSegmentTag(trimmed: String): Boolean = trimmed.startsWith(TAG_BYTERANGE) ||
+        trimmed.startsWith(TAG_PDT) ||
+        trimmed == TAG_GAP ||
+        trimmed.startsWith(TAG_PART)
 
     private fun isAdMarkerTag(trimmed: String): Boolean = trimmed.startsWith(TAG_CUE_OUT) ||
         trimmed.startsWith(TAG_CUE_IN) ||

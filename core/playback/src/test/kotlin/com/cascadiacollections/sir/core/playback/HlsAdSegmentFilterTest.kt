@@ -285,4 +285,54 @@ class HlsAdSegmentFilterTest {
             )
         )
     }
+
+    @Test
+    fun `header tags after an ad marker stay in the playlist header`() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-DATERANGE:ID="break-0",START-DATE="2027-01-02T10:00:00.000Z",SCTE35-OUT=0xFC301100
+            #EXT-X-TARGETDURATION:4
+            #EXT-X-MEDIA-SEQUENCE:100
+            #EXT-X-CUE-OUT:4.0
+            #EXTINF:4.0,
+            ad_100.aac
+            #EXT-X-CUE-IN
+            #EXTINF:4.0,
+            music_101.aac
+        """.trimIndent()
+
+        val result = HlsAdSegmentFilter.filter(playlist)
+
+        assertThat(result.skippedSegments).isEqualTo(1)
+        assertThat(result.playlist).isEqualTo(
+            listOf(
+                "#EXTM3U",
+                "#EXT-X-TARGETDURATION:4",
+                "#EXT-X-MEDIA-SEQUENCE:101",
+                "#EXTINF:4.0,",
+                "music_101.aac"
+            ).joinToString("\n")
+        )
+    }
+
+    @Test
+    fun `segment tags after a leading ad marker stay with their segment`() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:4
+            #EXT-X-CUE-OUT:4.0
+            #EXT-X-GAP
+            #EXT-X-PART:DURATION=4.0,URI="ad_100.part"
+            #EXTINF:4.0,
+            ad_100.aac
+            #EXT-X-CUE-IN
+            #EXTINF:4.0,
+            music_101.aac
+        """.trimIndent()
+
+        val result = HlsAdSegmentFilter.filter(playlist)
+
+        assertThat(result.playlist).doesNotContain("#EXT-X-GAP")
+        assertThat(result.playlist).doesNotContain("ad_100")
+    }
 }
