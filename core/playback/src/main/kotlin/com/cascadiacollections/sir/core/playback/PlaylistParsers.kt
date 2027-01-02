@@ -26,7 +26,6 @@ object PlaylistParsers {
     private val asxTagStart = Regex("""<(?:ref|entryref)\s""", RegexOption.IGNORE_CASE)
     private val hrefAttribute =
         Regex("""(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", RegexOption.IGNORE_CASE)
-    private val sniffPls = Regex("""^\[playlist]""", RegexOption.IGNORE_CASE)
     private val sniffExtM3u = Regex("""^#EXTM3U""", RegexOption.IGNORE_CASE)
     private val sniffAsx = Regex("""<asx[\s>]""", RegexOption.IGNORE_CASE)
     private val sniffXspf = Regex("""<playlist[\s>]""", RegexOption.IGNORE_CASE)
@@ -50,10 +49,12 @@ object PlaylistParsers {
     private fun plsEntryLines(text: String): Sequence<String> {
         val lines = lines(text).asSequence()
         if (lines.none(::isPlsSection)) return lines
-        return lines.dropWhile { !it.trim().equals("[playlist]", ignoreCase = true) }
+        return lines.dropWhile { !isPlsHeader(it) }
             .drop(1)
             .takeWhile { !isPlsSection(it) }
     }
+
+    private fun isPlsHeader(line: String): Boolean = line.trim().equals("[playlist]", ignoreCase = true)
 
     private fun isPlsSection(raw: String): Boolean {
         val line = raw.trim()
@@ -142,8 +143,9 @@ object PlaylistParsers {
         // `File1=` on the first line of a BOM-prefixed body still reads as PLS.
         val body = text.removePrefix(BOM)
         val head = body.take(SNIFF_CHARS).trimStart()
+        val firstLine = body.lineSequence().firstOrNull { it.isNotBlank() }
         return when {
-            sniffPls.containsMatchIn(head) -> PlaylistFormat.PLS
+            firstLine != null && isPlsHeader(firstLine) -> PlaylistFormat.PLS
             sniffExtM3u.containsMatchIn(head) -> PlaylistFormat.M3U
             sniffAsx.containsMatchIn(head) -> PlaylistFormat.ASX
             sniffXspf.containsMatchIn(head) -> PlaylistFormat.XSPF
