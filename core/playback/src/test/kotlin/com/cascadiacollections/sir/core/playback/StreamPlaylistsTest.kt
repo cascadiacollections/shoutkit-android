@@ -90,6 +90,13 @@ class StreamPlaylistsTest {
             .isEqualTo(PlaylistFormat.PLS)
     }
 
+    @Test
+    fun `recognizes a PLS header after leading semicolon comments during playback`() {
+        val body = "\uFEFF\r\n  ; Exported from an <asx> playlist\r\n[PlayList]\r\nFile1=https://radio.example/live"
+
+        assertThat(StreamPlaylists.entries(body, BASE).urls).containsExactly("https://radio.example/live")
+    }
+
     // --- PLS ---
 
     @Test

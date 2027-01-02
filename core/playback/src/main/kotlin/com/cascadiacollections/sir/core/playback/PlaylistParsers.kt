@@ -143,9 +143,9 @@ object PlaylistParsers {
         // `File1=` on the first line of a BOM-prefixed body still reads as PLS.
         val body = text.removePrefix(BOM)
         val head = body.take(SNIFF_CHARS).trimStart()
-        val firstLine = body.lineSequence().firstOrNull { it.isNotBlank() }
+        val firstPlsLine = body.lineSequence().firstOrNull { it.isNotBlank() && !it.trimStart().startsWith(';') }
         return when {
-            firstLine != null && isPlsHeader(firstLine) -> PlaylistFormat.PLS
+            firstPlsLine != null && isPlsHeader(firstPlsLine) -> PlaylistFormat.PLS
             sniffExtM3u.containsMatchIn(head) -> PlaylistFormat.M3U
             sniffAsx.containsMatchIn(head) -> PlaylistFormat.ASX
             sniffXspf.containsMatchIn(head) -> PlaylistFormat.XSPF
